@@ -5,7 +5,7 @@ import SwiftUI
 enum MagoIcon: Equatable {
     /// A tool, by its id on the wire ("select", "filetree").
     case tool(String)
-    case shapes, composer, menu, gear, plus, minus, undo, redo, open, search, fit, map, check, more, diff
+    case shapes, composer, menu, gear, plus, minus, undo, redo, open, search, fit, map, check, more, diff, question
     case trash, duplicate, group, ungroup, edit, code, export, download, moon, agents
     case layers(Bool), lock(Bool)
     // the properties row's choices
@@ -104,6 +104,10 @@ private struct IconPen {
             line([(-7, -3.5), (-1, -3.5)])
             line([(1, 4), (7, 4)])
             line([(-6, 6.5), (6, -6.5)])
+        case .question:
+            circle(0, 0, 7)
+            line([(-2.4, -2.2), (-1.9, -3.7), (0, -4.4), (1.9, -3.7), (2.4, -2.2), (1.6, -0.9), (0, 0), (0, 1.4)])
+            dot(0, 3.9, 0.9)
         case .trash:
             line([(-6.5, -4), (6.5, -4)])
             line([(-2, -4), (-2, -6.5), (2, -6.5), (2, -4)])

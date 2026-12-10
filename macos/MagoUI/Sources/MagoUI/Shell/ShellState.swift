@@ -188,6 +188,8 @@ struct Dialogs: Decodable, Equatable {
     var tour: TourDialog?
     var changelog: ChangelogDialog?
     var rename: RenameDialog?
+    /// The window closed while agents work: what the question says.
+    var closeAsk: String?
 }
 
 struct RenameDialog: Decodable, Equatable {

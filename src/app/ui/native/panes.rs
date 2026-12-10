@@ -1,4 +1,5 @@
-//! The panels on the window's right (app/panes/) in SwiftUI: topic "panes" (Alterações and Nota rápida) and the
+//! The panels on the window's right (app/panes/) in SwiftUI: topic "panes" (Alterações, Comandos, Nota rápida and
+//! Dúvidas; commands.rs and doubts.rs) and the
 //! `ui.panes.*` verbs (macos/MagoUI/Sources/MagoUI/Panes). The egui panel keeps running unseen, so its thread still
 //! recounts the lines and lists the worktrees: this reads its state, and each verb does what its click does. Opening,
 //! closing and widening go by the MCP's `panel`; Nota rápida's text by `quick_note`.
@@ -6,7 +7,7 @@
 use crate::app::filetree::native::snapshot::{IconRef, icon_of};
 use crate::app::panes::PANES;
 use crate::app::panes::changes::diff::{ADDED_ROW, REMOVED_ROW, line_parts, token_color};
-use crate::app::panes::changes::list::{FileMatch, LIST_ROWS, file_match};
+use crate::app::panes::changes::list::{FileMatch, LIST_ROWS, by_folder, file_match, group_key};
 use crate::app::panes::changes::{ChangeGroup, ReviewComment, Worktree, comment_on, folder_name, key};
 use crate::app::ui::agents::AgentRow;
 use crate::prelude::*;
@@ -20,7 +21,7 @@ fn rgba(color: Color32) -> [u8; 4] {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(super) struct PanesTopic {
-    /// "changes" or "note"; none over the chat, which the panels don't cover.
+    /// "changes", "commands", "note" or "doubts"; over the chat only the ones that show there (`Pane::over_chat`).
     open: Option<&'static str>,
     width: f32,
     /// Alterações' badge: the changed files of the trees' folders.
@@ -31,6 +32,10 @@ pub(super) struct PanesTopic {
     note: String,
     /// Only while Alterações is open.
     changes: Option<ChangesModel>,
+    /// Only while Comandos is open.
+    commands: Option<Vec<super::commands::CommandRow>>,
+    /// Only while Dúvidas is open.
+    doubts: Option<Vec<super::doubts::DoubtAgent>>,
 }
 
 /// The panel's colors, the egui ones (`UiColors`, `glass_ink`, `glass_accent`, the diff's rows).
@@ -81,9 +86,22 @@ struct WorktreeRow {
     tip: String,
 }
 
+/// A repository's section and its folders', each folding under its header (`collapsed`, by `key`).
 #[derive(Serialize)]
 struct GroupModel {
     title: String,
+    key: String,
+    open: bool,
+    count: usize,
+    folders: Vec<FolderModel>,
+}
+
+#[derive(Serialize)]
+struct FolderModel {
+    /// "(raiz)" for the repository's own files.
+    name: String,
+    key: String,
+    open: bool,
     files: Vec<FileModel>,
 }
 
@@ -146,7 +164,7 @@ impl DrawingApp {
 
     pub(super) fn panes_topic(&self) -> PanesTopic {
         let (colors, dark) = (self.colors(), self.dark());
-        let open = self.panes.open.filter(|_| !self.chat_open);
+        let open = self.panes.open.filter(|pane| !self.chat_open || pane.over_chat());
 
         PanesTopic {
             open: open.and_then(|pane| PANES.iter().find(|p| p.0 == pane)).map(|p| p.1),
@@ -169,6 +187,8 @@ impl DrawingApp {
             },
             note: self.prefs.quick_note.clone(),
             changes: (open == Some(crate::app::panes::Pane::Changes)).then(|| self.changes_model()),
+            commands: (open == Some(crate::app::panes::Pane::Commands)).then(|| self.commands_model()),
+            doubts: (open == Some(crate::app::panes::Pane::Doubts)).then(|| self.doubts_model()),
         }
     }
 
@@ -212,7 +232,7 @@ impl DrawingApp {
         let query = changes.search.trim();
 
         let found = (!nothing && !query.is_empty()).then(|| {
-            let found: usize = shown.iter().map(|g| g.files.len()).sum();
+            let found: usize = shown.iter().map(|g| g.count).sum();
             let total: usize = groups.iter().map(|g| g.files.len()).sum();
 
             if found == 0 { format!("Nada com “{query}” no nome nem nas mudanças.") } else { format!("{found} de {total} arquivos") }
@@ -256,10 +276,12 @@ impl DrawingApp {
         }
     }
 
-    /// The files of each folder that answer the search (`changes_list`'s filter).
+    /// The files of each repository that answer the search (`changes_list`'s filter), by their folder; a search shows
+    /// every file it found, folded or not.
     fn change_list(&self, groups: &[ChangeGroup]) -> Vec<GroupModel> {
         let query = &self.panes.changes.search;
         let dark = self.dark();
+        let open = |section: &String| !query.trim().is_empty() || !self.panes.changes.collapsed.contains(section);
 
         groups
             .iter()
@@ -274,6 +296,8 @@ impl DrawingApp {
                         Some(FileModel {
                             tree: group.tree.clone(),
                             path: path.to_string_lossy().into_owned(),
+                            // its folder is the header's: the name alone
+                            name: path.file_name().map_or(name, |file| file.to_string_lossy().into_owned()),
                             color: rgba(crate::app::filetree::ui::status_color(*status, dark)),
                             icon: icon_of(path, false),
                             lines: self.change_line_counts(path),
@@ -281,14 +305,27 @@ impl DrawingApp {
                                 FileMatch::Code(line) => Some(line),
                                 FileMatch::Name => None,
                             },
-                            name,
                         })
+                    })
+                    .collect::<Vec<_>>();
+
+                let count = files.len();
+
+                let folders = by_folder(&group.root, files, |file| Path::new(&file.path))
+                    .into_iter()
+                    .map(|(folder, files)| {
+                        let key = key(&group.root.join(&folder));
+                        let name = if folder.is_empty() { "(raiz)".to_string() } else { folder };
+
+                        FolderModel { open: open(&key), name, key, files }
                     })
                     .collect();
 
-                GroupModel { title: group.title.clone(), files }
+                let key = group_key(&group.root);
+
+                GroupModel { title: group.title.clone(), open: open(&key), key, count, folders }
             })
-            .filter(|group| !group.files.is_empty())
+            .filter(|group| group.count > 0)
             .collect()
     }
 
@@ -370,6 +407,16 @@ impl DrawingApp {
                 self.open_change_in_tree(&text("tree"), root.as_deref(), &path);
             }
             "search" => self.panes.changes.search = text("text"),
+            // a repository's or a folder's header: folds or unfolds it
+            "fold" => {
+                let (collapsed, section) = (&mut self.panes.changes.collapsed, text("section"));
+
+                if !collapsed.remove(&section) {
+                    collapsed.insert(section);
+                }
+            }
+            "command" => self.native_command_act(&text("id"), &text("action"))?,
+            "doubt" => self.native_doubt_act(args)?,
             "worktree" => self.set_worktree(Some(PathBuf::from(text("path"))).filter(|p| !p.as_os_str().is_empty())),
             "pick" => self.pick_rows(args)?,
             "comment" => {
@@ -491,7 +538,15 @@ mod tests {
 
         assert_eq!(changes["worktree"], "Worktree: repo", "a worktree no list knows: its folder");
         assert_eq!(changes["groups"][0]["title"], "repo · main");
-        assert_eq!(changes["groups"][0]["files"][0]["name"], "src/a.rs");
+        let folder = &changes["groups"][0]["folders"][0];
+
+        assert_eq!((folder["name"].as_str(), folder["files"][0]["name"].as_str()), (Some("src"), Some("a.rs")), "the files under their folder");
+        // a header's click folds it
+        let section = folder["key"].as_str().unwrap().to_string();
+
+        app.native_panes_act("fold", &json!({ "section": section })).unwrap();
+        assert_eq!(topic(&app)["changes"]["groups"][0]["folders"][0]["open"], false);
+        app.native_panes_act("fold", &json!({ "section": section })).unwrap();
         let marks: Vec<&str> = changes["diff"].as_array().unwrap().iter().map(|row| row["mark"].as_str().unwrap()).collect();
 
         assert_eq!(marks, [" ", "-", "+"]);

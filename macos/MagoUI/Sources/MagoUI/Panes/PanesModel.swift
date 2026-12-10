@@ -2,7 +2,8 @@ import Foundation
 import Observation
 import SwiftUI
 
-// What Rust publishes as topic "panes" (src/app/ui/native/panes.rs): the panels on the window's right, Alterações and Nota rápida.
+// What Rust publishes as topic "panes" (src/app/ui/native/panes.rs): the panels on the window's right, Alterações, Comandos,
+// Nota rápida and Dúvidas.
 
 struct PanesState: Decodable {
     var open: String?
@@ -12,6 +13,37 @@ struct PanesState: Decodable {
     var look: PaneLook
     var note: String
     var changes: ChangesState?
+    var commands: [CommandRow]?
+    var doubts: [DoubtAgent]?
+}
+
+/// A terminal in Comandos (src/app/ui/native/commands.rs).
+struct CommandRow: Decodable, Identifiable {
+    var id: String
+    var name: String
+    var command: String
+    var folder: String
+    var state: String
+    var color: [Int]
+    var running: Bool
+    var open: Bool
+}
+
+/// An agent's questions in Dúvidas (src/app/ui/native/doubts.rs).
+struct DoubtAgent: Decodable, Identifiable {
+    var id: String
+    var name: String
+    var branch: String
+    var answered: Int
+    var doubts: [DoubtRow]
+}
+
+struct DoubtRow: Decodable, Identifiable {
+    var id: Int
+    var question: String
+    var recommendation: String
+    var options: [String]
+    var answer: String
 }
 
 /// The egui panel's colors.
@@ -52,8 +84,19 @@ struct WorktreeChoice: Decodable, Identifiable {
     var id: String { path }
 }
 
+/// A repository's section and its folders', each folding under its header.
 struct ChangeGroup: Decodable {
     var title: String
+    var key: String
+    var open: Bool
+    var count: Int
+    var folders: [ChangeFolder]
+}
+
+struct ChangeFolder: Decodable {
+    var name: String
+    var key: String
+    var open: Bool
     var files: [ChangedFile]
 }
 

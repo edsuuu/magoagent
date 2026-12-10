@@ -104,6 +104,16 @@ impl DrawingApp {
         self.panes.open = pane;
     }
 
+    /// A panel button's badge: Alterações' changed files, the questions with no answer, the terminals in Comandos.
+    pub(crate) fn pane_badge(&self, pane: Pane) -> usize {
+        match pane {
+            Pane::Changes => self.changed_file_count(),
+            Pane::Doubts => self.doubts.unanswered(),
+            Pane::Commands => self.docked_ids().len(),
+            Pane::QuickNote => 0,
+        }
+    }
+
     /// The title bar's buttons, right to left from `right`, each with its badge; a click
     /// opens or closes its panel. Over the chat, only Dúvidas'.
     pub(crate) fn pane_buttons(&mut self, ui: &mut egui::Ui) {
@@ -118,12 +128,7 @@ impl DrawingApp {
         let ink = glass_ink(dark);
         let p = ui.painter().clone();
 
-        let counts = PANES.map(|(pane, ..)| match pane {
-            Pane::Changes => self.changed_file_count(),
-            Pane::Doubts => self.doubts.unanswered(),
-            Pane::Commands => self.docked_ids().len(),
-            Pane::QuickNote => 0,
-        });
+        let counts = PANES.map(|(pane, ..)| self.pane_badge(pane));
 
         for (k, (pane, _, name, icon)) in PANES.into_iter().enumerate() {
             // over the chat only Dúvidas

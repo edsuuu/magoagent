@@ -49,7 +49,6 @@ struct ShellContent: View {
                 canvasColumn
             }
             .animation(.spring(response: 0.38, dampingFraction: 0.9), value: sidebarShown)
-            if state.settingsOpen { SettingsCover() }
             DialogsView(state: state, sheet: $sheet)
         }
     }
@@ -74,7 +73,8 @@ struct ShellContent: View {
             HStack(alignment: .top) {
                 TitleButtons(state: state)
                 Spacer()
-                if !chats { PaneButtons(pane: state.pane) }
+                // over the chat only the panels that show there (Rust leaves the others out)
+                PaneButtons(pane: state.pane)
             }
             .padding(.top, 16).padding(.leading, sidebarShown ? 12 : 84).padding(.trailing, 12)
             if !chats {
@@ -118,26 +118,5 @@ private struct Placeholder: View {
                 Text("\(text) ainda não registrado").font(.app(13)).foregroundStyle(.secondary)
             }
         }
-    }
-}
-
-/// Ajustes: the settings area over a dimmed window.
-private struct SettingsCover: View {
-    var body: some View {
-        ZStack {
-            Color.black.opacity(0.28).ignoresSafeArea().onTapGesture { shellVerb("settings", ["open": false]) }
-            ZStack(alignment: .topTrailing) {
-                Group {
-                    if let view = MagoViews.settings { view() } else { Placeholder(text: "Ajustes") }
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                Button { shellVerb("settings", ["open": false]) } label: { Image(systemName: "xmark.circle.fill").font(.app(18)).foregroundStyle(.secondary) }
-                    .buttonStyle(.plain).keyboardShortcut(.cancelAction).padding(10).help("Fechar Ajustes")
-            }
-            .frame(maxWidth: 980, maxHeight: 700)
-            .padding(40)
-            .shadow(color: .black.opacity(0.3), radius: 24, y: 8)
-        }
-        .transition(.opacity)
     }
 }

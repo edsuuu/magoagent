@@ -10,15 +10,19 @@ struct ChangesBody: View {
 
     private var muted: Color { Color(rgba: look.muted) }
 
-    /// The list's box: as tall as its rows (a folder's header 20, a file 26, 40 with its line of code, 2 apart), `rows` files at most.
+    /// The list's box: as tall as its rows (a header 20, a file 26, 40 with its line of code, 2 apart), `rows` files and a
+    /// repository's and its first folder's headers at most.
     private var listHeight: CGFloat {
         var heights: [CGFloat] = []
         for group in changes.groups {
             heights.append(20)
-            for file in group.files { heights.append(file.code == nil ? 26 : 40) }
+            for folder in group.folders where group.open {
+                heights.append(20)
+                for file in folder.files where folder.open { heights.append(file.code == nil ? 26 : 40) }
+            }
         }
         let total = heights.reduce(0, +) + CGFloat(max(heights.count - 1, 0)) * 2
-        return min(total, CGFloat(rows) * 28 + 20)
+        return min(total, CGFloat(rows) * 28 + 2 * 22)
     }
 
     var body: some View {
@@ -46,11 +50,17 @@ struct ChangesBody: View {
             ScrollView(.vertical) {
                 // lazy: a repo with its build folders untracked lists hundreds of thousands of files
                 LazyVStack(alignment: .leading, spacing: 2) {
-                    ForEach(Array(changes.groups.enumerated()), id: \.offset) { _, group in
-                        Text(group.title).font(.app(12)).foregroundStyle(muted).lineLimit(1)
-                            .padding(.horizontal, 2).frame(height: 20)
-                        ForEach(group.files) { file in
-                            ChangeRow(file: file, selected: file.path == changes.selected, look: look)
+                    ForEach(changes.groups, id: \.key) { group in
+                        FoldHeader(title: group.title, count: group.count, open: group.open, indent: 0, section: group.key, look: look)
+                        if group.open {
+                            ForEach(group.folders, id: \.key) { folder in
+                                FoldHeader(title: folder.name, count: folder.files.count, open: folder.open, indent: 12, section: folder.key, look: look)
+                                if folder.open {
+                                    ForEach(folder.files) { file in
+                                        ChangeRow(file: file, selected: file.path == changes.selected, look: look).padding(.leading, 12)
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -59,10 +69,42 @@ struct ChangesBody: View {
         }
         if let selected = changes.selected {
             DiffBox(rows: changes.diff, picked: changes.picked, look: look).id(selected)
-            let tree = changes.groups.flatMap(\.files).first { $0.path == selected }?.tree ?? ""
+            let tree = changes.groups.flatMap(\.folders).flatMap(\.files).first { $0.path == selected }?.tree ?? ""
             Button("Abrir na Árvore") { paneVerb("open", ["tree": tree, "path": selected]) }.buttonStyle(PaneButtonStyle(look: look))
         }
         if let review = changes.review { ReviewSection(review: review, look: look) }
+    }
+}
+
+/// A repository's or a folder's header (changes/list.rs `change_header`): the fold's arrow, its name and how many files,
+/// `indent` in; a click folds it.
+struct FoldHeader: View {
+    let title: String
+    let count: Int
+    let open: Bool
+    let indent: CGFloat
+    let section: String
+    let look: PaneLook
+    @State private var hovering = false
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: "triangle.fill").font(.system(size: 6)).rotationEffect(.degrees(open ? 180 : 90)).frame(width: 14)
+            Text(title).lineLimit(1).truncationMode(.middle)
+            Spacer(minLength: 8)
+            Text("\(count)").padding(.trailing, 8)
+        }
+        .font(.app(12))
+        .foregroundStyle(Color(rgba: look.muted))
+        .padding(.leading, indent)
+        .frame(height: 20)
+        .background(RoundedRectangle(cornerRadius: 5).fill(Color(rgba: look.ink).opacity(hovering ? 0.05 : 0)))
+        .contentShape(Rectangle())
+        .onHover { hovering = $0 }
+        .onTapGesture { paneVerb("fold", ["section": section]) }
+        .accessibilityElement(children: .ignore)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityLabel("\(title) (\(count))")
     }
 }
 

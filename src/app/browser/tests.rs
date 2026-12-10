@@ -209,6 +209,22 @@ fn swiftui_draws_the_bar_egui_would_and_runs_its_buttons() {
     assert_eq!(card(&app)["address"], "outro.dev");
     assert!(app.native_browser_act("back", &json!({ "portal": "nenhum" })).is_err(), "a portal that is not there says so");
     assert!(app.native_browser_act("voar", &json!({ "portal": id })).is_err());
+    // Tela cheia and back
+    app.native_browser_act("expand", &json!({ "portal": id })).unwrap();
+    assert_eq!(card(&app)["enlarged"], true);
+    app.native_browser_act("expand", &json!({ "portal": id })).unwrap();
+    assert_eq!(card(&app)["enlarged"], false);
+    // a press of Swift's canvas on the page puts it in focus (it takes the pointer then); one beside it takes the focus away
+    let on_page = app.portal_page_rect(&app.scene.elements[0]).unwrap().center();
+    let press = |app: &mut DrawingApp, at: Pos2| {
+        app.native_canvas_act("pointer", &json!({ "phase": "down", "px": at.x, "py": at.y })).unwrap();
+        app.native_canvas_act("pointer", &json!({ "phase": "up", "px": at.x, "py": at.y })).unwrap();
+    };
+
+    press(&mut app, on_page);
+    assert_eq!(app.portal_focus.as_ref(), Some(&id));
+    press(&mut app, Pos2::new(760.0, 560.0));
+    assert_eq!(app.portal_focus, None);
     // Design's Enviar shows with its agent and text; Cancelar sends nothing and takes it away
     let ask = design::DesignConfirm { portal: id.clone(), agent: "a".into(), name: "Agente".into(), prompt: "texto".into(), since: 0.0 };
 

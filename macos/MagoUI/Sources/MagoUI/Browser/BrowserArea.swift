@@ -28,6 +28,8 @@ struct PortalCard: Decodable, Equatable {
     let hidden: Bool
     let unloaded: Bool
     let design: Bool
+    /// In focus, over the canvas (Tela cheia).
+    let enlarged: Bool
 }
 
 struct DesignAsk: Decodable, Equatable {

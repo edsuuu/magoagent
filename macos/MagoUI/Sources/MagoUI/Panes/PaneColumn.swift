@@ -37,10 +37,12 @@ private struct PaneBox: View {
                 QuickNoteBody(note: state.note, look: look)
                     .padding(.leading, 7).padding(.trailing, 12).padding(.top, 12)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            } else if let changes = state.changes {
+            } else if state.changes != nil || state.commands != nil || state.doubts != nil {
                 ScrollView(.vertical) {
                     VStack(alignment: .leading, spacing: 10) {
-                        ChangesBody(changes: changes, look: look, rows: state.listRows)
+                        if let changes = state.changes { ChangesBody(changes: changes, look: look, rows: state.listRows) }
+                        if let commands = state.commands { CommandsBody(rows: commands, look: look) }
+                        if let doubts = state.doubts { DoubtsBody(agents: doubts, look: look) }
                     }
                     .padding(12)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -63,7 +65,7 @@ private struct PaneBox: View {
 
     private var head: some View {
         HStack {
-            Text(open == "note" ? "Nota rápida" : "Alterações").font(.app(14))
+            Text(["note": "Nota rápida", "commands": "Comandos", "doubts": "Dúvidas"][open] ?? "Alterações").font(.app(14))
             Spacer()
             PaneClose(look: look)
         }

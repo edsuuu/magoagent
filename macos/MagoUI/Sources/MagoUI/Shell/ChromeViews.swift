@@ -78,7 +78,8 @@ struct PaneButtons: View {
         HStack(spacing: 6.5) {
             ForEach(pane.buttons) { button in
                 let on = pane.open == button.id
-                GlassButton(icon: button.id == "changes" ? .diff : .tool("sticky"), tip: button.name, on: on, scale: 1.05) {
+                let icon: MagoIcon = ["changes": .diff, "commands": .tool("terminal"), "doubts": .question][button.id] ?? .tool("sticky")
+                GlassButton(icon: icon, tip: button.name, on: on, scale: 1.05) {
                     appAction("panel", ["name": button.id, "open": !on])
                 }
                 .background(Circle().fill(Color.glassInk.opacity(on ? 0.1 : 0)).frame(width: 30, height: 30))

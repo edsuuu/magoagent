@@ -74,12 +74,6 @@ impl DrawingApp {
                         continue;
                     }
 
-                    // the press that brought the window back from another program, wherever the pointer was: the note
-                    // being typed (or the window in focus) stays as the person left it
-                    if self.coming_back() && (self.editing.is_some() || self.terminal_elevated.is_some()) {
-                        continue;
-                    }
-
                     if self.press_canvas(pos, button == egui::PointerButton::Middle, space, modifiers, pos.y - rect.top() < TOOLBAR_BOTTOM - 4.0) {
                         ctx.send_viewport_cmd(egui::ViewportCommand::StartDrag);
                     }
@@ -126,6 +120,12 @@ impl DrawingApp {
     /// A primary or middle press on the canvas, by the tool (egui's and the native canvas's). `window_strip`: it fell in the
     /// empty strip along the window buttons; true back means the window should be dragged from there.
     pub(crate) fn press_canvas(&mut self, pos: Pos2, middle: bool, space: bool, modifiers: Modifiers, window_strip: bool) -> bool {
+        // the press that brought the window back from another program, wherever the pointer was: the note being typed
+        // (or the window in focus) stays as the person left it (egui's canvas and Swift's)
+        if self.coming_back() && (self.editing.is_some() || self.terminal_elevated.is_some()) {
+            return false;
+        }
+
         self.context = None;
         // any press on the canvas dismisses the unlock button (its own clicks never get here)
         self.active_locked = None;

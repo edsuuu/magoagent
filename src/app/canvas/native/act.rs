@@ -20,6 +20,15 @@ impl DrawingApp {
 
                 match text("phase").as_str() {
                     "down" => {
+                        // a page out of focus lets the pointer through to here: a press on it (with Seleção) puts it in
+                        // focus, so it takes the pointer and the keys; anywhere else takes the focus away (browser/sync.rs)
+                        let page = |element: &&Element| {
+                            element.portal.is_some()
+                                && !hidden_page(&self.scene.elements, element)
+                                && self.portal_page_rect(element).is_some_and(|page| page.contains(pos))
+                        };
+
+                        self.portal_focus = self.scene.elements.iter().rev().find(page).map(|element| element.id.clone()).filter(|_| self.tool == Tool::Select);
                         self.press_canvas(pos, text("button") == "middle", false, modifiers, false);
                     }
                     "move" => self.update_gesture(pos),

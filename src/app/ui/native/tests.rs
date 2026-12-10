@@ -283,3 +283,55 @@ fn the_corner_buttons_and_the_usage_card_reach_their_places() {
     verb(&mut app, "settings", json!({ "open": false })).unwrap();
     assert!(!app.settings_open);
 }
+
+/// Comandos and Dúvidas in Swift: their rows and what their buttons do; over the chat only Dúvidas' button shows.
+#[test]
+fn comandos_and_duvidas_show_their_rows_and_act_as_egui_does() {
+    let mut app = DrawingApp::default();
+    let mut php = app.new_element(ElementKind::Rectangle { x: 0.0, y: 0.0, width: 400.0, height: 300.0 });
+
+    php.terminal = Some(TerminalSpec { name: "php".into(), command: "php artisan serve".into(), cwd: "/p/loja".into(), docked: true, ..Default::default() });
+    let id = php.id.clone();
+
+    app.scene.elements.push(php);
+    app.act("panel", &json!({ "name": "commands", "open": true })).unwrap();
+    let row = serde_json::to_value(app.panes_topic()).unwrap()["commands"][0].clone();
+
+    assert_eq!((row["name"].as_str(), row["command"].as_str(), row["state"].as_str()), (Some("php"), Some("php artisan serve"), Some("Parado")));
+    assert_eq!(shell(&app)["pane"]["buttons"][1]["count"], 1, "Comandos' badge: its terminals");
+    app.native_panes_act("command", &json!({ "id": id, "action": "toggle" })).unwrap();
+    assert!(app.panes.commands.open.contains(&id));
+    app.native_panes_act("command", &json!({ "id": id, "action": "canvas" })).unwrap();
+    assert!(!app.scene.elements[0].docked(), "Levar para o canvas");
+    assert!(app.native_panes_act("command", &json!({ "id": id, "action": "toggle" })).is_err(), "no longer in Comandos");
+    // Dúvidas opens over the chat, the only panel there
+    let doubt = crate::app::doubts::Doubt { id: 1, agent: "x".into(), question: "Qual banco?".into(), options: vec!["Postgres".into()], ..Default::default() };
+
+    app.doubts.list.push(doubt);
+    app.chat_open = true;
+    app.act("panel", &json!({ "name": "doubts", "open": true })).unwrap();
+    let buttons: Vec<Value> = shell(&app)["pane"]["buttons"].as_array().unwrap().iter().map(|button| button["id"].clone()).collect();
+
+    assert_eq!(buttons, [json!("doubts")]);
+    let panes = serde_json::to_value(app.panes_topic()).unwrap();
+
+    assert_eq!((panes["open"].as_str(), panes["doubts"][0]["doubts"][0]["question"].as_str()), (Some("doubts"), Some("Qual banco?")));
+    app.native_panes_act("doubt", &json!({ "action": "answer", "id": 1, "text": "Postgres" })).unwrap();
+    assert_eq!(serde_json::to_value(app.panes_topic()).unwrap()["doubts"][0]["answered"], 1);
+    app.native_panes_act("doubt", &json!({ "action": "discard", "agent": "x" })).unwrap();
+    assert!(app.doubts.list.is_empty());
+}
+
+/// Closing with agents at work asks in Swift's dialog; Ficar keeps the window. The window back from another program
+/// marks its next press as the one that brought it.
+#[test]
+fn the_close_asks_in_swift_and_the_window_back_is_marked() {
+    let mut app = DrawingApp { now: 7.0, ..Default::default() };
+
+    app.close_ask = true;
+    assert!(shell(&app)["dialogs"]["closeAsk"].as_str().is_some_and(|note| note.contains("permissão")));
+    assert_eq!(verb(&mut app, "dialog", json!({ "dialog": "close_ask", "action": "stay" })).unwrap(), "");
+    assert!(!app.close_ask && shell(&app)["dialogs"]["closeAsk"].is_null());
+    verb(&mut app, "back", json!({})).unwrap();
+    assert!(app.coming_back());
+}

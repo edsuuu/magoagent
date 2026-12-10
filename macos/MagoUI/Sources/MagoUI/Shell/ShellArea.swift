@@ -36,6 +36,10 @@ import SwiftUI
         for name in [NSWindow.didResizeNotification, NSWindow.didEndLiveResizeNotification, NSWindow.didExitFullScreenNotification, NSWindow.didBecomeKeyNotification] {
             center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in MainActor.assumeIsolated { self?.placeButtons() } }
         }
+        // the keys back from another program: the press that brought the window only brings it (Rust's `coming_back`)
+        center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: window, queue: .main) { _ in
+            MainActor.assumeIsolated { shellVerb("back") }
+        }
         // a Dock click or the tray's Show brings back a window hidden by Fechar mantém em segundo plano
         center.addObserver(forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.reopenIfHidden() }
@@ -86,6 +90,11 @@ import SwiftUI
         let point = canvas.convert(location, from: nil)
         shellVerb("context_open", ["px": point.x, "py": point.y])
         return true
+    }
+
+    /// Fechar mantém em segundo plano: the window goes, the app stays.
+    func hide() {
+        window?.orderOut(nil)
     }
 
     private func reopenIfHidden() {

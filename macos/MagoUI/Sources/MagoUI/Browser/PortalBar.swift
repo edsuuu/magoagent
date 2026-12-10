@@ -63,6 +63,9 @@ struct PortalBar: View {
             BarButton(tip: card.design ? "Sair do Design" : "Design", on: card.design) { verb("design") } label: {
                 Image(systemName: "paintbrush.pointed")
             }
+            BarButton(tip: card.enlarged ? "Sair da tela cheia (Esc)" : "Tela cheia", on: card.enlarged) { verb("expand") } label: {
+                Image(systemName: card.enlarged ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right")
+            }
         }
         .padding(.horizontal, 8)
         .frame(height: Self.height)

@@ -145,6 +145,13 @@ impl DrawingApp {
                 }
 
                 if crate::app::system::tray::hides_on_close(self.prefs.close_to_background, self.quitting, self.script.is_some()) {
+                    // agents at work go on hidden only with the person's yes (close_ask.rs): the dialog asks first
+                    if !self.agents_at_work().is_empty() || !self.chat_queue.is_empty() {
+                        self.close_ask = true;
+
+                        return Ok("asked".into());
+                    }
+
                     self.save_on_exit();
 
                     return Ok("hidden".into());
@@ -153,6 +160,13 @@ impl DrawingApp {
                 self.viewport_commands.push(egui::ViewportCommand::Close);
                 Ok("closing".into())
             }
+            // the shell's window got the keys back from another program: its next press only brings it (`coming_back`)
+            "back" => {
+                self.window_back = self.now;
+                Ok(String::new())
+            }
+            // a workspace the person picked in the sidebar: the chat screen goes along (`pick_space`)
+            "space" => self.pick_space(&text("id")).map(|_| String::new()),
             // a right click on the canvas (its view's points), and the row picked in the menu it opened ("" closes it)
             "context_open" => {
                 let number = |key: &str| args[key].as_f64().unwrap_or_default() as f32;
@@ -386,6 +400,24 @@ impl DrawingApp {
                 if let Some((id, name)) = self.rename.take() {
                     self.set_name(&id, args["value"].as_str().unwrap_or(&name));
                 }
+            }
+            // closing with agents at work (close_ask.rs): "hidden" tells Swift to hide its window, as the close does
+            ("close_ask", action) => {
+                self.close_ask = false;
+
+                match action {
+                    "stop" => {
+                        let said = self.stop_all();
+
+                        self.toast(said);
+                    }
+                    "background" => {}
+                    _ => return Ok(String::new()),
+                }
+
+                self.save_on_exit();
+
+                return Ok("hidden".into());
             }
             (dialog, action) => return Err(format!("diálogo desconhecido: {dialog} {action}")),
         }
