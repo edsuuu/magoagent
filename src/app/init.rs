@@ -111,6 +111,8 @@ impl Default for DrawingApp {
             autosave: None,
             autosave_writer: None,
             history_shown: None,
+            history_restored: f64::NEG_INFINITY,
+            autosave_refused: None,
             synced: Scene::default(),
             synced_stamp: None,
             last_poll: 0.0,

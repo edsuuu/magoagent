@@ -157,9 +157,18 @@ impl DrawingApp {
         writer.busy = false;
 
         match result {
-            Ok(stamp) if self.autosave.as_ref() == Some(&path) => (self.synced, self.synced_stamp) = (scene, stamp),
+            Ok(stamp) if self.autosave.as_ref() == Some(&path) => (self.synced, self.synced_stamp, self.autosave_refused) = (scene, stamp, None),
             Ok(_) => {}
-            Err(_) => self.dirty = true,
+            Err(error) => {
+                self.dirty = true;
+                let since = *self.autosave_refused.get_or_insert(self.now);
+
+                // refused for a while (the lock never free, the disk full): said, and again every 15 s while it lasts
+                if self.now - since > 15.0 {
+                    self.autosave_refused = Some(self.now);
+                    self.toast(format!("O desenho não está sendo salvo ({error}). As mudanças continuam só nesta janela; sigo tentando."));
+                }
+            }
         }
     }
 
@@ -270,8 +279,8 @@ impl DrawingApp {
             editor.save_all();
         }
 
-        // twice: the first one may only merge what an AI wrote meanwhile
-        for _ in 0..2 {
+        // more than once: a pass may only merge what an AI wrote meanwhile, or be refused by a write of its landing
+        for _ in 0..3 {
             if self.dirty {
                 self.write_autosave();
             }
@@ -436,12 +445,12 @@ impl DrawingApp {
     }
 }
 
-/// When a version of the history was kept (`at`, ms since 1970), in local time: "10/12/2026 14:32".
+/// When a version of the history was kept (`at`, ms since 1970), in local time: "10/12/2026 14:32:07".
 pub(crate) fn version_label(at: u64) -> String {
     let at = at as i64;
     let date = crate::app::filetree::annotate::date(at / 1000 + crate::app::chat::viewer::local_offset(at), "");
 
-    format!("{date} {}", crate::app::chat::viewer::local_clock(at).unwrap_or_default())
+    format!("{date} {}:{:02}", crate::app::chat::viewer::local_clock(at).unwrap_or_default(), at.div_euclid(1000).rem_euclid(60))
 }
 
 /// The writer thread of the autosave: it takes (path, drawing, the file's stamp as this window knows it) jobs one by

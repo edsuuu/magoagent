@@ -1,5 +1,6 @@
 //! The drawing's history: copies of the scene file in a folder beside it (`<name>.historico/<ms>.mago`), the last
 //! `HISTORY_KEEP` of them and at most one every `HISTORY_EVERY`, to go back to and to open when the scene is unreadable.
+//! And the app's own write of the live drawing, which feeds it.
 
 use crate::prelude::*;
 use std::time::Duration;
@@ -26,13 +27,15 @@ pub(crate) fn versions(scene: &std::path::Path) -> Vec<(u64, PathBuf)> {
     kept
 }
 
-/// Keeps the scene file as it is on disk as a version, unless the newest one is younger than `every`; the ones past
-/// `HISTORY_KEEP` go. The caller holds the scene's lock (or knows nobody is writing it).
+/// Keeps the scene file as it is on disk as a version, unless the newest one is younger than `every` (one dated in
+/// the future, a clock set back, does not count) or is the very same drawing; the ones past `HISTORY_KEEP` go. The
+/// caller holds the scene's lock (or knows nobody is writing it).
 pub(crate) fn keep_version(scene: &std::path::Path, every: Duration) {
     let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_millis() as u64;
     let kept = versions(scene);
+    let recent = kept.iter().find(|(at, _)| *at <= now).is_some_and(|(at, _)| now - at < every.as_millis() as u64);
 
-    if kept.first().is_some_and(|(at, _)| now.abs_diff(*at) < every.as_millis() as u64) {
+    if recent || kept.first().is_some_and(|(_, newest)| fs::read(newest).ok() == fs::read(scene).ok()) {
         return;
     }
 
@@ -52,7 +55,35 @@ pub(crate) fn keep_version(scene: &std::path::Path, every: Duration) {
     }
 }
 
-/// The newest version that still reads as a drawing, and when it was kept.
+/// The newest version that still reads as a drawing, and when it was kept. A note's `.md` written after that (the
+/// notes outlive the scene file) wins over the version's text, as when the scene itself is read.
 pub(crate) fn last_good(scene: &std::path::Path) -> Option<(u64, Scene)> {
-    versions(scene).into_iter().find_map(|(at, file)| Some((at, parse_scene(&fs::read_to_string(file).ok()?).ok()?)))
+    let (at, mut good) = versions(scene).into_iter().find_map(|(at, file)| Some((at, parse_scene(&fs::read_to_string(file).ok()?).ok()?)))?;
+
+    super::adopt_note_files(scene, &mut good, SystemTime::UNIX_EPOCH.checked_add(Duration::from_millis(at)));
+    Some((at, good))
+}
+
+/// The app's write of the live drawing: under the lock the MCP takes, and only while the file is still the one this
+/// window last read (`known`), so neither side writes over what the other just wrote. A file that is gone is written
+/// again. A version goes to the history.
+pub(crate) fn write_scene_if_unchanged(path: &std::path::Path, scene: &Scene, known: Option<SystemTime>) -> std::io::Result<Option<SystemTime>> {
+    // the lock's file needs the folder, which a first run does not have yet
+    if let Some(dir) = path.parent() {
+        fs::create_dir_all(dir)?;
+    }
+
+    let _lock = crate::mcp::calls::scene_lock(path).map_err(std::io::Error::other)?;
+
+    if modified(path).is_some_and(|stamp| Some(stamp) != known) {
+        return Err(std::io::Error::other("o desenho mudou no disco"));
+    }
+
+    let stamp = write_scene_file(path, scene)?;
+
+    if !scene.elements.is_empty() {
+        keep_version(path, HISTORY_EVERY);
+    }
+
+    Ok(stamp)
 }

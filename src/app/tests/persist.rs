@@ -350,8 +350,10 @@ fn an_ai_writing_while_the_person_edits_loses_no_element() {
             app.dirty = true;
         }
 
-        // the writer thread and the write in place, in turns
-        if mine.len() % 2 == 0 {
+        // as the app does: only what is not on disk yet is written (the writer thread and the write in place, in turns)
+        if !app.dirty {
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        } else if mine.len() % 2 == 0 {
             app.write_autosave_in_background();
             app.finish_autosave(true);
         } else {
@@ -365,7 +367,10 @@ fn an_ai_writing_while_the_person_edits_loses_no_element() {
 
     for _ in 0..10 {
         app.sync_from_file();
-        app.write_autosave();
+
+        if app.dirty {
+            app.write_autosave();
+        }
     }
 
     assert!(!app.dirty, "everything reached the disk");
@@ -388,21 +393,29 @@ fn an_unreadable_drawing_opens_the_last_good_version_of_its_history() {
     for spoiled in ["{\"version\":1,\"elements\":[", ""] {
         let drawing = Drawing::new("historico");
         let mut app = drawing.app();
+        let [note, label] = app.new_note(Rect::from_min_size(Pos2::ZERO, NOTE_SIZE), "antes".into());
+        let md = note_file(&drawing.0, &note);
 
-        app.scene.elements.push(boxed(&app, 0.0));
+        app.scene.elements.extend([note, label]);
         app.dirty = true;
         app.write_autosave();
         assert_eq!(versions(&drawing.0).len(), 1, "the first write is the first version");
+        // the note written after the version was kept: its file is newer than the version
+        fs::write(&md, "depois").unwrap();
+        fs::File::options().write(true).open(&md).unwrap().set_modified(SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
         fs::write(history_dir(&drawing.0).join(format!("{}.mago", u64::MAX)), "{").unwrap();
         drawing.write_outside(spoiled);
         let mut app = drawing.app();
         let kept = drawing.set_aside();
 
-        assert_eq!(app.scene.elements.len(), 1, "the version, not an empty canvas");
+        assert_eq!(app.scene.elements.len(), 2, "the version, not an empty canvas");
+        assert!(matches!(&app.scene.elements[1].kind, ElementKind::Text { value, .. } if value == "depois"), "the note's newer file wins");
         assert!(app.status.contains("última versão boa") && app.status.contains(".bad-"), "{}", app.status);
         assert_eq!((kept.len(), fs::read_to_string(&kept[0]).unwrap().as_str()), (1, spoiled));
         app.write_autosave();
-        assert_eq!(read_scene_file(&drawing.0).unwrap().0.elements.len(), 1);
+        assert_eq!(read_scene_file(&drawing.0).unwrap().0.elements.len(), 2);
+        assert_eq!(fs::read_to_string(&md).unwrap(), "depois", "and is not written over with the old text");
+        let _ = fs::remove_file(md);
     }
 }
 
@@ -415,8 +428,12 @@ fn the_history_keeps_one_version_per_interval_and_only_the_last_ones() {
     keep_version(&drawing.0, HISTORY_EVERY);
     assert_eq!(versions(&drawing.0).len(), 1, "the second one came inside the interval");
 
-    for _ in 0..HISTORY_KEEP + 5 {
+    keep_version(&drawing.0, std::time::Duration::ZERO);
+    assert_eq!(versions(&drawing.0).len(), 1, "the very same drawing is not kept twice");
+
+    for index in 0..HISTORY_KEEP + 5 {
         std::thread::sleep(std::time::Duration::from_millis(2));
+        fs::write(&drawing.0, format!("{{}}{index}")).unwrap();
         keep_version(&drawing.0, std::time::Duration::ZERO);
     }
 
@@ -425,6 +442,41 @@ fn the_history_keeps_one_version_per_interval_and_only_the_last_ones() {
     assert_eq!(kept.len(), HISTORY_KEEP);
     assert!(kept.windows(2).all(|pair| pair[0].0 > pair[1].0), "the newest first");
     assert_eq!(fs::read_dir(history_dir(&drawing.0)).unwrap().count(), HISTORY_KEEP, "nothing else left in the folder");
+    // a version dated in the future (the clock was set back) does not hold the next one off
+    fs::rename(&kept[0].1, history_dir(&drawing.0).join(format!("{}.mago", u64::MAX))).unwrap();
+    fs::write(&drawing.0, "{}novo").unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(5));
+    keep_version(&drawing.0, std::time::Duration::from_millis(1));
+    assert_eq!(fs::read_to_string(&versions(&drawing.0)[1].1).unwrap(), "{}novo");
+}
+
+/// A lock left behind with a date in the future (the clock was set back) is taken over like an old one, and a write
+/// refused for long is said to the person.
+#[test]
+fn a_lock_dated_in_the_future_is_stale_and_a_refused_autosave_is_said() {
+    let drawing = Drawing::new("trava");
+    let lock = drawing.0.with_extension("lock");
+    let mut app = drawing.app();
+
+    fs::write(&lock, "").unwrap();
+    fs::File::options().write(true).open(&lock).unwrap().set_modified(SystemTime::now() + std::time::Duration::from_secs(3600)).unwrap();
+    app.scene.elements.push(boxed(&app, 0.0));
+    app.dirty = true;
+    app.write_autosave_in_background();
+    app.finish_autosave(true);
+    assert_eq!((app.dirty, read_scene_file(&drawing.0).unwrap().0.elements.len(), lock.exists()), (false, 1, false));
+
+    // a drawing that can't be written (its folder is a file): dirty still, and after 15 s of it a warning
+    let blocked = DrawingApp { autosave: Some(drawing.0.join("dentro").join("cena.mago")), ..Default::default() };
+    let mut app = DrawingApp { scene: app.scene.clone(), ..blocked };
+
+    for now in [0.0, 20.0] {
+        app.now = now;
+        app.dirty = true;
+        app.write_autosave_in_background();
+        app.finish_autosave(true);
+        assert_eq!((app.dirty, app.status.contains("não está sendo salvo")), (true, now > 15.0), "{}", app.status);
+    }
 }
 
 /// Restaurar esta versão (and the MCP's `history restore`): the version becomes the drawing, what was there goes to
@@ -455,6 +507,8 @@ fn restoring_a_version_brings_it_back_and_undo_returns() {
     assert_eq!(app.scene.elements.len(), 2);
     assert!(app.act("history", &json!({ "action": "restore", "version": 1 })).unwrap_err().contains("histórico"));
     assert!(app.act("history", &json!({ "action": "restore" })).is_err());
+    app.act("history", &json!({ "action": "restore", "version": at })).unwrap();
+    assert_eq!(versions(&drawing.0).len(), 2, "restoring again keeps no second copy of the same drawing");
 }
 
 /// How long a large drawing takes to reach the disk (5 thousand elements), for the record:

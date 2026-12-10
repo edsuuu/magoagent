@@ -427,7 +427,7 @@ fn write_note_files(path: &std::path::Path, scene: &Scene) {
 }
 
 /// A note's `.md` edited after the scene was written (outside the app) wins over the scene's text.
-fn adopt_note_files(path: &std::path::Path, scene: &mut Scene, scene_stamp: Option<SystemTime>) {
+pub(super) fn adopt_note_files(path: &std::path::Path, scene: &mut Scene, scene_stamp: Option<SystemTime>) {
     for (note, label) in note_labels(scene) {
         let file = note_file(path, &scene.elements[note]);
         let (Some(newer), Ok(text)) = (modified(&file).zip(scene_stamp).map(|(m, s)| m > s), fs::read_to_string(&file)) else { continue };
@@ -485,12 +485,14 @@ pub(crate) fn write_atomic(path: &std::path::Path, bytes: impl AsRef<[u8]>) -> s
 }
 
 /// The rename of `write_atomic`. On Windows an antivirus or the indexer holding the target open refuses it for a
-/// moment: tried again a few times (about half a second in all) before giving up.
+/// moment (access denied, or error 32, a sharing violation): tried again a few times (about half a second in all) before giving up.
 fn rename_over(tmp: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
     if cfg!(windows) {
         for wait in [10, 30, 100, 300] {
             match fs::rename(tmp, path) {
-                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => std::thread::sleep(std::time::Duration::from_millis(wait)),
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(32) => {
+                    std::thread::sleep(std::time::Duration::from_millis(wait))
+                }
                 done => return done,
             }
         }
@@ -511,42 +513,25 @@ pub(crate) fn write_scene_file(path: &std::path::Path, scene: &Scene) -> std::io
     write_atomic(path, serde_json::to_string(scene).map_err(std::io::Error::other)?)?;
 
     // two writes inside one tick of the file system's clock would carry the same stamp, and whoever knows the first
-    // would take the second for it: the stamp always moves forward (a millisecond; two seconds where it is that coarse)
+    // would take the second for it: the stamp moves forward (a millisecond; two seconds where it is that coarse)
+    // ponytail: never past 3 s ahead of the clock (a stamp far in the future breaks `adopt_note_files` and file
+    // syncers), so on a disk with a 2 s stamp a second write inside the same tick keeps the stamp of the first;
+    // upgrade: wait for the tick on the writer's thread, or compare the content's hash beside the stamp
     if let Some(before) = before {
+        let limit = SystemTime::now() + std::time::Duration::from_secs(3);
+
         for step in [1, 2000] {
-            if modified(path).is_none_or(|stamp| stamp > before) {
+            let forward = before + std::time::Duration::from_millis(step);
+
+            if modified(path).is_none_or(|stamp| stamp > before) || forward > limit {
                 break;
             }
 
-            let _ = fs::File::options().write(true).open(path).and_then(|file| file.set_modified(before + std::time::Duration::from_millis(step)));
+            let _ = fs::File::options().write(true).open(path).and_then(|file| file.set_modified(forward));
         }
     }
 
     Ok(modified(path))
-}
-
-/// The app's write of the live drawing: under the lock the MCP takes, and only while the file is still the one this
-/// window last read (`known`), so neither side writes over what the other just wrote. A file that is gone is written
-/// again. A version goes to the history.
-pub(crate) fn write_scene_if_unchanged(path: &std::path::Path, scene: &Scene, known: Option<SystemTime>) -> std::io::Result<Option<SystemTime>> {
-    // the lock's file needs the folder, which a first run does not have yet
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-
-    let _lock = crate::mcp::calls::scene_lock(path).map_err(std::io::Error::other)?;
-
-    if modified(path).is_some_and(|stamp| Some(stamp) != known) {
-        return Err(std::io::Error::other("o desenho mudou no disco"));
-    }
-
-    let stamp = write_scene_file(path, scene)?;
-
-    if !scene.elements.is_empty() {
-        keep_version(path, HISTORY_EVERY);
-    }
-
-    Ok(stamp)
 }
 
 /// Three-way merge by element id: whatever changed in `external` since `base` wins,

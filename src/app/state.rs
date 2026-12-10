@@ -188,6 +188,10 @@ pub(crate) struct DrawingApp {
     /// The history of the drawing as Ajustes › Dados shows it: whose it is, when it was listed (`now`) and each
     /// version's time (ms since 1970) and size (`history_list`).
     pub(crate) history_shown: Option<(PathBuf, f64, Vec<(u64, u64)>)>,
+    /// When Restaurar esta versão was last clicked (`now`): the list moves under the pointer, so the next click waits.
+    pub(crate) history_restored: f64,
+    /// Since when (`now`) the writer has been refusing the autosave, for the warning (`finish_autosave`).
+    pub(crate) autosave_refused: Option<f64>,
     /// Scene as last read from / written to the shared file, for merging outside edits.
     pub(crate) synced: Scene,
     pub(crate) synced_stamp: Option<SystemTime>,

@@ -50,7 +50,11 @@ impl DrawingApp {
         for (at, size) in history {
             let hint = format!("{} KB", size.div_ceil(1024));
 
-            if row(ui, k, &crate::app::system::files::version_label(at), &hint, |ui| button(ui, k, "Restaurar esta versão").clicked()) {
+            // the list gains a row at the top after a restore: a second click right away would land on another version
+            if row(ui, k, &crate::app::system::files::version_label(at), &hint, |ui| button(ui, k, "Restaurar esta versão").clicked())
+                && self.now - self.history_restored > 1.0
+            {
+                self.history_restored = self.now;
                 let said = self.restore_version(at).unwrap_or_else(|error| error);
 
                 self.toast(said);

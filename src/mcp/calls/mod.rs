@@ -220,7 +220,8 @@ pub(crate) fn scene_lock_within(scene: &std::path::Path, wait: std::time::Durati
             return Err("a cena está ocupada por outro agente; tente de novo".into());
         }
 
-        let stale = modified(&lock).and_then(|time| time.elapsed().ok()).is_some_and(|age| age > std::time::Duration::from_secs(10));
+        // one dated in the future (a clock set back since) is as dead as an old one
+        let stale = modified(&lock).is_some_and(|time| time.elapsed().unwrap_or_else(|ahead| ahead.duration()) > std::time::Duration::from_secs(10));
 
         if stale {
             let _ = fs::remove_file(&lock);
@@ -234,6 +235,19 @@ pub(crate) fn scene_lock_within(scene: &std::path::Path, wait: std::time::Durati
 
 pub(crate) fn scene_lock(scene: &std::path::Path) -> Result<SceneLock, String> {
     scene_lock_within(scene, std::time::Duration::from_secs(5))
+}
+
+/// After an unreadable drawing was set aside: the last good version of its history goes back to the disk and is the
+/// drawing to go on from. Not with the app open on it: the app writes its own drawing back, which is newer.
+fn recover_scene(path: &std::path::Path) -> Option<Scene> {
+    if path.parent().is_some_and(|dir| crate::mcp::bridge::app_open(&dir.join("bridge.json"))) {
+        return None;
+    }
+
+    let (_, scene) = last_good(path)?;
+
+    write_scene_file(path, &scene).ok()?;
+    Some(scene)
 }
 
 pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value, String>) -> Result<Value, String> {
@@ -250,9 +264,14 @@ pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value
         // set aside, not drawn over; the next call starts fresh, or finds the drawing an open app
         // wrote back meanwhile
         Err(SceneError::Unreadable(error)) => {
+            // a reader holds no lock yet
+            let _held = if write { None } else { Some(scene_lock(&path)?) };
             let kept = set_aside(&path).map_err(|io| format!("o desenho está ilegível ({error}) e não pôde ser guardado: {io}"))?;
 
-            return Err(format!("o desenho estava ilegível ({error}) e foi guardado em {}; tente de novo", kept.display()));
+            match recover_scene(&path) {
+                Some(scene) => scene,
+                None => return Err(format!("o desenho estava ilegível ({error}) e foi guardado em {}; tente de novo", kept.display())),
+            }
         }
         Err(error) => return Err(error.to_string()),
     };
