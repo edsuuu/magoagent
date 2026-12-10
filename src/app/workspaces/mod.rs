@@ -287,6 +287,24 @@ impl DrawingApp {
         self.switch_scope(id, &floor)
     }
 
+    /// A workspace the person picked: the chat screen goes along, to a conversation of that workspace (`default_chat`),
+    /// so what is typed next stays in it. An agent switching workspaces (`act_workspaces`) leaves the screen as it is.
+    pub(crate) fn pick_space(&mut self, id: &str) -> Result<(), String> {
+        let (leaving, open) = (self.spaces.current.clone(), self.chat_agent.clone());
+
+        self.switch_space(id)?;
+
+        if self.spaces.current != leaving {
+            if let Some(open) = open {
+                self.space_chats.insert(leaving, open);
+            }
+
+            self.chat_agent = self.default_chat();
+        }
+
+        Ok(())
+    }
+
     /// `switch_space` down to the drawing: floor `floor` of space `id` ("" its ground floor). A scope
     /// key of a floor ("space#floor") opens exactly that one; a plain space id, the floor it was left on.
     pub(crate) fn switch_scope(&mut self, id: &str, floor: &str) -> Result<(), String> {

@@ -411,6 +411,9 @@ pub(crate) struct DrawingApp {
     /// stay loaded, hidden, so an agent goes on driving them (`sync_portals`); they come back with their space.
     pub(crate) away_portals: std::collections::HashMap<String, (String, PortalSpec)>,
     pub(crate) space_views: std::collections::HashMap<String, (f32, Vec2, Vec<String>)>,
+    /// The conversation the chat screen had open when the person left each workspace, by its id (`pick_space`).
+    // ponytail: in memory only, after a restart each opens its first chat; keep it in espacos.json if that bothers
+    pub(crate) space_chats: std::collections::HashMap<String, String>,
     pub(crate) space_dialog: Option<workspaces::SpaceDialog>,
     /// The welcome slides over everything (ui/welcome/), while they are on.
     pub(crate) welcome: Option<crate::app::ui::welcome::Welcome>,

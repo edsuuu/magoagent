@@ -439,8 +439,8 @@ fn a_chat_reaches_its_team_in_a_workspace_off_view() {
     let run = |from: &str, cmd: &str, name: &str| handle(&json!({ "cmd": cmd, "from": from, "name": name, "text": "oi", "timeout": 1 }), &shared, &sender);
     let list = run("Papo", "list", "").unwrap();
 
-    // the canvas shown, then the space off view by the ropes of its card there
-    assert!(list.contains("\"Outro\"") && list.contains("Espaço \"INV-163\" (fora da tela):"), "{list}");
+    // the space of its card, by the ropes of the card there, then the canvas shown
+    assert!(list.contains("\"Outro\"") && list.contains("Seu espaço \"INV-163\" (fora da tela):"), "{list}");
     assert!(list.contains("\"Varinha\"") && list.contains("\"QA\"") && !list.contains("Cristal"), "{list}");
     // by the rope, and by name: both get as far as the shell (none runs in this test)
     assert_eq!(run("Papo", "ask", "Varinha"), Err("esse terminal não está rodando".into()));
@@ -449,6 +449,45 @@ fn a_chat_reaches_its_team_in_a_workspace_off_view() {
     assert!(run("Outro", "ask", "Varinha").unwrap_err().contains("Nenhum agente \"Varinha\" conectado"));
     // and a name no space has is still not found
     assert!(run("Papo", "ask", "Ninguém").unwrap_err().contains("Nenhum agente \"Ninguém\" conectado"));
+}
+
+#[test]
+fn a_chat_off_view_means_its_own_team_over_a_namesake_on_the_canvas_shown() {
+    let note = |id: &str, text: &str, links: &[&str]| Node {
+        id: id.into(),
+        kind: NodeKind::Note,
+        name: "Plano".into(),
+        text: text.into(),
+        links: links.iter().map(|l| l.to_string()).collect(),
+        maestro: false,
+    };
+
+    let shared = team_off_view();
+
+    {
+        let mut shared = shared.lock().unwrap();
+        let (_, away) = shared.away.get_mut("inv163").unwrap();
+
+        away.push(note("plano-time", "do time", &["Papo"]));
+        away.iter_mut().find(|node| node.id == "Papo").unwrap().links.push("plano-time".into());
+        shared.nodes.push(note("plano-outro", "de outro espaço", &[]));
+    }
+
+    let (sender, commands) = mpsc::channel();
+    let run = |from: &str, cmd: &str, name: &str| handle(&json!({ "cmd": cmd, "from": from, "name": name, "text": "novo" }), &shared, &sender);
+
+    // its card is off view: the note roped to it there, not the one of the same name in the space on screen
+    assert_eq!(run("Papo", "note_read", "Plano"), Ok("do time".into()));
+    // writing it waits for its space: the other space's note is never written in its place
+    assert!(run("Papo", "note_write", "Plano").unwrap_err().contains("fora da tela"));
+    assert!(commands.try_recv().is_err(), "nothing was written");
+    // `list` starts with its own team, then the canvas shown
+    let list = run("Papo", "list", "").unwrap();
+    let (home, shown) = (list.find("Seu espaço \"INV-163\"").unwrap_or(usize::MAX), list.find("\"Outro\"").unwrap_or(usize::MAX));
+
+    assert!(home < shown && shown < usize::MAX, "{list}");
+    // an MCP outside the app still reads the canvas shown first
+    assert_eq!(run("", "note_read", "Plano"), Ok("de outro espaço".into()));
 }
 
 #[test]

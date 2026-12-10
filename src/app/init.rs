@@ -230,6 +230,7 @@ impl Default for DrawingApp {
             away: Default::default(),
             away_portals: Default::default(),
             space_views: Default::default(),
+            space_chats: Default::default(),
             space_dialog: None,
             welcome: None,
             tour: None,

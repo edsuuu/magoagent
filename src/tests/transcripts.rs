@@ -339,6 +339,34 @@ fn the_chat_reads_claude_code_files() {
 }
 
 #[test]
+fn two_claude_terminals_in_one_folder_each_keep_their_own_conversation() {
+    use crate::transcript::{Session, assign};
+
+    // the same project open in two workspaces: the older terminal's claude (21 ← shell 20) was started again after
+    // the newer terminal's (41 ← shell 40) was already running
+    let terminals = [("velho".to_string(), "/p".to_string(), 500, 20), ("novo".to_string(), "/p".to_string(), 8000, 40)];
+    let session = |id: &str, pid: u32, started| Session { id: id.into(), cwd: "/p".into(), pid, started, ..Default::default() };
+    let tree = || std::collections::HashMap::from([(21, 20), (41, 40)]);
+
+    let pairs = |sessions: &[Session]| {
+        let mut pairs: Vec<(String, String)> = assign(&terminals, sessions, tree).into_iter().map(|(terminal, session)| (terminal, session.id)).collect();
+
+        pairs.sort();
+        pairs
+    };
+
+    let own = |terminal: &str, id: &str| (terminal.to_string(), id.to_string());
+
+    assert_eq!(pairs(&[session("do-velho", 21, 9000), session("do-novo", 41, 8100)]), [own("novo", "do-novo"), own("velho", "do-velho")]);
+    // the newer one's claude has not started yet: it must not show the other's conversation meanwhile
+    assert_eq!(pairs(&[session("do-velho", 21, 9000)]), [own("velho", "do-velho")]);
+    // a claude outside the app in the same folder, started last, takes no terminal's place
+    let all = [session("do-velho", 21, 8050), session("do-novo", 41, 8100), session("de-fora", 77, 9500)];
+
+    assert_eq!(pairs(&all), [own("novo", "do-novo"), own("velho", "do-velho")]);
+}
+
+#[test]
 fn claude_resumes_the_conversation_its_terminal_remembers_while_the_file_is_there() {
     let dir = std::env::temp_dir().join(format!("mago-retomar-{}", uuid::Uuid::new_v4().simple()));
     let spec = TerminalSpec { command: "claude".into(), claude_session: "0b6c-41".into(), claude_folder: "-p".into(), ..Default::default() };
