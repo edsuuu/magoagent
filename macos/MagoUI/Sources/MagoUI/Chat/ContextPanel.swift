@@ -226,9 +226,19 @@ private struct Summary: View {
     private func band(_ report: PanelReport) -> some View {
         HStack(spacing: 0) {
             Clock().stroke(ChatLook.amber, style: StrokeStyle(lineWidth: 1.6, lineCap: .round)).frame(width: 14, height: 14)
-            Text("Compacta sozinho em ").font(.app(13)).foregroundStyle(look.soft).padding(.leading, 8)
-            Thick(text: report.until, size: 12, color: look.text)
-            Spacer(minLength: 8)
+            // the words that fit before the button: a narrow panel says less (context_view.rs `band_words`)
+            ViewThatFits(in: .horizontal) {
+                ForEach(["Compacta sozinho em ", "Sozinho em ", "Em ", ""], id: \.self) { words in
+                    HStack(spacing: 0) {
+                        Text(words).font(.app(13)).foregroundStyle(look.soft)
+                        Thick(text: report.until, size: 12, color: look.text)
+                    }
+                    .fixedSize()
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, 8)
+            .padding(.trailing, 12)
             Button { store.send("ui.chat.context", ["chat": panel.chat, "action": "compact"]) } label: {
                 Thick(text: "Compactar", size: 12, color: look.bg)
                     .padding(.horizontal, 10)
