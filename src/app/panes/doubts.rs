@@ -1,8 +1,11 @@
-//! Dúvidas: a section per agent (its name and its git branch, folds), each of its questions a card that folds too: the
-//! question, the agent's recommendation apart (information that folds, not a button), the answers it suggests as
+//! Dúvidas: first "Esperando você", a card per agent of any space that waits on the person (its name, its space, what
+//! it asks and the buttons that answer it there, and Abrir); then a section per agent (its name, its space and its git
+//! branch, folds), each of its questions a card that folds too: the question, the agent's recommendation apart (information that folds, not a button), the answers it suggests as
 //! buttons and a box for the person's; then Enviar respondidas, Enviar todas and Descartar. On the canvas it is one of
 //! the right panels; over the chat it opens on top of the conversation, the same panel.
 
+use crate::app::chat::list::Answer;
+use crate::app::ui::agents::AgentRow;
 use crate::prelude::*;
 use std::sync::Arc;
 
@@ -10,6 +13,19 @@ use std::sync::Arc;
 enum DoubtAction {
     Send(String, bool),
     Discard(String),
+}
+
+/// An agent waiting on the person, as its card shows it.
+pub(crate) struct Pending {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// Its space's name ("" none).
+    pub(crate) space: String,
+    pub(crate) line: String,
+    /// The buttons that answer it there (label, the main one, the answer); none: only Abrir.
+    pub(crate) answers: Vec<(String, bool, Answer)>,
+    /// The ask just came: its buttons don't take clicks yet.
+    pub(crate) guarded: bool,
 }
 
 /// `parts` (text, size, color) laid out to wrap at the width a folding header gives its text in `ui`: the header's own
@@ -25,18 +41,149 @@ fn header_text(ui: &egui::Ui, parts: &[(&str, f32, Color32)]) -> Arc<egui::Galle
     ui.ctx().fonts_mut(|fonts| fonts.layout_job(job))
 }
 
+impl Pending {
+    /// Its answers as the MCP lists them: "Sim | Não".
+    pub(crate) fn choices(&self) -> String {
+        self.answers.iter().map(|(label, ..)| label.as_str()).collect::<Vec<_>>().join(" | ")
+    }
+}
+
 impl DrawingApp {
+    /// The badge of the panel's button: the doubts without an answer and the agents waiting on the person, in every space.
+    pub(crate) fn pending_count(&self) -> usize {
+        self.doubts.unanswered() + self.needing_you().len()
+    }
+
+    /// The name of the space agent `row` runs in ("" none).
+    fn row_space_name(&self, row: &AgentRow) -> String {
+        self.space_name(&self.row_space(row))
+    }
+
+    /// The agents of every space that wait on the person, each with what it asks and how to answer it from here: the
+    /// answers of its ask or of the menu on its terminal's screen (`row_answers`), or Permitir and Negar for a permission
+    /// its hook holds.
+    pub(crate) fn pending(&self, time: f64) -> Vec<Pending> {
+        let rows = self.agent_rows().into_iter().filter(|row| self.calls_you(row));
+
+        rows.map(|row| {
+            let held = self.hooks.pending.iter().find(|(event, _)| event.id == row.id).map(|(event, _)| event.what.clone());
+            let (mut answers, guarded) = self.row_answers(&row.id, time);
+
+            if answers.is_empty() && held.is_some() {
+                answers = vec![("Permitir".into(), true, Answer::Allow(true)), ("Negar".into(), false, Answer::Allow(false))];
+            }
+
+            Pending {
+                name: self.agent_label(&row.id),
+                space: self.row_space_name(&row),
+                line: self.waiting_line(&row.id).or(held).unwrap_or_else(|| "Precisa de você".into()),
+                id: row.id,
+                answers,
+                guarded,
+            }
+        })
+        .collect()
+    }
+
+    /// An answer picked for agent `id`: to the hook that holds its permission, else as its row's (`answer_row`).
+    pub(crate) fn answer_pending(&mut self, id: &str, answer: Answer) -> Result<String, String> {
+        match answer {
+            Answer::Allow(allow) if self.hooks.pending.iter().any(|(event, _)| event.id == id) => self.answer_permission(id, allow, ""),
+            _ => {
+                self.answer_row(id, answer);
+                Ok(format!("{}: respondido.", self.agent_label(id)))
+            }
+        }
+    }
+
+    /// The MCP's `demands` with `choice`: one of the answers agent `id`'s card offers, by its text or its number (from 1).
+    pub(crate) fn answer_choice(&mut self, id: &str, choice: &str) -> Result<String, String> {
+        let name = self.agent_label(id);
+        let pending = self.pending(self.now).into_iter().find(|agent| agent.id == id).ok_or_else(|| format!("{name} não espera por você."))?;
+        let wanted = choice.trim().to_lowercase();
+        let by_number = wanted.parse::<usize>().ok().and_then(|number| number.checked_sub(1));
+        let found = pending.answers.iter().enumerate().find(|(index, (label, ..))| label.to_lowercase() == wanted || by_number == Some(*index));
+
+        match found {
+            Some((_, (_, _, answer))) => self.answer_pending(id, *answer),
+            None if pending.answers.is_empty() => Err(format!("{name} não tem opções para escolher daqui: abra a conversa dele.")),
+            None => Err(format!("{name} não tem a opção {choice}. Opções: {}.", pending.choices())),
+        }
+    }
+
+    /// "Esperando você": a card per agent of `pending`. True when there is any.
+    fn pending_cards(&mut self, ui: &mut egui::Ui) -> bool {
+        let (colors, dark) = (self.colors(), self.dark());
+        let pending = self.pending(ui.input(|input| input.time));
+        let mut action: Option<(String, Option<Answer>)> = None;
+
+        if pending.is_empty() {
+            return false;
+        }
+
+        ui.label(egui::RichText::new("Esperando você").size(12.0).strong().color(colors.muted));
+
+        for agent in &pending {
+            super::card(ui, dark, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                let space = if agent.space.is_empty() { String::new() } else { format!("   espaço {}", agent.space) };
+
+                ui.label(header_text(ui, &[(&agent.name, 13.5, colors.text), (&space, 12.0, colors.code)]));
+                ui.add(egui::Label::new(egui::RichText::new(&agent.line).size(13.0).color(colors.text)).wrap());
+
+                ui.horizontal_wrapped(|ui| {
+                    for (label, main, answer) in &agent.answers {
+                        let text = egui::RichText::new(label).size(12.5);
+                        let button = egui::Button::new(if *main { text.strong() } else { text });
+
+                        if ui.add_enabled(!agent.guarded, button).clicked() {
+                            action = Some((agent.id.clone(), Some(*answer)));
+                        }
+                    }
+
+                    if ui.button(egui::RichText::new("Abrir").size(12.5)).on_hover_text("Vai até o agente, no espaço dele").clicked() {
+                        action = Some((agent.id.clone(), None));
+                    }
+                });
+            });
+
+            ui.add_space(6.0);
+        }
+
+        // the buttons take clicks once the guard is over
+        if pending.iter().any(|agent| agent.guarded) {
+            ui.ctx().request_repaint();
+        }
+
+        match action.filter(|_| super::live(ui)) {
+            Some((id, Some(answer))) => {
+                if let Err(why) = self.answer_pending(&id, answer) {
+                    self.toast(why);
+                }
+            }
+            Some((id, None)) => self.open_agent(&id),
+            None => {}
+        }
+
+        true
+    }
+
     /// The panel's body.
     pub(crate) fn doubts_pane(&mut self, ui: &mut egui::Ui) {
+        let waiting = self.pending_cards(ui);
         let (colors, dark) = (self.colors(), self.dark());
         let agents = self.doubts.agents();
 
         if agents.is_empty() {
+            if waiting {
+                return;
+            }
+
             ui.add(
                 egui::Label::new(
                     egui::RichText::new(
-                        "Nenhuma dúvida agora. Quando um agente tiver perguntas para você, elas aparecem aqui: responda e envie as respondidas ou \
-                         todas de uma vez.",
+                        "Nada esperando por você agora. Quando um agente de qualquer espaço fizer uma pergunta, pedir uma permissão ou deixar \
+                         dúvidas, aparece aqui para responder sem trocar de espaço.",
                     )
                     .size(13.0)
                     .color(colors.muted),
@@ -47,6 +194,12 @@ impl DrawingApp {
             return;
         }
 
+        if waiting {
+            ui.add_space(4.0);
+            ui.label(egui::RichText::new("Dúvidas").size(12.0).strong().color(colors.muted));
+        }
+
+        let rows = self.agent_rows();
         let names: Vec<String> = agents.iter().map(|agent| self.agent_label(agent)).collect();
         let mut action = None;
         let mut changed = false;
@@ -55,8 +208,12 @@ impl DrawingApp {
             let (answered, total) = (self.doubts.of(agent).filter(|doubt| doubt.answered()).count(), self.doubts.of(agent).count());
             let branch = self.doubts.branch(agent);
             let branch = if branch.is_empty() { String::new() } else { format!("   ramo {branch}") };
+            // the space the agent runs in: its doubts are answered from any other
+            let space = rows.iter().find(|row| &row.id == agent).map(|row| self.row_space_name(row)).filter(|space| !space.is_empty());
+            let space = space.map(|space| format!("   espaço {space}")).unwrap_or_default();
             let count = format!("   {answered} de {total} respondidas");
-            let title = header_text(ui, &[(name, 13.5, colors.text), (&branch, 12.0, colors.code), (&count, 12.0, colors.muted)]);
+
+            let title = header_text(ui, &[(name, 13.5, colors.text), (&space, 12.0, colors.code), (&branch, 12.0, colors.code), (&count, 12.0, colors.muted)]);
 
             egui::CollapsingHeader::new(title).id_salt(("doubts_agent", agent)).default_open(true).show(ui, |ui| {
                 for doubt in self.doubts.list.iter_mut().filter(|doubt| &doubt.agent == agent) {

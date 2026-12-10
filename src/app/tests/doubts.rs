@@ -120,3 +120,78 @@ fn the_doubts_panel_opens_over_the_chat() {
 
     assert!(shown.iter().any(|(role, text, _)| *role == Role::Label && text.contains("já está no projeto")), "{shown:?}");
 }
+
+/// With one space on screen, a chat of another that asks a question shows in "Esperando você" with its space and its
+/// options; picking one answers it from here, and the badge counts it with the doubts.
+#[test]
+fn a_question_of_another_space_is_answered_from_the_panel() {
+    use crate::app::chat::decide::PersonAsk;
+    let ctx = Context::default();
+    let (mut app, dir, _) = super::spaces_away::two_spaces("pendencias");
+    let luna = push_chat(&mut app, "Luna");
+
+    app.chats[0].space = app.space_named("INV-163").unwrap();
+    let options = json!([{ "label": "Postgres" }, { "label": "SQLite" }]);
+    let request = json!({ "tool_name": "AskUserQuestion", "input": { "questions": [{ "question": "Qual banco?", "options": options }] } });
+    let (reply, answer) = std::sync::mpsc::channel();
+
+    app.person_asks.borrow_mut().push(PersonAsk::new(luna.clone(), &request, reply));
+    app.act("doubts", &json!({ "action": "add", "asker": luna, "questions": ["Qual porta?"] })).unwrap();
+    assert_eq!(app.pending_count(), 2, "the doubt and the agent waiting");
+    let pending = app.pending(0.0);
+
+    assert_eq!(pending.len(), 1);
+    assert_eq!((pending[0].name.as_str(), pending[0].space.as_str(), pending[0].line.as_str()), ("Luna", "INV-163", "Qual banco?"));
+    assert_eq!(pending[0].choices(), "Postgres | SQLite");
+    // the panel: the card with the space, the question and its buttons, and the doubts' section with the space too
+    app.set_pane(Some(Pane::Doubts));
+
+    for _ in 0..5 {
+        pane_frame(&mut app, &ctx, vec![]);
+    }
+
+    let shown = pane_frame(&mut app, &ctx, vec![]);
+    let button = |name: &str| shown.iter().find(|(role, text, _)| *role == Role::Button && text == name).map(|(.., rect)| rect.center());
+
+    assert!(shown.iter().any(|(_, text, _)| text == "Esperando você"), "{shown:?}");
+    assert!(shown.iter().any(|(_, text, _)| text.starts_with("Luna") && text.contains("espaço INV-163")), "{shown:?}");
+    assert!(shown.iter().any(|(role, text, _)| *role == Role::DisclosureTriangle && text.contains("espaço INV-163")), "the doubts say the space: {shown:?}");
+    assert!(button("Abrir").is_some());
+    // the ask just showed: its buttons take clicks after the guard
+    app.person_asks.borrow_mut()[0].shown = Some(-10.0);
+    pane_frame(&mut app, &ctx, vec![]);
+    pane_click(&mut app, &ctx, button("SQLite").expect("the option's button"));
+    assert!(answer.try_recv().unwrap().unwrap().contains("SQLite"), "the answer reached the agent");
+    assert!(app.pending(0.0).is_empty() && app.person_asks.borrow().is_empty());
+    assert_eq!(app.space_name(&app.scope_key()), "INV-184", "without leaving the space on screen");
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// A terminal off view whose hook holds a permission: Permitir and Negar on its card, with its space; the MCP's
+/// `demands` lists the choices and takes one by its text or its number.
+#[test]
+fn a_permission_of_a_terminal_off_view_is_answered_by_choice() {
+    let (mut app, dir, _) = super::spaces_away::two_spaces("pendencias-terminal");
+    let id = super::spaces_away::terminal(&mut app, "Revisor");
+
+    app.scene.elements.last_mut().unwrap().terminal.as_mut().unwrap().command = "claude".into();
+    let asks = json!({ "hook_event_name": "PermissionRequest", "tool_name": "Bash", "tool_input": { "command": "cargo test" }, "session_id": "s1" });
+    let (reply, answer) = std::sync::mpsc::channel();
+
+    app.take_hook(&id, &asks, Some(reply));
+    app.switch_space(&app.space_named("INV-163").unwrap()).unwrap();
+    assert!(app.away.contains_key(&id), "the terminal runs off view");
+    let pending = app.pending(0.0);
+
+    assert_eq!(pending.len(), 1);
+    assert_eq!((pending[0].name.as_str(), pending[0].space.as_str()), ("Revisor", "INV-184"));
+    assert_eq!((pending[0].line.as_str(), pending[0].choices().as_str()), ("pede permissão: Bash: cargo test", "Permitir | Negar"));
+    assert_eq!(app.pending_count(), 1);
+    assert!(app.act("demands", &json!({})).unwrap().contains("Revisor (INV-184)"));
+    assert!(app.act("demands", &json!({ "agent": "Revisor", "choice": "Talvez" })).unwrap_err().contains("Permitir | Negar"));
+    assert!(app.act("demands", &json!({ "choice": "2" })).unwrap().contains("negado"), "the only one waiting, by number");
+    assert!(answer.try_recv().unwrap().unwrap().contains("deny"));
+    assert!(app.pending(0.0).is_empty());
+    assert!(app.act("demands", &json!({ "agent": "Revisor", "choice": "Permitir" })).is_err(), "nothing left to answer");
+    let _ = fs::remove_dir_all(dir);
+}

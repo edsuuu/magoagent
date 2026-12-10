@@ -309,7 +309,7 @@ impl DrawingApp {
     }
 
     /// The question or the command an ask of row `id` waits on, or the menu on its terminal's screen.
-    fn waiting_line(&self, id: &str) -> Option<String> {
+    pub(crate) fn waiting_line(&self, id: &str) -> Option<String> {
         if let Some(ask) = self.person_asks.borrow().iter().find(|ask| asks_for(ask, id)) {
             return Some(match ask.questions.get(ask.step) {
                 Some(question) => question.text.clone(),

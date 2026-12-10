@@ -439,13 +439,14 @@ Abre na Árvore de Arquivos da pasta `path` (a da conversa, se vazio), ampliada,
 
 ### `demands`
 
-O que espera a pessoa, do mais urgente ao menos: pedidos de permissão, perguntas, erros, agentes que terminaram ou encerraram; cada um com os pontos de atenção calculados dos dados (comando destrutivo, caminho fora da pasta do agente, rede, credenciais, parado há muito tempo). Com `agent` e `answer` (allow ou deny) responde ao pedido de permissão desse agente, se ele ainda espera pelo app (`reason` vai ao agente quando nega); só com `agent`, traz também os últimos eventos dele. No fim vêm as sessões de fora do app (as que os hooks do Claude Code avisam), cada uma com o estado e a última atividade.
+O que espera a pessoa, do mais urgente ao menos: pedidos de permissão, perguntas, erros, agentes que terminaram ou encerraram; cada um com os pontos de atenção calculados dos dados (comando destrutivo, caminho fora da pasta do agente, rede, credenciais, parado há muito tempo). Com `agent` e `answer` (allow ou deny) responde ao pedido de permissão desse agente, se ele ainda espera pelo app (`reason` vai ao agente quando nega); com `choice`, escolhe uma opção da pergunta dele ou do menu na tela do terminal dele, de qualquer espaço, pelo texto ou pelo número (a lista mostra as opções), ou Permitir e Negar; só com `agent`, traz também os últimos eventos dele. No fim vêm as sessões de fora do app (as que os hooks do Claude Code avisam), cada uma com o estado e a última atividade.
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
 | `agent` | string | o nome do terminal ou do chat |
 | `answer` | string: `allow`, `deny` |  |
 | `reason` | string |  |
+| `choice` | string | o texto ou o número (de 1) da opção, como a lista mostra |
 
 ### `outside_message`
 
