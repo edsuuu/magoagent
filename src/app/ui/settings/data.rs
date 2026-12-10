@@ -39,6 +39,25 @@ impl DrawingApp {
         }
 
         divider(ui, k);
+        title(ui, k, "HISTÓRICO DO DESENHO");
+        note(ui, k, "As últimas 20 versões do desenho em uso, no máximo uma a cada 5 minutos. Restaurar troca o desenho pela versão; Ctrl+Z desfaz.");
+        let history = self.history_list().to_vec();
+
+        if history.is_empty() {
+            row(ui, k, "Nenhuma versão guardada ainda", "A primeira aparece depois da próxima mudança no desenho.", |_| ());
+        }
+
+        for (at, size) in history {
+            let hint = format!("{} KB", size.div_ceil(1024));
+
+            if row(ui, k, &crate::app::system::files::version_label(at), &hint, |ui| button(ui, k, "Restaurar esta versão").clicked()) {
+                let said = self.restore_version(at).unwrap_or_else(|error| error);
+
+                self.toast(said);
+            }
+        }
+
+        divider(ui, k);
         title(ui, k, "DADOS DO APP");
 
         if let Some(folder) = &folder {

@@ -186,7 +186,7 @@ impl DrawingApp {
 
         let writer = self.autosave_writer.get_or_insert_with(AutosaveWriter::start);
 
-        if writer.jobs.send((path, self.scene.clone())).is_ok() {
+        if writer.jobs.send((path, self.scene.clone(), self.synced_stamp)).is_ok() {
             writer.busy = true;
             self.dirty = false;
         } else {
@@ -212,7 +212,8 @@ impl DrawingApp {
             return;
         }
 
-        if let Ok(stamp) = write_scene_file(&path, &self.scene) {
+        // an MCP write landing between the check above and this one is refused inside the lock: still dirty, merged next
+        if let Ok(stamp) = write_scene_if_unchanged(&path, &self.scene, self.synced_stamp) {
             self.synced = self.scene.clone();
             self.synced_stamp = stamp;
             self.dirty = false;
@@ -292,18 +293,82 @@ impl DrawingApp {
                 self.synced_stamp = stamp;
             }
             Err(SceneError::Missing) => {}
-            Err(SceneError::Unreadable(error)) => match set_aside(&path) {
-                Ok(kept) => self.toast(format!("O desenho salvo estava ilegível ({error}). Ele ficou na mesma pasta, como {}.", kept_name(&kept))),
-                // the MCP set it aside first
-                Err(io_error) if io_error.kind() == std::io::ErrorKind::NotFound => {}
-                Err(io_error) => self.toast(format!("O desenho salvo está ilegível e não pôde ser guardado ({io_error}): esta janela não grava por cima dele")),
-            },
+            Err(SceneError::Unreadable(error)) => {
+                let kept = match set_aside(&path) {
+                    Ok(kept) => format!(" O ilegível ficou na mesma pasta, como {}.", kept_name(&kept)),
+                    // the MCP set it aside first
+                    Err(io_error) if io_error.kind() == std::io::ErrorKind::NotFound => String::new(),
+                    Err(io_error) => {
+                        self.toast(format!("O desenho salvo está ilegível e não pôde ser guardado ({io_error}): esta janela não grava por cima dele"));
+
+                        return;
+                    }
+                };
+
+                // the newest version of the history that reads opens in its place, and is written back
+                match last_good(&path) {
+                    Some((at, scene)) => {
+                        self.scene = scene;
+                        self.dirty = true;
+                        self.toast(format!("O desenho salvo estava ilegível ({error}). Abri a última versão boa, de {}.{kept}", version_label(at)));
+                    }
+                    None if kept.is_empty() => {}
+                    None => self.toast(format!("O desenho salvo estava ilegível ({error}).{kept}")),
+                }
+            }
             Err(SceneError::Newer(scene)) => {
                 self.scene = scene.unwrap_or_default();
                 self.toast("Desenho salvo por uma versão mais nova do MagoAgent: aberto só para leitura");
             }
             Err(error) => self.toast(format!("O desenho salvo não abriu ({error}): esta janela não grava por cima dele")),
         }
+    }
+
+    /// The history of the drawing in use as Ajustes › Dados lists it (when each version was kept and its size), read
+    /// from the folder at most every 5 s while the list is on screen.
+    pub(crate) fn history_list(&mut self) -> &[(u64, u64)] {
+        let path = self.autosave.clone().unwrap_or_default();
+
+        if self.history_shown.as_ref().is_none_or(|(of, at, _)| *of != path || self.now - at > 5.0) {
+            let list = versions(&path).into_iter().map(|(at, file)| (at, fs::metadata(file).map_or(0, |data| data.len()))).collect();
+
+            self.history_shown = Some((path, self.now, list));
+        }
+
+        self.history_shown.as_ref().map_or(&[], |(_, _, list)| list)
+    }
+
+    /// The MCP's `history versions`: one line per version, its number (what `restore` takes), when and its size.
+    pub(crate) fn describe_versions(&self) -> String {
+        let list = self.autosave.as_deref().map(versions).unwrap_or_default();
+
+        if list.is_empty() {
+            return "Nenhuma versão guardada ainda.".into();
+        }
+
+        list.iter()
+            .map(|(at, file)| format!("{at}: {} ({} KB)", version_label(*at), fs::metadata(file).map_or(0, |data| data.len()).div_ceil(1024)))
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    /// "Restaurar esta versão": the version kept at `at` becomes the drawing. What was there stays one Ctrl+Z away
+    /// and goes to the history first.
+    pub(crate) fn restore_version(&mut self, at: u64) -> Result<String, String> {
+        let path = self.autosave.clone().ok_or("Não há desenho em uso.")?;
+        let (_, file) = versions(&path).into_iter().find(|(kept, _)| *kept == at).ok_or("Essa versão não está mais no histórico.")?;
+        let text = fs::read_to_string(file).map_err(|error| format!("Não foi possível ler a versão: {error}"))?;
+        let scene = parse_scene(&text).map_err(|error| format!("Não foi possível abrir a versão: {error}"))?;
+
+        keep_version(&path, std::time::Duration::ZERO);
+        self.snapshot();
+        self.scene = scene;
+        self.selected.clear();
+        self.editing = None;
+        self.line_editor = None;
+        self.multi = None;
+        self.history_shown = None;
+        Ok(format!("Versão de {} restaurada. Ctrl+Z desfaz.", version_label(at)))
     }
 
     /// Picks up drawings made through the MCP server while the app is open.
@@ -336,7 +401,6 @@ impl DrawingApp {
             Err(_) => return,
         };
 
-        // ponytail: an MCP write landing inside our own read-modify-write window (ms) can still lose one side
         let merged = merge_scenes(&self.synced, &self.scene, &external);
         let known: std::collections::HashSet<&str> = self.synced.elements.iter().chain(&self.scene.elements).map(|element| element.id.as_str()).collect();
         let fresh: Vec<String> = external.elements.iter().filter(|element| !known.contains(element.id.as_str())).map(|element| element.id.clone()).collect();
@@ -372,21 +436,30 @@ impl DrawingApp {
     }
 }
 
-/// The writer thread of the autosave: it takes (path, drawing) jobs one by one and answers with the drawing it wrote.
+/// When a version of the history was kept (`at`, ms since 1970), in local time: "10/12/2026 14:32".
+pub(crate) fn version_label(at: u64) -> String {
+    let at = at as i64;
+    let date = crate::app::filetree::annotate::date(at / 1000 + crate::app::chat::viewer::local_offset(at), "");
+
+    format!("{date} {}", crate::app::chat::viewer::local_clock(at).unwrap_or_default())
+}
+
+/// The writer thread of the autosave: it takes (path, drawing, the file's stamp as this window knows it) jobs one by
+/// one and answers with the drawing it wrote. It writes under the scene's lock, and not at all when the file changed.
 pub(crate) struct AutosaveWriter {
-    jobs: std::sync::mpsc::Sender<(PathBuf, Scene)>,
+    jobs: std::sync::mpsc::Sender<(PathBuf, Scene, Option<SystemTime>)>,
     done: std::sync::mpsc::Receiver<(PathBuf, Scene, std::io::Result<Option<SystemTime>>)>,
     busy: bool,
 }
 
 impl AutosaveWriter {
     fn start() -> Self {
-        let (jobs, job_queue) = std::sync::mpsc::channel::<(PathBuf, Scene)>();
+        let (jobs, job_queue) = std::sync::mpsc::channel::<(PathBuf, Scene, Option<SystemTime>)>();
         let (answer, done) = std::sync::mpsc::channel();
 
         std::thread::spawn(move || {
-            for (path, scene) in job_queue {
-                let result = write_scene_file(&path, &scene);
+            for (path, scene, known) in job_queue {
+                let result = write_scene_if_unchanged(&path, &scene, known);
 
                 if answer.send((path, scene, result)).is_err() {
                     break;

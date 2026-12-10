@@ -265,6 +265,10 @@ pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value
         resolve_bindings(&mut scene.elements);
         recenter_labels(&mut scene.elements);
         write_scene_file(&path, &scene).map_err(|e| format!("não foi possível salvar: {e}"))?;
+
+        if !scene.elements.is_empty() {
+            keep_version(&path, HISTORY_EVERY);
+        }
     }
 
     Ok(result)

@@ -185,6 +185,9 @@ pub(crate) struct DrawingApp {
     pub(crate) autosave: Option<PathBuf>,
     /// The thread that writes the autosave off the UI thread (started with the first write).
     pub(crate) autosave_writer: Option<crate::app::system::files::AutosaveWriter>,
+    /// The history of the drawing as Ajustes › Dados shows it: whose it is, when it was listed (`now`) and each
+    /// version's time (ms since 1970) and size (`history_list`).
+    pub(crate) history_shown: Option<(PathBuf, f64, Vec<(u64, u64)>)>,
     /// Scene as last read from / written to the shared file, for merging outside edits.
     pub(crate) synced: Scene,
     pub(crate) synced_stamp: Option<SystemTime>,

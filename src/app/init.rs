@@ -110,6 +110,7 @@ impl Default for DrawingApp {
             attention: false,
             autosave: None,
             autosave_writer: None,
+            history_shown: None,
             synced: Scene::default(),
             synced_stamp: None,
             last_poll: 0.0,

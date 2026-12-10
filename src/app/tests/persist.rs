@@ -28,6 +28,8 @@ impl Drawing {
         for path in self.set_aside().into_iter().chain([self.0.clone()]) {
             let _ = fs::remove_file(path);
         }
+
+        let _ = fs::remove_dir_all(history_dir(&self.0));
     }
 
     /// Writes as another process would, stamped later than anything this test wrote before.
@@ -310,4 +312,165 @@ fn preferences_reach_the_disk_once_they_stop_changing_not_every_frame() {
     app.save_on_exit();
     assert_eq!(ligatures(), Some(false));
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// An agent's MCP appends to the drawing (lock, read, add, write) 50 times while the person adds 50 elements of their
+/// own and the app saves and syncs: the app writes under the same lock and checks the file again inside it, so every
+/// element of both is there at the end, on disk and on screen.
+#[test]
+fn an_ai_writing_while_the_person_edits_loses_no_element() {
+    let dir = std::env::temp_dir().join(format!("mago-estresse-{}", uuid::Uuid::new_v4().simple()));
+
+    fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("cena.mago");
+    let mut app = DrawingApp { autosave: Some(path.clone()), ..Default::default() };
+
+    let outside = {
+        let path = path.clone();
+
+        std::thread::spawn(move || {
+            for index in 0..50 {
+                let _lock = crate::mcp::calls::scene_lock(&path).unwrap();
+                let mut scene = read_scene_file(&path).map(|(scene, _)| scene).unwrap_or_default();
+
+                scene.elements.extend(from_interop_elements(&json!([{ "type": "rectangle", "id": format!("ia-{index}"), "x": index, "y": 0 }])));
+                write_scene_file(&path, &scene).unwrap();
+            }
+        })
+    };
+
+    let mut mine = Vec::new();
+
+    while !outside.is_finished() || mine.len() < 50 {
+        if mine.len() < 50 {
+            let element = boxed(&app, mine.len() as f32);
+
+            mine.push(element.id.clone());
+            app.scene.elements.push(element);
+            app.dirty = true;
+        }
+
+        // the writer thread and the write in place, in turns
+        if mine.len() % 2 == 0 {
+            app.write_autosave_in_background();
+            app.finish_autosave(true);
+        } else {
+            app.write_autosave();
+        }
+
+        app.sync_from_file();
+    }
+
+    outside.join().unwrap();
+
+    for _ in 0..10 {
+        app.sync_from_file();
+        app.write_autosave();
+    }
+
+    assert!(!app.dirty, "everything reached the disk");
+    let on_disk = read_scene_file(&path).unwrap().0;
+
+    for id in (0..50).map(|index| format!("ia-{index}")).chain(mine) {
+        assert!(on_disk.elements.iter().any(|element| element.id == id), "{id} is not on disk");
+        assert!(app.scene.elements.iter().any(|element| element.id == id), "{id} is not on screen");
+    }
+
+    assert_eq!((on_disk.elements.len(), app.scene.elements.len()), (100, 100));
+    assert!(!path.with_extension("lock").exists(), "no lock left behind");
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// A drawing cut short or left empty, with a history: it is set aside as before, and the newest version that still
+/// reads opens in its place (one that does not is passed over), with a warning, and goes back to the disk.
+#[test]
+fn an_unreadable_drawing_opens_the_last_good_version_of_its_history() {
+    for spoiled in ["{\"version\":1,\"elements\":[", ""] {
+        let drawing = Drawing::new("historico");
+        let mut app = drawing.app();
+
+        app.scene.elements.push(boxed(&app, 0.0));
+        app.dirty = true;
+        app.write_autosave();
+        assert_eq!(versions(&drawing.0).len(), 1, "the first write is the first version");
+        fs::write(history_dir(&drawing.0).join(format!("{}.mago", u64::MAX)), "{").unwrap();
+        drawing.write_outside(spoiled);
+        let mut app = drawing.app();
+        let kept = drawing.set_aside();
+
+        assert_eq!(app.scene.elements.len(), 1, "the version, not an empty canvas");
+        assert!(app.status.contains("última versão boa") && app.status.contains(".bad-"), "{}", app.status);
+        assert_eq!((kept.len(), fs::read_to_string(&kept[0]).unwrap().as_str()), (1, spoiled));
+        app.write_autosave();
+        assert_eq!(read_scene_file(&drawing.0).unwrap().0.elements.len(), 1);
+    }
+}
+
+#[test]
+fn the_history_keeps_one_version_per_interval_and_only_the_last_ones() {
+    let drawing = Drawing::new("poda");
+
+    fs::write(&drawing.0, "{}").unwrap();
+    keep_version(&drawing.0, HISTORY_EVERY);
+    keep_version(&drawing.0, HISTORY_EVERY);
+    assert_eq!(versions(&drawing.0).len(), 1, "the second one came inside the interval");
+
+    for _ in 0..HISTORY_KEEP + 5 {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        keep_version(&drawing.0, std::time::Duration::ZERO);
+    }
+
+    let kept = versions(&drawing.0);
+
+    assert_eq!(kept.len(), HISTORY_KEEP);
+    assert!(kept.windows(2).all(|pair| pair[0].0 > pair[1].0), "the newest first");
+    assert_eq!(fs::read_dir(history_dir(&drawing.0)).unwrap().count(), HISTORY_KEEP, "nothing else left in the folder");
+}
+
+/// Restaurar esta versão (and the MCP's `history restore`): the version becomes the drawing, what was there goes to
+/// the history first and stays one undo away.
+#[test]
+fn restoring_a_version_brings_it_back_and_undo_returns() {
+    let drawing = Drawing::new("restaurar");
+    let mut app = drawing.app();
+
+    app.scene.elements.push(boxed(&app, 0.0));
+    app.dirty = true;
+    app.write_autosave();
+    app.scene.elements.push(boxed(&app, 200.0));
+    app.dirty = true;
+    app.write_autosave();
+    let listed = app.act("history", &json!({ "action": "versions" })).unwrap();
+    let at = versions(&drawing.0)[0].0;
+
+    assert_eq!((listed.lines().count(), listed.starts_with(&format!("{at}: "))), (1, true), "{listed}");
+    std::thread::sleep(std::time::Duration::from_millis(2));
+    let said = app.act("history", &json!({ "action": "restore", "version": at })).unwrap();
+
+    assert!(said.contains("restaurada"), "{said}");
+    assert_eq!((app.scene.elements.len(), app.dirty), (1, true));
+    assert_eq!(versions(&drawing.0).len(), 2, "the drawing of before the restore is a version too");
+    assert_eq!(parse_scene(&fs::read_to_string(&versions(&drawing.0)[0].1).unwrap()).unwrap().elements.len(), 2);
+    app.undo();
+    assert_eq!(app.scene.elements.len(), 2);
+    assert!(app.act("history", &json!({ "action": "restore", "version": 1 })).unwrap_err().contains("histórico"));
+    assert!(app.act("history", &json!({ "action": "restore" })).is_err());
+}
+
+/// How long a large drawing takes to reach the disk (5 thousand elements), for the record:
+/// `cargo test --release writing_a_large_drawing -- --ignored --nocapture`.
+#[test]
+#[ignore]
+fn writing_a_large_drawing_is_timed() {
+    let drawing = Drawing::new("grande");
+    let mut app = drawing.app();
+
+    app.scene.elements = (0..5000).map(|index| boxed(&app, index as f32)).collect();
+    let started = std::time::Instant::now();
+
+    for _ in 0..10 {
+        write_scene_if_unchanged(&drawing.0, &app.scene, modified(&drawing.0)).unwrap();
+    }
+
+    println!("5000 elementos: {:?} por gravação ({} KB)", started.elapsed() / 10, fs::metadata(&drawing.0).unwrap().len() / 1024);
 }

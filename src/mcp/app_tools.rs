@@ -416,8 +416,11 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "history",
-            "description": "Desfaz (undo) ou refaz (redo) a última mudança no canvas.",
-            "inputSchema": { "type": "object", "properties": { "action": { "type": "string", "enum": ["undo", "redo"] } }, "required": ["action"] },
+            "description": "Desfaz (undo) ou refaz (redo) a última mudança no canvas. `versions` lista o histórico do desenho em uso (as últimas 20 versões salvas, no máximo uma a cada 5 minutos, as de Ajustes › Dados) e `restore` troca o desenho pela versão `version` (o número que `versions` mostra); undo desfaz a restauração.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["undo", "redo", "versions", "restore"] },
+                "version": { "type": "integer", "description": "restore: o número da versão, como versions mostra" },
+            }, "required": ["action"] },
         }),
         json!({
             "name": "minimap",

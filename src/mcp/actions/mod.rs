@@ -269,6 +269,8 @@ impl DrawingApp {
             ),
             "history" => {
                 match text("action").as_str() {
+                    "versions" => return Ok(self.describe_versions()),
+                    "restore" => return self.restore_version(args["version"].as_u64().ok_or("`version` é o número da versão, como `versions` mostra")?),
                     "redo" => self.redo(),
                     _ => self.undo(),
                 }
