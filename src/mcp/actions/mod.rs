@@ -239,7 +239,7 @@ impl DrawingApp {
             }
             "chat_context" => self.act_chat_context(&text("chat"), &text("state")),
             "chat_search" => self.act_chat_search(&text("query"), &text("chat"), args["limit"].as_u64().unwrap_or(20).clamp(1, 50) as usize),
-            "skills" => self.act_skills(&text("action")),
+            "skills" => self.act_skills(&text("action"), &text("name"), &text("description")),
             "voice_call" => self.act_voice(&text("state")),
             "maestro_comment" => self.act_maestro_comment(
                 &text("tree"),

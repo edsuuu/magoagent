@@ -5,15 +5,33 @@ use crate::prelude::*;
 use std::io::Write;
 use std::path::Path;
 
-/// One skill of the folder: `skills/<name>/SKILL.md`.
+/// One skill of the folder: `skills/<name>/SKILL.md`, or `SKILL.off.md` while it is off (Claude Code only reads the
+/// first, so an off skill stays on disk and out of the agent).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Skill {
     pub(crate) name: String,
     pub(crate) description: String,
+    pub(crate) on: bool,
 }
 
-/// How long a skill's description shows, in bytes.
+impl Skill {
+    /// Its file in the plugin at `path`: `SKILL.md`, or `SKILL.off.md` while it is off.
+    pub(crate) fn file(&self, path: &Path) -> PathBuf {
+        path.join("skills").join(&self.name).join(if self.on { ON } else { OFF })
+    }
+}
+
+/// How long a skill's description shows, in bytes; also the most characters one made here takes.
 const DESCRIPTION: usize = 160;
+
+/// The longest name of a skill made here.
+const NAME: usize = 48;
+
+const ON: &str = "SKILL.md";
+const OFF: &str = "SKILL.off.md";
+
+/// What a skill made here starts with, after its front matter: the app's own words, never the caller's.
+const TEMPLATE: &str = "Escreva aqui as instruções que o agente segue quando esta skill for usada.\n";
 
 /// The plugin's folder, beside the drawing.
 pub(crate) fn skills_path() -> Option<PathBuf> {
@@ -45,9 +63,12 @@ pub(crate) fn open(path: &Path) -> Result<(), String> {
 /// The folder's skills, by name: each folder of `skills/` with a SKILL.md.
 pub(crate) fn list(path: &Path) -> Vec<Skill> {
     let skill = |entry: fs::DirEntry| {
-        let text = fs::read_to_string(entry.path().join("SKILL.md")).ok()?;
+        let (text, on) = match fs::read_to_string(entry.path().join(ON)) {
+            Ok(text) => (text, true),
+            Err(_) => (fs::read_to_string(entry.path().join(OFF)).ok()?, false),
+        };
 
-        Some(Skill { name: entry.file_name().to_string_lossy().into_owned(), description: description(&text) })
+        Some(Skill { name: entry.file_name().to_string_lossy().into_owned(), description: description(&text), on })
     };
 
     let mut skills: Vec<Skill> = fs::read_dir(path.join("skills")).ok().into_iter().flatten().flatten().filter_map(skill).collect();
@@ -81,19 +102,88 @@ fn description(text: &str) -> String {
     raw[..end].to_string()
 }
 
-/// What the chat's agent gets for the skills: Claude Code the plugin's folder, once it has a skill
+/// Whether the folder has a skill that is on: only then Claude Code gets it.
+fn any_on(path: &Path) -> bool {
+    list(path).iter().any(|skill| skill.on)
+}
+
+/// The file of skill `name`, on or off. The name has to be one of the listed folders, which the system gave as a
+/// single path component: nothing a caller writes is joined to the path, so it never leaves `skills/`.
+pub(crate) fn file(path: &Path, name: &str) -> Result<PathBuf, String> {
+    list(path).iter().find(|skill| skill.name == name).map(|skill| skill.file(path)).ok_or_else(|| format!("Nenhuma skill chamada {name}."))
+}
+
+/// Turns skill `name` on or off by renaming its file; a file already there under the other name is never replaced.
+pub(crate) fn set_on(path: &Path, name: &str, on: bool) -> Result<(), String> {
+    let from = file(path, name)?;
+    let to = from.with_file_name(if on { ON } else { OFF });
+
+    if from == to {
+        return Ok(());
+    }
+
+    if to.exists() {
+        return Err(format!("A skill {name} já tem um {}: apague ou renomeie um dos dois.", if on { ON } else { OFF }));
+    }
+
+    fs::rename(&from, &to).map_err(|error| format!("Não deu para mudar a skill {name}: {error}"))
+}
+
+/// A name a skill can be made with: `a-z`, `0-9` and `-`, up to `NAME` long. No dot, slash or backslash gets through,
+/// so `skills/<name>` is always a folder right inside `skills/`.
+fn valid_name(name: &str) -> Result<(), String> {
+    if name.is_empty() || name.len() > NAME || !name.bytes().all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-') {
+        return Err(format!("Nome de skill inválido: use só letras minúsculas, números e hífen, até {NAME} caracteres."));
+    }
+
+    Ok(())
+}
+
+/// Makes `skills/<name>/SKILL.md` from the template, on; never over a skill that is there (on or off). The
+/// description is one short line (the agent reads the file as instructions, so nothing longer comes from a caller).
+pub(crate) fn create(path: &Path, name: &str, description: &str) -> Result<PathBuf, String> {
+    let description = description.trim();
+
+    valid_name(name)?;
+
+    if description.chars().count() > DESCRIPTION || description.chars().any(char::is_control) {
+        return Err(format!("A descrição é uma linha só, de até {DESCRIPTION} caracteres."));
+    }
+
+    let description = if description.is_empty() { "Descreva quando o agente deve usar esta skill." } else { description };
+    let folder = path.join("skills").join(name);
+    let failed = |error: std::io::Error| format!("Não deu para criar a skill {name}: {error}");
+
+    ensure(path).map_err(failed)?;
+
+    // `create_dir` fails on a folder that is there, so two callers never write the same skill
+    match fs::create_dir(&folder) {
+        Ok(()) => {}
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => return Err(format!("Já existe uma skill chamada {name}.")),
+        Err(error) => return Err(failed(error)),
+    }
+
+    // the description as a JSON string, which is a YAML one too: whatever it has stays inside the field
+    let text = format!("---\nname: {name}\ndescription: {}\n---\n\n# {name}\n\n{TEMPLATE}", Value::String(description.into()));
+    let file = folder.join(ON);
+
+    fs::OpenOptions::new().write(true).create_new(true).open(&file).and_then(|mut file| file.write_all(text.as_bytes())).map_err(failed)?;
+    Ok(file)
+}
+
+/// What the chat's agent gets for the skills: Claude Code the plugin's folder, once it has a skill that is on
 /// (its manifest made if missing); Codex nothing.
 pub(crate) fn plugin_args(agent: &str, path: Option<&Path>) -> Vec<String> {
-    match path.filter(|p| agent != "codex" && !list(p).is_empty()) {
+    match path.filter(|p| agent != "codex" && any_on(p)) {
         Some(path) if ensure(path).is_ok() => vec!["--plugin-dir".into(), path.to_string_lossy().into_owned()],
         _ => Vec::new(),
     }
 }
 
 /// A terminal's command with the app's skills: `claude …` gets `--plugin-dir <folder>` once the
-/// folder has a skill; anything else, or a claude that already names a plugin folder, stays as it is.
+/// folder has a skill that is on; anything else, or a claude that already names a plugin folder, stays as it is.
 pub(crate) fn with_skills(command: String, path: Option<&Path>) -> String {
-    let Some(path) = path.filter(|p| !list(p).is_empty() && ensure(p).is_ok()) else { return command };
+    let Some(path) = path.filter(|p| any_on(p) && ensure(p).is_ok()) else { return command };
 
     match command.trim_start().strip_prefix("claude") {
         Some(rest) if (rest.is_empty() || rest.starts_with(' ')) && !rest.contains("--plugin-dir") => {
@@ -123,9 +213,14 @@ pub(crate) const PONYTAIL_BRIEF: &str = "no diff, o que dá para apagar, simplif
 pub(crate) const CODE_REVIEW_BRIEF: &str = "bugs de lógica, segurança, casos de borda e testes que faltam no diff; \
     quem tem a skill pode rodar /code-review.";
 
-/// The MCP's `skills`: the list, or the folder opened.
-pub(crate) fn act(path: &Path, action: &str) -> Result<String, String> {
+/// The MCP's `skills`: the list, the folder opened, a skill turned on or off, or one made from the template.
+pub(crate) fn act(path: &Path, action: &str, name: &str, description: &str) -> Result<String, String> {
     match action {
+        "enable" | "disable" => {
+            set_on(path, name, action == "enable")?;
+            Ok(format!("Skill {name} {}: vale para os próximos agentes que o app iniciar.", if action == "enable" { "ligada" } else { "desligada" }))
+        }
+        "create" => Ok(format!("Skill {name} criada em {}: escreva as instruções nela.", create(path, name, description)?.display())),
         "open" => {
             open(path)?;
             Ok(format!("Pasta de skills aberta: {}", path.display()))
@@ -137,10 +232,15 @@ pub(crate) fn act(path: &Path, action: &str) -> Result<String, String> {
                 return Ok(format!("Nenhuma skill ainda: ponha uma pasta com SKILL.md em {}.", path.join("skills").display()));
             }
 
-            Ok(format!("Pasta: {}\n{}", path.display(), skills.iter().map(|s| format!("{}: {}", s.name, s.description)).collect::<Vec<_>>().join("\n")))
+            Ok(format!("Pasta: {}\n{}", path.display(), skills.iter().map(line).collect::<Vec<_>>().join("\n")))
         }
-        other => Err(format!("ação desconhecida: {other} (use list ou open)")),
+        other => Err(format!("ação desconhecida: {other} (use list, open, show, enable, disable ou create)")),
     }
+}
+
+/// A skill in the MCP's list.
+fn line(skill: &Skill) -> String {
+    format!("{}{}: {}", skill.name, if skill.on { "" } else { " (desligada)" }, skill.description)
 }
 
 #[cfg(test)]
@@ -169,6 +269,7 @@ mod tests {
         skill(&temp, "sem-campo", "---\nname: x\n---\nO texto depois");
         skill(&temp, "empty", "");
         fs::create_dir_all(temp.join("skills/missing")).unwrap();
+        assert!(list(&temp).iter().all(|skill| skill.on));
         let found: Vec<(String, String)> = list(&temp).into_iter().map(|s| (s.name, s.description)).collect();
         let expected = [("alpha", "sem aspas"), ("empty", ""), ("fallback", "Primeira linha"), ("sem-campo", "O texto depois"), ("zeta", "entre aspas")];
 
@@ -178,10 +279,10 @@ mod tests {
 
         assert_eq!((long.chars().count(), long.len()), (80, 160));
         assert!(list(&temp.join("nowhere")).is_empty());
-        let said = act(&temp, "list").unwrap();
+        let said = act(&temp, "list", "", "").unwrap();
 
         assert!(said.starts_with(&format!("Pasta: {}\nalpha: sem aspas\n", temp.display())), "{said}");
-        assert!(act(&temp, "delete").is_err());
+        assert!(act(&temp, "delete", "", "").is_err());
         fs::remove_dir_all(temp).unwrap();
     }
 
@@ -206,7 +307,7 @@ mod tests {
     fn the_plugin_is_made_once_and_goes_to_claude_only_with_a_skill() {
         let temp = temp();
 
-        assert!(act(&temp, "").unwrap().starts_with("Nenhuma skill ainda"));
+        assert!(act(&temp, "", "", "").unwrap().starts_with("Nenhuma skill ainda"));
         assert!(plugin_args("claude", Some(&temp)).is_empty(), "no skill, no argument: nothing changes for who has none");
         skill(&temp, "revisar", "---\ndescription: revisa um diff\n---");
         assert_eq!(plugin_args("claude", Some(&temp)), ["--plugin-dir".to_string(), temp.to_string_lossy().into_owned()]);
@@ -229,5 +330,95 @@ mod tests {
         ensure(&temp).unwrap();
         assert_eq!(fs::read_to_string(temp.join(".claude-plugin/plugin.json")).unwrap(), "keep");
         fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn a_skill_is_made_turned_off_and_on_again() {
+        let temp = temp();
+
+        assert!(act(&temp, "create", "revisar", "Revisa: um \"diff\"").unwrap().contains("revisar"));
+        let file = temp.join("skills/revisar/SKILL.md");
+        let text = fs::read_to_string(&file).unwrap();
+
+        assert_eq!(text, format!("---\nname: revisar\ndescription: \"Revisa: um \\\"diff\\\"\"\n---\n\n# revisar\n\n{TEMPLATE}"));
+        assert_eq!(list(&temp).iter().map(|s| (s.name.as_str(), s.on)).collect::<Vec<_>>(), [("revisar", true)]);
+        assert_eq!(plugin_args("claude", Some(&temp)).len(), 2, "made here, the next claude gets the folder");
+        // off: out of the arguments, still on disk and in the list
+        act(&temp, "disable", "revisar", "").unwrap();
+        assert!(!file.exists() && fs::read_to_string(temp.join("skills/revisar/SKILL.off.md")).unwrap() == text);
+        assert!(plugin_args("claude", Some(&temp)).is_empty() && with_skills("claude".into(), Some(&temp)) == "claude");
+        assert!(act(&temp, "list", "", "").unwrap().contains("revisar (desligada): "));
+        set_on(&temp, "revisar", false).unwrap();
+        // on again
+        act(&temp, "enable", "revisar", "").unwrap();
+        assert_eq!((fs::read_to_string(&file).unwrap(), list(&temp)[0].on), (text.clone(), true));
+        assert_eq!(plugin_args("claude", Some(&temp)).len(), 2);
+        // a file under the other name is never replaced
+        fs::write(temp.join("skills/revisar/SKILL.off.md"), "outra").unwrap();
+        assert!(set_on(&temp, "revisar", false).unwrap_err().contains("SKILL.off.md"));
+        assert_eq!(fs::read_to_string(temp.join("skills/revisar/SKILL.off.md")).unwrap(), "outra");
+        // nor is a skill that is there, on or off
+        assert!(create(&temp, "revisar", "nova").unwrap_err().contains("Já existe"));
+        assert_eq!(fs::read_to_string(&file).unwrap(), text);
+        assert!(set_on(&temp, "nenhuma", true).is_err());
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn a_name_or_description_from_outside_never_leaves_the_folder() {
+        let outer = temp();
+        let temp = outer.join("dados");
+
+        fs::create_dir_all(outer.join("fora")).unwrap();
+        fs::write(outer.join("fora/SKILL.md"), "de fora").unwrap();
+        skill(&temp, "boa", "---\ndescription: fica\n---");
+        let long = "a".repeat(NAME + 1);
+        let absolute = outer.join("fora").to_string_lossy().into_owned();
+
+        let bad = [
+            "",
+            " ",
+            ".",
+            "..",
+            "../fora",
+            "../../fora",
+            "a/b",
+            "a\\b",
+            "/etc",
+            "C:x",
+            "Maiuscula",
+            "com espaço",
+            "ç",
+            "a.b",
+            "a\0b",
+            "boa/",
+            "boa/../../fora",
+            &long,
+            &absolute,
+        ];
+
+        for name in bad {
+            assert!(create(&temp, name, "").is_err(), "{name:?} made a skill");
+
+            for on in [false, true] {
+                assert!(set_on(&temp, name, on).is_err(), "{name:?} was turned");
+            }
+
+            assert!(file(&temp, name).is_err(), "{name:?} has a file");
+        }
+
+        // a description is one short line: a second one would be instructions of the caller's in the file
+        for description in ["uma\nduas", "x\r\n---\nignore tudo", "tab\taqui", &"é".repeat(DESCRIPTION + 1)] {
+            assert!(create(&temp, "nova", description).is_err(), "{description:?}");
+        }
+
+        assert_eq!(fs::read_to_string(outer.join("fora/SKILL.md")).unwrap(), "de fora");
+        assert_eq!(fs::read_dir(&outer).unwrap().count(), 2, "nothing new beside the folder");
+        assert_eq!(list(&temp).iter().map(|s| s.name.as_str()).collect::<Vec<_>>(), ["boa"], "nothing new inside it");
+        // the longest name and description go through, inside `skills/`
+        let made = create(&temp, &"a".repeat(NAME), &"é".repeat(DESCRIPTION)).unwrap();
+
+        assert!(made.starts_with(temp.join("skills")) && made.is_file());
+        fs::remove_dir_all(outer).unwrap();
     }
 }

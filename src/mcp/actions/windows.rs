@@ -1,8 +1,15 @@
 use super::*;
 
 impl DrawingApp {
-    pub(super) fn act_skills(&self, action: &str) -> Result<String, String> {
-        crate::app::maestro::skills::act(&crate::app::maestro::skills::skills_path().ok_or("a pasta de dados não está disponível")?, action)
+    /// The MCP's `skills`; `show` opens a skill's file in a file tree on the canvas, the rest is the folder's own.
+    pub(super) fn act_skills(&mut self, action: &str, name: &str, description: &str) -> Result<String, String> {
+        use crate::app::maestro::skills;
+        let path = skills::skills_path().ok_or("a pasta de dados não está disponível")?;
+
+        match action {
+            "show" => self.show_in_tree(&skills::file(&path, name)?.to_string_lossy()),
+            _ => skills::act(&path, action, name, description),
+        }
     }
 
     /// The MCP's `connection_history`: the last `n` messages between terminals `a` and `b`, by name.

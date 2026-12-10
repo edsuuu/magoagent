@@ -1027,6 +1027,67 @@ fn skills_has_a_page_with_the_style_skill() {
     assert!(style.ends_with(".magoagent/Skills/estilo/SKILL.md"), "{style:?}");
 }
 
+/// A skill made on the page shows in the list, on; its switch turns it off and on again by renaming its file.
+#[test]
+fn a_skill_is_made_and_turned_on_the_page() {
+    use crate::app::maestro::skills::{list, skills_path};
+    let folder = skills_path().unwrap();
+    let _ = fs::remove_dir_all(folder.join("skills/feita-na-tela"));
+    let mut window = Window::at(tab_of("Skills"));
+
+    // the page as it is once the folder was read (on a thread) and `done` holds
+    let wait = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
+        for _ in 0..200 {
+            window.frame(vec![]);
+
+            if done(window) {
+                return;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        panic!("{:?}", window.texts);
+    };
+
+    let on = |folder: &std::path::Path| list(folder).into_iter().find(|skill| skill.name == "feita-na-tela").map(|skill| skill.on);
+
+    wait(&mut window, &|window| window.has("Nova skill") && !window.has("Lendo a pasta…"));
+    window.scroll_to("Nova skill");
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.has("feita-na-tela"));
+    assert_eq!(on(&folder), Some(true), "made on");
+    assert_eq!(window.app.status, "Skill feita-na-tela criada.");
+    assert!(window.has("Descreva quando o agente deve usar esta skill."), "{:?}", window.texts);
+    // the same name again: refused, and said why
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.app.status.contains("Já existe"));
+
+    for turned in [false, true] {
+        let switch = window.switch_of("feita-na-tela");
+
+        window.click(switch);
+
+        for _ in 0..200 {
+            if on(&folder) == Some(turned) {
+                break;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert_eq!(on(&folder), Some(turned), "the switch renames the file");
+        assert_eq!(folder.join("skills/feita-na-tela/SKILL.off.md").exists(), !turned, "off, it stays on disk");
+        wait(&mut window, &|_| true);
+    }
+
+    fs::remove_dir_all(folder.join("skills/feita-na-tela")).unwrap();
+}
+
 /// An earlier build's first style skill (`~/Skill/SKILL.md`) moves to today's; one the person chose stays.
 #[test]
 fn the_old_first_style_skill_moves_to_the_skills_folder() {

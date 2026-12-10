@@ -341,9 +341,11 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "skills",
-            "description": "Lista as skills disponíveis para a Luna ou abre a pasta delas no gerenciador de arquivos; action list (padrão) ou open.",
+            "description": "As skills que o Claude Code iniciado pelo app recebe: list (padrão) lista, com as desligadas; open abre a pasta delas no gerenciador de arquivos; show abre o SKILL.md de `name` numa Árvore de Arquivos; enable e disable ligam e desligam `name` (desligada, fica no disco e fora dos próximos agentes); create faz a skill `name` de um modelo, sem nunca trocar uma que existe. Vale para os agentes iniciados depois.",
             "inputSchema": { "type": "object", "properties": {
-                "action": { "type": "string", "enum": ["list", "open"], "default": "list" },
+                "action": { "type": "string", "enum": ["list", "open", "show", "enable", "disable", "create"], "default": "list" },
+                "name": { "type": "string", "description": "A skill, como na lista; em create, só letras minúsculas, números e hífen, até 48 caracteres" },
+                "description": { "type": "string", "description": "Só em create: para que a skill serve, numa linha de até 160 caracteres; o corpo se escreve no arquivo" },
             } },
         }),
         json!({

@@ -1,13 +1,29 @@
 //! Ajustes › Skills: the style skill the flow's Padronização step reads (`~/.magoagent/Skills/estilo/SKILL.md` at
-//! first) and the skills the app hands the Claude Code it starts (maestro/skills.rs), listed from their folder.
+//! first) and the skills the app hands the Claude Code it starts (maestro/skills.rs), listed from their folder: each
+//! one turned on or off and opened, and a new one made from the template.
 
 use super::kit::*;
-use crate::app::maestro::skills::{Skill, list, skills_path};
+use crate::app::maestro::skills::{Skill, create, list, set_on, skills_path};
 use crate::prelude::*;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 
-/// The skills of the folder, read on a thread each time the page opens (never on the frame).
-type Listed = Arc<Mutex<Option<Vec<Skill>>>>;
+/// The page's state, shared with the threads that read and change the folder (never on the frame).
+#[derive(Default)]
+struct Page {
+    /// The skills of the folder, read each time the page opens and after each change; None while the first read runs.
+    skills: Option<Vec<Skill>>,
+    /// What a change has to tell the person, shown as a toast by the next frame.
+    said: Option<String>,
+}
+
+type Listed = Arc<Mutex<Page>>;
+
+/// What the person asked of the list this frame.
+enum Ask {
+    Turn(String, bool),
+    Show(Skill),
+    Create(String),
+}
 
 impl DrawingApp {
     pub(super) fn settings_skills(&mut self, ui: &mut egui::Ui, k: &K) {
@@ -18,18 +34,68 @@ impl DrawingApp {
         note(ui, k, "O Claude Code que o app inicia recebe estas skills de uma pasta só do app: o seu ~/.claude fica como está.");
         ui.add_space(3.25);
         let folder = skills_path();
+        let page = listed(ui, folder.as_deref());
+        let mut ask = None;
 
-        match listed(ui, folder.as_deref()) {
+        let (skills, said) = {
+            let mut page = locked(&page);
+
+            (page.skills.clone(), page.said.take())
+        };
+
+        if let Some(said) = said {
+            self.toast(said);
+        }
+
+        match skills {
             None => note(ui, k, "Lendo a pasta…"),
-            Some(skills) if skills.is_empty() => note(ui, k, "Nenhuma ainda: cada skill é uma pasta dentro de skills/, com um SKILL.md."),
+            Some(skills) if skills.is_empty() => note(ui, k, "Nenhuma ainda: crie uma abaixo, ou ponha em skills/ uma pasta com um SKILL.md."),
             Some(skills) => {
                 for skill in skills {
-                    row(ui, k, &skill.name, &skill.description, |_| ());
+                    row(ui, k, &skill.name, &skill.description, |ui| {
+                        let (rect, _) = ui.allocate_exact_size(Vec2::new(38.0, 22.0), Sense::hover());
+                        let mut on = skill.on;
+
+                        if switch(ui, k, rect.min, &format!("Skill {}", skill.name), &mut on) {
+                            ask = Some(Ask::Turn(skill.name.clone(), on));
+                        }
+
+                        if button(ui, k, "Abrir").clicked() {
+                            ask = Some(Ask::Show(skill.clone()));
+                        }
+                    });
                 }
             }
         }
 
         if let Some(folder) = folder {
+            let id = egui::Id::unique("settings_skill_new");
+            let mut name: String = ui.data(|data| data.get_temp(id)).unwrap_or_default();
+
+            row(ui, k, "Nova skill", "Feita de um modelo, já ligada. O nome leva só letras minúsculas, números e hífen.", |ui| {
+                let clicked = button(ui, k, "Criar").clicked();
+                let typed = input(ui, k, id, "Nome da nova skill", &mut name, "nome-da-skill", 190.0, false);
+
+                if clicked || (typed.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))) {
+                    ask = Some(Ask::Create(std::mem::take(&mut name).trim().to_string()));
+                }
+            });
+
+            ui.data_mut(|data| data.insert_temp(id, name));
+
+            match ask {
+                Some(Ask::Show(skill)) => {
+                    if let Err(why) = self.show_in_tree(&skill.file(&folder).to_string_lossy()) {
+                        self.toast(why);
+                    }
+                }
+                Some(Ask::Turn(name, on)) => change(ui.ctx(), &page, &folder, move |folder| set_on(folder, &name, on).map(|()| None)),
+                Some(Ask::Create(name)) => {
+                    change(ui.ctx(), &page, &folder, move |folder| create(folder, &name, "").map(|_| Some(format!("Skill {name} criada."))))
+                }
+                None => {}
+            }
+
             let shown = folder.join("skills").display().to_string();
 
             if row(ui, k, "Pasta das skills", &shown, |ui| button(ui, k, "Abrir").clicked())
@@ -57,25 +123,43 @@ impl DrawingApp {
     }
 }
 
-/// The skills of `folder` as read when the page last opened: None while the thread reads them.
-fn listed(ui: &egui::Ui, folder: Option<&std::path::Path>) -> Option<Vec<Skill>> {
+fn locked(page: &Listed) -> MutexGuard<'_, Page> {
+    page.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The page's state, with the skills of `folder` read again (on a thread) when the page has just opened.
+fn listed(ui: &egui::Ui, folder: Option<&std::path::Path>) -> Listed {
     let (id, seen) = (egui::Id::unique("settings_skills_listed"), egui::Id::unique("settings_skills_seen"));
     let pass = ui.ctx().cumulative_pass_nr();
     let before = ui.ctx().data_mut(|data| std::mem::replace(data.get_temp_mut_or(seen, 0u64), pass));
-    let slot: Listed = ui.ctx().data_mut(|data| data.get_temp_mut_or_default::<Listed>(id).clone());
+    let page: Listed = ui.ctx().data_mut(|data| data.get_temp_mut_or_default::<Listed>(id).clone());
 
     // drawn the pass before: still open; a gap: it opened now, and the folder is read again
     if before == 0 || pass - before > 1 {
-        *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
-        let (slot, folder, ctx) = (slot.clone(), folder.map(|folder| folder.to_path_buf()), ui.ctx().clone());
+        locked(&page).skills = None;
 
-        std::thread::spawn(move || {
-            let skills = folder.map(|folder| list(&folder)).unwrap_or_default();
-
-            *slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(skills);
-            ctx.request_repaint();
-        });
+        match folder {
+            Some(folder) => change(ui.ctx(), &page, folder, |_| Ok(None)),
+            None => locked(&page).skills = Some(Vec::new()),
+        }
     }
 
-    slot.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).clone()
+    page
+}
+
+/// Runs `change` on the folder in a thread, then reads the skills again; what it says (or why it failed) is the
+/// page's next toast.
+fn change(ctx: &Context, page: &Listed, folder: &std::path::Path, change: impl FnOnce(&std::path::Path) -> Result<Option<String>, String> + Send + 'static) {
+    let (page, folder, ctx) = (page.clone(), folder.to_path_buf(), ctx.clone());
+
+    std::thread::spawn(move || {
+        let said = change(&folder).unwrap_or_else(Some);
+        let skills = list(&folder);
+        let mut page = locked(&page);
+
+        page.skills = Some(skills);
+        page.said = said.or(page.said.take());
+        drop(page);
+        ctx.request_repaint();
+    });
 }
