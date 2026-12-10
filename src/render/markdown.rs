@@ -375,7 +375,8 @@ pub(crate) fn live_text(text: &str, size: f32, ink: Color32, wrap: f32, caret: O
 }
 
 /// A run of the live text as SwiftUI's note shows it (macOS): characters `from..to` (Unicode scalars), its size and its
-/// line's in the note's points, the share of the ink it is written in (0: out of sight), the share of the ink under it.
+/// line's in the note's points, the share of the ink it is written in (0: out of sight), the share of the ink under it (a
+/// code block's), and whether it is inline code (its box is drawn behind, as `code_boxes`).
 #[cfg(target_os = "macos")]
 #[derive(Serialize, Clone, Debug, PartialEq)]
 pub(crate) struct LiveRun {
@@ -389,6 +390,7 @@ pub(crate) struct LiveRun {
     pub(crate) strike: bool,
     pub(crate) underline: bool,
     pub(crate) back: f32,
+    pub(crate) code: bool,
 }
 
 /// `live_text`'s looks as runs, `size` the note's text size: the same text egui's editor lays out, for SwiftUI.
@@ -414,6 +416,7 @@ pub(crate) fn live_runs(text: &str, size: f32, caret: Option<Caret>) -> (Vec<Liv
             strike: shown.strike,
             underline: shown.underline,
             back: shown.back,
+            code: look.code && !look.hidden && !look.clear,
         });
 
         from = to;
@@ -605,7 +608,7 @@ fn inline_looks(chars: &[(usize, char)], looks: &mut [Look], from: usize, to: us
 }
 
 /// How a character shows: its size and its line's, the share of the ink it is written in (0: out of sight), its lines,
-/// and the share of the ink under it.
+/// and the share of the ink under it (a code block's).
 struct Shown {
     size: f32,
     line: f32,
@@ -639,13 +642,7 @@ fn shown(look: Look, size: f32) -> Shown {
 
     let painted = !look.hidden && !look.clear;
 
-    let back = if painted && look.code {
-        0.1
-    } else if painted && look.block {
-        0.05
-    } else {
-        0.0
-    };
+    let back = if painted && look.block { 0.05 } else { 0.0 };
 
     Shown { size, line, ink, strike: painted && look.strike, underline: painted && look.link, back }
 }

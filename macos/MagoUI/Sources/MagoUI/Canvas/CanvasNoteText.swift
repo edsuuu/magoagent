@@ -6,9 +6,41 @@ import SwiftUI
 // the task's box, the quote's bar or the rule. The resting note and the one being typed share it: at rest Rust sends the
 // runs without a caret (every mark hidden), typed with the caret (the marks of what it is on show faint).
 
-/// The notes' face: Hack, egui's monospace.
-func noteFont(_ size: CGFloat) -> NSFont {
-    NSFont(name: "Hack-Regular", size: size) ?? NSFont(name: "Hack", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+/// The notes' face: Hack, egui's monospace; bold in Hack Bold (`note_bold`).
+func noteFont(_ size: CGFloat, bold: Bool = false) -> NSFont {
+    if bold { return NSFont(name: "Hack-Bold", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .bold) }
+    return NSFont(name: "Hack-Regular", size: size) ?? NSFont(name: "Hack", size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+}
+
+/// Inline code's attribute: the ink its box is drawn in (`NoteLayoutManager`).
+let noteCode = NSAttributedString.Key("MagoNoteCode")
+
+/// Draws inline code's boxes behind the text (`markdown::code_boxes`/`code_shapes`): from the first letter to the last on
+/// each line, as tall as the letters with a fifth of their height of room on each side, round corners.
+final class NoteLayoutManager: NSLayoutManager {
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage else { return }
+        let characters = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        storage.enumerateAttribute(noteCode, in: characters) { value, range, _ in
+            guard let ink = value as? NSColor, let font = storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont else { return }
+            let lift = storage.attribute(.baselineOffset, at: range.location, effectiveRange: nil) as? CGFloat ?? 0
+            let glyphs = glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            enumerateLineFragments(forGlyphRange: glyphs) { line, _, container, lineGlyphs, _ in
+                let run = NSIntersectionRange(glyphs, lineGlyphs)
+                guard run.length > 0 else { return }
+                let letters = self.boundingRect(forGlyphRange: run, in: container)
+                guard letters.width > 0.5 else { return }
+                // the baseline in the line (flipped), raised by the run's lift, and the letters from it
+                let baseline = line.minY + self.location(forGlyphAt: run.location).y - lift
+                let height = font.ascender - font.descender
+                let box = CGRect(x: letters.minX, y: baseline - font.ascender, width: letters.width, height: height)
+                    .insetBy(dx: -height * 0.2, dy: 0).offsetBy(dx: origin.x, dy: origin.y)
+                ink.setFill()
+                NSBezierPath(roundedRect: box, xRadius: height * 0.2, yRadius: height * 0.2).fill()
+            }
+        }
+    }
 }
 
 /// `rgba` with its alpha times `share` (egui's gamma_multiply on a premultiplied color).
@@ -36,10 +68,10 @@ func scalarIndex(_ offsets: [Int], _ utf16: Int) -> Int {
 }
 
 /// A run's attributes at `scale` (1 in the note's points; the zoom in the editor): its line 1.5 times its size
-/// (NOTE_LINE), the letters in the middle of it; bold as egui's (painted again a hair wider), italic slanted.
+/// (NOTE_LINE), the letters in the middle of it; bold in Hack Bold, italic slanted, inline code over its box.
 func noteAttributes(size: CGFloat, line: CGFloat, ink: [UInt8], share: CGFloat, bold: Bool = false, italic: Bool = false, strike: Bool = false,
-                    underline: Bool = false, back: CGFloat = 0, scale: CGFloat) -> [NSAttributedString.Key: Any] {
-    let font = noteFont(max(size * scale, 0.01))
+                    underline: Bool = false, back: CGFloat = 0, code: Bool = false, scale: CGFloat) -> [NSAttributedString.Key: Any] {
+    let font = noteFont(max(size * scale, 0.01), bold: bold)
     let height = line * 1.5 * scale
     let paragraph = NSMutableParagraphStyle()
     paragraph.minimumLineHeight = height
@@ -49,11 +81,11 @@ func noteAttributes(size: CGFloat, line: CGFloat, ink: [UInt8], share: CGFloat, 
         .font: font, .foregroundColor: color, .paragraphStyle: paragraph,
         .baselineOffset: max(0, (height - (font.ascender - font.descender)) / 2),
     ]
-    if bold { attributes[.strokeWidth] = -3.0; attributes[.strokeColor] = color }
     if italic { attributes[.obliqueness] = 0.2 }
     if strike { attributes[.strikethroughStyle] = NSUnderlineStyle.single.rawValue; attributes[.strikethroughColor] = color }
     if underline { attributes[.underlineStyle] = NSUnderlineStyle.single.rawValue; attributes[.underlineColor] = noteColor(ink, 0.4) }
     if back > 0 { attributes[.backgroundColor] = noteColor(ink, back) }
+    if code { attributes[noteCode] = noteColor(ink, 0.1) }
     return attributes
 }
 
@@ -67,7 +99,8 @@ func applyRuns(_ storage: NSTextStorage, runs: [CanvasRun], raw: Bool, size: CGF
         for run in runs where run.from < run.to && run.to < offsets.count {
             let range = NSRange(location: offsets[run.from], length: offsets[run.to] - offsets[run.from])
             storage.setAttributes(noteAttributes(size: run.size, line: run.line, ink: ink, share: run.ink, bold: run.bold, italic: run.italic,
-                                                 strike: run.strike, underline: run.underline, back: run.back, scale: scale), range: range)
+                                                 strike: run.strike, underline: run.underline, back: run.back, code: run.code, scale: scale),
+                                  range: range)
         }
     }
     storage.endEditing()
@@ -116,7 +149,7 @@ func drawMarks(_ marks: [CanvasMark], manager: NSLayoutManager, container: NSTex
 /// A resting note's text laid out once (per revision) in its own points, drawn at any zoom by the canvas's transform.
 @MainActor final class NoteLayout {
     private let storage: NSTextStorage
-    private let manager = NSLayoutManager()
+    private let manager = NoteLayoutManager()
     private let container: NSTextContainer
     private let marks: [CanvasMark]
     private let offsets: [Int]
@@ -174,7 +207,8 @@ struct CanvasNoteEditor: NSViewRepresentable {
         view.hasVerticalScroller = true
         view.autohidesScrollers = true
         view.scrollerStyle = .overlay
-        let text = NoteTextView(frame: .zero)
+        let text = NoteTextView(usingTextLayoutManager: false)
+        text.textContainer?.replaceLayoutManager(NoteLayoutManager())
         text.drawsBackground = false
         text.isRichText = false
         text.allowsUndo = true

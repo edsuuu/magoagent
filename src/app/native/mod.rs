@@ -80,11 +80,12 @@ pub(crate) fn start(context: &Context) {
 
     // SAFETY: on the main thread (eframe's creation callback); the struct is static, Swift copies it anyway
     unsafe { mago_ui_start(&CALLBACKS) };
-    // the app's own fonts, before any area draws: the interface's, the hand's and the terminal's (egui's Hack)
+    // the app's own fonts, before any area draws: the interface's, the hand's, the terminal's (egui's Hack) and the notes'
+    // bold (Hack Bold)
     let defaults = egui::FontDefinitions::default();
     let hack: Option<&[u8]> = defaults.font_data.get("Hack").map(|data| (*data.font).as_ref());
 
-    for font in [crate::geometry::ASSISTANT_FONT, crate::geometry::HAND_FACE].into_iter().chain(hack) {
+    for font in [crate::geometry::ASSISTANT_FONT, crate::geometry::HAND_FACE, crate::geometry::NOTE_BOLD_FACE].into_iter().chain(hack) {
         // SAFETY: on the main thread; the bytes live through the call and Swift copies them
         unsafe { mago_ui_font(font.as_ptr(), font.len() as std::ffi::c_ulong) };
     }

@@ -44,7 +44,8 @@ struct CanvasNode: Decodable {
 }
 
 /// A run of a note's text as egui's note editor lays it out (`markdown::live_runs`): characters `from..<to` (Unicode
-/// scalars), its size and its line's, the share of the ink (0: out of sight) and of the ink under it.
+/// scalars), its size and its line's, the share of the ink (0: out of sight) and of the ink under it (a code block's),
+/// inline code (its box behind, `NoteLayoutManager`).
 struct CanvasRun: Decodable, Equatable {
     let from: Int
     let to: Int
@@ -56,6 +57,7 @@ struct CanvasRun: Decodable, Equatable {
     let strike: Bool
     let underline: Bool
     let back: CGFloat
+    let code: Bool
 }
 
 /// What goes over a hidden mark: "bullet", "task", "quote" or "rule", at character `at`.
