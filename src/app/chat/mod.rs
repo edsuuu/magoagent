@@ -73,13 +73,11 @@ impl DrawingApp {
         let mut rows = screen_rows(self);
 
         if self.chat_agent.as_ref().is_none_or(|id| !rows.iter().any(|r| &r.id == id)) {
-            // a chat by default, Claude's first; an agent's conversation is opened from its terminal
-            // (the bar's Chat button) or from the agents panel
-            let chats = self.chat_rows();
+            // a chat by default; an agent's conversation is opened from its terminal (the bar's Chat button) or from
+            // the agents panel
+            self.chat_agent = self.default_chat();
 
-            self.chat_agent = chats.iter().find(|r| r.spec.command.contains("claude")).or(chats.first()).map(|r| r.id.clone());
-
-            // nothing to talk to: a draft with the agent and the leave Ajustes preset, made a chat by its first message
+            // nothing to talk to here: a draft with the agent and the leave Ajustes preset, made a chat by its first message
             if self.chat_agent.is_none() && self.start_draft_chat(true) {
                 rows = screen_rows(self);
             }

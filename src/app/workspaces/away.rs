@@ -239,6 +239,12 @@ impl DrawingApp {
             self.delete_selected();
         }
 
+        // it is that workspace's chat now (`default_chat`)
+        if let Some(chat) = self.chats.iter_mut().find(|chat| chat.id == id) {
+            chat.space = target.id.clone();
+            self.save_chats();
+        }
+
         let ropes = if had.is_some() { " Saiu deste canvas (dá para desfazer); as cordas que ele tinha aqui não foram junto." } else { "" };
 
         Ok(format!("Cartão do chat {name} agora está no espaço \"{}\".{ropes} Para vê-lo, abra o espaço (workspaces switch).", target.name))
