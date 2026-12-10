@@ -1,6 +1,6 @@
-//! The topic "chats": the list of the Chats screen as Conversas lays it out (chat/list/view.rs): the chips and their
-//! counts, the groups by space with their dot, each row with its state, how long ago and its last line, the answers it
-//! takes right there, and a Maestro's agents under it behind their fold (list/team.rs).
+//! The topic "chats": the list of the Chats screen as Conversas lays it out (chat/list/view.rs): the sections (by space
+//! with their dot, by folder or by day), each row with its state, how long ago and its last line, the answers it takes
+//! right there, and a Maestro's agents under it behind their fold (list/team.rs).
 
 use super::state_key;
 use crate::app::chat::list::running::{Entry, kept, running_counts};
@@ -20,17 +20,23 @@ pub(crate) struct ChatsSnapshot {
     /// A search picks what shows: the teams show open, with no fold.
     pub(super) looking: bool,
     pub(super) groups: Vec<GroupSnapshot>,
-    /// Exibição (list/display.rs): one line a row, grouped by space, the order and whose chats, by the MCP's names.
+    /// Exibição (list/display.rs): one line a row, the sections and by what (space, folder, day), the order, whose
+    /// chats and Luna on each row, by the MCP's names.
     pub(super) compact: bool,
     pub(super) grouped: bool,
+    pub(super) group: &'static str,
+    pub(super) luna: bool,
     pub(super) order: &'static str,
     pub(super) agent_filter: &'static str,
 }
 
 #[derive(Serialize, PartialEq, Debug)]
 pub(super) struct GroupSnapshot {
+    /// The section's own key (a space's id, a folder, a day), what its fold is kept by.
+    pub(super) key: String,
     pub(super) name: String,
-    pub(super) color: [u8; 3],
+    /// A space's dot; none by folder or by day.
+    pub(super) color: Option<[u8; 3]>,
     pub(super) entries: Vec<EntrySnapshot>,
 }
 
@@ -74,9 +80,7 @@ impl DrawingApp {
         let groups = self
             .list_sections(&shown, display)
             .into_iter()
-            .map(|(_, name, color, members)| {
-                let color = color.unwrap_or(Color32::TRANSPARENT);
-
+            .map(|(key, name, color, members)| {
                 let entries = under_maestros(&members, &parents)
                     .into_iter()
                     .map(|(top, team)| {
@@ -94,7 +98,7 @@ impl DrawingApp {
                     })
                     .collect();
 
-                GroupSnapshot { name, color: [color.r(), color.g(), color.b()], entries }
+                GroupSnapshot { key, name, color: color.map(|color| [color.r(), color.g(), color.b()]), entries }
             })
             .collect();
 
@@ -108,6 +112,8 @@ impl DrawingApp {
             groups,
             compact: display.compact,
             grouped: display.grouped,
+            group: display.group.key(),
+            luna: display.luna,
             order: display.order.key(),
             agent_filter: display.agent.key(),
         }

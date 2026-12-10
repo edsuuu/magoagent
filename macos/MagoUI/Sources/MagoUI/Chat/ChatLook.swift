@@ -43,19 +43,10 @@ struct ChatLook {
     /// The header's square behind Claude's asterisk: the ground 12% of the way to its orange.
     var claudeSquare: Color { Color(rgb: dark ? 0x2a1e1a : 0xfaefeb) }
 
-    /// A state's word in the list on the light look: its colour 40% of the way to black, to read on its pale ground.
-    static func chipInkLight(_ state: String) -> Color {
-        switch state {
-        case "working": Color(rgb: 0x064f99)
-        case "waiting": Color(rgb: 0x906423)
-        default: Color(rgb: 0x266f30)
-        }
-    }
-
     /// White at `alpha` on the dark look, black on the light one (chat/mod.rs `tint`).
     func tint(_ alpha: Double) -> Color { (dark ? Color.white : Color.black).opacity(alpha / 255) }
 
-    /// A state's colour in the list's chips (list/running.rs `chip`).
+    /// A state's dot in the list (list/running.rs `chip`).
     static func chip(_ state: String) -> Color {
         switch state {
         case "working": blue
