@@ -62,6 +62,15 @@ pub(crate) fn chat_card_body(rect: Rect, zoom: f32) -> Rect {
     Rect::from_min_max(Pos2::new(rect.left() + 1.0, rect.top() + TERMINAL_HEADER * zoom), Pos2::new(rect.right() - 1.0, rect.bottom() - TERMINAL_FOOTER * zoom))
 }
 
+/// Where the / menu of a card's box goes, and how wide: over the box as the canvas shows it (`shown`), never narrower than
+/// its rows read at, and kept on the canvas when the box is partly off it (it would cover the sidebar).
+pub(crate) fn slash_menu_spot(shown: Rect, canvas: Rect) -> (Pos2, f32) {
+    let width = shown.width().max(260.0).min(canvas.width());
+    let left = shown.left().min(canvas.right() - width).max(canvas.left());
+
+    (Pos2::new(left, shown.top() - 6.0), width)
+}
+
 /// The card's button that opens its chat in the mini chat: in its header, left of the dot.
 pub(crate) fn mini_button(rect: Rect, zoom: f32) -> Rect {
     let y = rect.top() + TERMINAL_HEADER * zoom / 2.0;
@@ -156,7 +165,8 @@ impl DrawingApp {
     /// One card: drawn at the canvas's scale by the layer's transform, laid out in the card's own size.
     fn chat_card_ui(&mut self, ctx: &Context, id: &str, body: Rect, z: f32, canvas: Rect) {
         let Some(row) = self.chat_rows().into_iter().find(|r| r.id == id) else { return };
-        let (c, dark) = (self.colors(), self.dark());
+        let dark = self.chat_card_dark();
+        let c = UiColors::new(dark);
         let look = Look::new(dark, &c);
         let time = ctx.input(|i| i.time);
         // the card's own box and chat for this frame: what the box and its chips act on
@@ -183,6 +193,7 @@ impl DrawingApp {
 
         let area = egui::Area::new(egui::Id::unique(("chat_card", id))).fixed_pos(Pos2::ZERO).constrain(false).order(egui::Order::Middle).show(ctx, |ui| {
             ui.set_clip_rect(clip);
+            *ui.visuals_mut() = crate::app::ui::app_visuals(dark);
             let rect = Rect::from_min_size(Pos2::ZERO, size);
 
             // the whole body is the card's: a click in it never reaches the canvas
@@ -233,9 +244,9 @@ impl DrawingApp {
 
         // the menu over the box where the canvas shows it, at the interface's own size
         if let (Some(entries), Some(rect)) = (&slash, box_rect) {
-            let anchor = body.min + rect.left_top().to_vec2() * z - Vec2::new(0.0, 6.0);
+            let (anchor, width) = slash_menu_spot(Rect::from_min_size(body.min + rect.left_top().to_vec2() * z, rect.size() * z), canvas);
 
-            if let Some(name) = self.slash_menu_ui(ctx, entries, anchor, (rect.width() * z).max(260.0), &look) {
+            if let Some(name) = self.slash_menu_ui(ctx, entries, anchor, width, &look) {
                 crate::app::chat::commands::complete_into(ctx, &mut draft, &name, draft_id);
             }
         }

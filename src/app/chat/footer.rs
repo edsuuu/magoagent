@@ -402,6 +402,8 @@ fn folder_menu(ui: &mut egui::Ui, chip: &egui::Response, cwd: &str, folders: &Fo
     let dark = ui.visuals().dark_mode;
 
     chip_menu(chip, dark).show(|ui| {
+        // the menu in the look of what its chip is on (a card on the canvas has its own), not the window's
+        *ui.visuals_mut() = crate::app::ui::app_visuals(dark);
         ui.set_width(240.0);
         ui.spacing_mut().item_spacing.y = 1.0;
         let mut filter = ui.data(|d| d.get_temp::<String>(filter_id)).unwrap_or_default();
@@ -528,7 +530,7 @@ impl DrawingApp {
     /// The chips on `row_rect` (the folder and permission from the left, the model and effort at
     /// the right, what fits); what was picked is applied outside the closure (`chat_footer_act`).
     pub(crate) fn chat_footer(&self, ui: &mut egui::Ui, row_rect: Rect, chat: &Chat, look: &Look) -> Option<FooterAct> {
-        let c = self.colors();
+        let c = UiColors::new(look.dark);
         let fixed = chat.session.is_some();
         let (default_model, default_effort) = agent_default(&chat.agent);
         // the model its session said it runs comes before what the settings' alias stands for
@@ -615,6 +617,8 @@ impl DrawingApp {
             let dark = ui.visuals().dark_mode;
 
             chip_menu(&response, dark).show(|ui| {
+                // in the look of what its chip is on, as the folder's
+                *ui.visuals_mut() = crate::app::ui::app_visuals(dark);
                 // as wide as their rows need: a row takes the whole width it is given
                 ui.set_width(if what == "model" { 220.0 } else { 180.0 });
 

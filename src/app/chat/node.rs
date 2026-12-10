@@ -59,6 +59,14 @@ impl DrawingApp {
         self.chats.iter().any(|c| c.id == id && c.recruit)
     }
 
+    /// The cards' ground is dark: they wear the terminals' theme, whatever the app's, and what a card shows of its
+    /// chat is drawn in the ink that reads on it (the app's own would be dark on dark, light on light).
+    pub(crate) fn chat_card_dark(&self) -> bool {
+        let (look, _) = self.terminal_look(&TerminalSpec::default());
+
+        egui::Rgba::from(look.bg).intensity() < egui::Rgba::from(look.fg).intensity()
+    }
+
     /// What the chat named `chat` is called on the canvas, by the agents and in the lists: the
     /// Maestro, with the chat's own name when the canvas shown has more than one.
     pub(crate) fn maestro_name(&self, chat: &str) -> String {
