@@ -62,7 +62,14 @@ impl Preset {
 }
 
 pub(crate) fn default_presets() -> Vec<Preset> {
-    [("Claude Code", "claude"), ("Codex", "codex"), ("OpenCode", "opencode"), ("Shell", "")].map(|(name, command)| Preset::new(name, command)).to_vec()
+    [("Claude Code", "claude"), ("Codex", "codex"), ("OpenCode", "opencode"), ("Antigravity", "agy"), ("Shell", "")]
+        .map(|(name, command)| Preset::new(name, command))
+        .to_vec()
+}
+
+/// The default quick starts a preferences file from before `offered_presets` already had.
+fn presets_offered_before() -> Vec<String> {
+    ["claude", "codex", "opencode", ""].map(String::from).to_vec()
 }
 
 /// The folders a folder field offers: the last ones used and the starred ones (`app/ui/folders.rs`).
@@ -94,6 +101,10 @@ pub(crate) struct Prefs {
     pub(crate) show_hints: bool,
     pub(crate) theme: Theme,
     pub(crate) presets: Vec<Preset>,
+    /// The commands of the default quick starts this file was offered: one added to `default_presets` later goes into
+    /// `presets` once (`move_old_defaults`), and one the person removed stays removed.
+    #[serde(default = "presets_offered_before")]
+    pub(crate) offered_presets: Vec<String>,
     /// The minimap stays as the person left it; closed at first.
     pub(crate) minimap: bool,
     /// Ligaduras no código (=>, !=, ::) in the IDE's JetBrains Mono; off, as in JetBrains IDEs.
@@ -256,13 +267,29 @@ fn style_skill_at(folders: &[&str]) -> String {
 }
 
 impl Prefs {
-    /// An earlier build's first style skill (`<home>/Skill/SKILL.md`) becomes today's; one the person chose stays.
+    /// An earlier build's first style skill (`<home>/Skill/SKILL.md`) becomes today's; one the person chose stays. A
+    /// default quick start newer than the file joins its list once.
     pub(crate) fn move_old_defaults(&mut self) {
         let old = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })
             .map(|home| PathBuf::from(home).join("Skill").join("SKILL.md").to_string_lossy().into_owned());
 
         if old.is_some_and(|old| old == self.style_skill) {
             self.style_skill = style_skill_at(&["estilo"]);
+        }
+
+        for preset in default_presets() {
+            if self.offered_presets.contains(&preset.command) {
+                continue;
+            }
+
+            if !self.presets.iter().any(|each| each.command == preset.command) {
+                // before the shell, which closes the list
+                let at = self.presets.iter().position(|each| each.command.is_empty()).unwrap_or(self.presets.len());
+
+                self.presets.insert(at, preset.clone());
+            }
+
+            self.offered_presets.push(preset.command);
         }
     }
 }
@@ -279,6 +306,7 @@ impl Default for Prefs {
             show_hints: true,
             theme: Theme::Dark,
             presets: default_presets(),
+            offered_presets: default_presets().into_iter().map(|preset| preset.command).collect(),
             minimap: false,
             ligatures: true,
             hidden_shown: ".claude, .idea".into(),

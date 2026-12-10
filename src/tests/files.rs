@@ -106,6 +106,26 @@ fn terminal_look_round_trips_and_old_files_default_it() {
 }
 
 #[test]
+fn a_default_quick_start_newer_than_the_preferences_joins_them_once() {
+    let commands = |prefs: &Prefs| prefs.presets.iter().map(|preset| preset.command.clone()).collect::<Vec<_>>();
+
+    // a file from before Antigravity, without OpenCode (removed by the person)
+    let mut old: Prefs =
+        serde_json::from_str(r#"{"presets":[{"name":"Claude Code","command":"claude","on":true},{"name":"Shell","command":"","on":true}]}"#).unwrap();
+
+    old.move_old_defaults();
+    assert_eq!(commands(&old), ["claude", "agy", ""], "Antigravity before the shell; OpenCode stays removed");
+    old.presets.retain(|preset| preset.command != "agy");
+    old.move_old_defaults();
+    assert_eq!(commands(&old), ["claude", ""], "removed after it was offered: stays removed");
+
+    let mut new = Prefs::default();
+
+    new.move_old_defaults();
+    assert_eq!(new.presets, default_presets());
+}
+
+#[test]
 fn an_ide_node_from_an_old_scene_or_an_agent_becomes_a_file_tree_on_the_same_folder() {
     // a scene written while the node existed: a plain rectangle that also carries `ide`
     let mut value = serde_json::to_value(Scene { elements: vec![rect_element(10.0, 20.0, 720.0, 460.0, None)], ..Default::default() }).unwrap();
