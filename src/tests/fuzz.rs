@@ -81,7 +81,8 @@ const KEYS: &[&str] = &[
 
 const TEXTS: &[&str] = &["", "a", "#fff", "#1e1e1e", "#12345", "#é12345", "transparent", "inside", "ação 😀\n\u{202e}fim\u{0}", "\"}]", " \t\n"];
 
-/// A xorshift64 stream: the same seed gives the same case on every machine.
+/// A xorshift64 stream: the same seed gives the same case on every machine, but for the ids of the elements made
+/// without one (those are new on each run).
 pub(crate) struct Gen(u64);
 
 impl Gen {
@@ -121,7 +122,8 @@ impl Gen {
         }
     }
 
-    /// The edges: what doesn't fit an `f32`, an `i64` or a `u8`, the negative, the tiny (JSON has no NaN).
+    /// The edges (what doesn't fit an `f32`, an `i64` or a `u8`, the negative, the tiny; JSON has no NaN) and the plain:
+    /// a small whole number, which a version or a color takes.
     pub(crate) fn number(&mut self) -> Value {
         match self.below(16) {
             0 => json!(1e308),
@@ -136,6 +138,7 @@ impl Gen {
             9 => json!(-1),
             10 => json!(0),
             11 => json!(0.5),
+            12 | 13 => json!(self.below(300)),
             _ => json!(self.below(2000) as f64 / 2.0 - 300.0),
         }
     }
@@ -215,17 +218,19 @@ impl Gen {
         String::from_utf8_lossy(&bytes).into_owned()
     }
 
-    /// Swaps some of the values of a JSON tree for any other, one in `rate` of them.
-    fn spoil(&mut self, value: &mut Value, rate: usize) {
-        if self.one_in(rate) {
-            *value = self.value(2);
+    /// Swaps some of the values of a JSON tree, one in `rate` of them: a number for another most of the time, anything
+    /// for anything the rest of it. With `numbers` only the numbers change: the tree still reads, most of the time, and
+    /// what was swapped goes on into the drawing.
+    fn spoil(&mut self, value: &mut Value, rate: usize, numbers: bool) {
+        if (value.is_number() || !numbers) && self.one_in(rate) {
+            *value = if value.is_number() && (numbers || !self.one_in(4)) { self.number() } else { self.value(2) };
 
             return;
         }
 
         match value {
-            Value::Array(items) => items.iter_mut().for_each(|item| self.spoil(item, rate)),
-            Value::Object(map) => map.values_mut().for_each(|item| self.spoil(item, rate)),
+            Value::Array(items) => items.iter_mut().for_each(|item| self.spoil(item, rate, numbers)),
+            Value::Object(map) => map.values_mut().for_each(|item| self.spoil(item, rate, numbers)),
             _ => {}
         }
     }
@@ -288,7 +293,7 @@ impl Gen {
         let scene = self.scene();
         let saved = serde_json::to_string(&scene).unwrap();
 
-        match self.below(8) {
+        match self.below(12) {
             0 => (0..self.below(200)).map(|_| char::from(b"{}[]\",:0123456789eE.-+ntfu\\ "[self.below(28)])).collect(),
             1 => String::from_utf8_lossy(&(0..self.below(200)).map(|_| self.next() as u8).collect::<Vec<_>>()).into_owned(),
             2 => "[".repeat(1 + self.below(5000)),
@@ -297,9 +302,10 @@ impl Gen {
             5 => saved,
             _ => {
                 let mut value = serde_json::to_value(&scene).unwrap();
-                let rate = [6, 40, 300][self.below(3)];
+                let numbers = self.one_in(2);
+                let rate = [15, 40, 120][self.below(3)];
 
-                self.spoil(&mut value, rate);
+                self.spoil(&mut value, rate, numbers);
                 value.to_string()
             }
         }
@@ -366,18 +372,22 @@ fn fuzz_merge_scenes() {
         assert!(same(&merge_scenes(&base, &base, &base), &base), "nothing changed, and the merge changed it");
         assert!(same(&merge_scenes(&base, &base, &external), &external), "only the outside changed, and it didn't win");
         let kept = merge_scenes(&base, &local, &base);
-        let ids = |scene: &Scene| distinct(scene.elements.iter().map(|e| e.id.as_str())) && distinct(scene.groups.iter().map(|group| group.id.as_str()));
+        let found = |id: &str| kept.elements.iter().find(|e| e.id == id);
+        let elements = |scene: &Scene| distinct(scene.elements.iter().map(|e| e.id.as_str()));
+        let groups = |scene: &Scene| distinct(scene.groups.iter().map(|group| group.id.as_str()));
 
-        // by id, so only when an id is one element: the local edits survive, in the order of the base
-        if ids(&base) && ids(&local) {
-            let found = |id: &str| kept.elements.iter().find(|e| e.id == id);
-
+        // by id, so only when an id is one element (or one group): the local edits survive
+        if elements(&base) && elements(&local) {
             assert_eq!(kept.elements.len(), local.elements.len(), "only the local changed, and elements came or went");
             assert!(local.elements.iter().all(|e| found(&e.id) == Some(e)), "only the local changed, and an edit was lost");
+        }
+
+        if groups(&base) && groups(&local) {
             assert_eq!(kept.groups.len(), local.groups.len(), "only the local changed, and groups came or went");
             assert!(local.groups.iter().all(|group| kept.groups.contains(group)), "only the local changed, and a group's edit was lost");
-            assert_eq!(kept.background, local.background);
         }
+
+        assert_eq!(kept.background, local.background);
     });
 }
 

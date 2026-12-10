@@ -626,7 +626,10 @@ fn fuzz_authorize() {
                 assert!(token == "terminal-secret" && matches!(from.as_str(), None | Some("" | "terminal-a")), "{request}");
                 assert_eq!(allowed, expected);
             }
-            Err(_) => assert!(token != "general" && (token != "terminal-secret" || from.as_str().is_some_and(|from| !from.is_empty())), "{request}"),
+            Err(_) => assert!(
+                token != "general" && (token != "terminal-secret" || from.as_str().is_some_and(|from| !from.is_empty() && from != "terminal-a")),
+                "{request}"
+            ),
         }
     });
 }

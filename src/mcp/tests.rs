@@ -672,6 +672,12 @@ fn a_number_too_big_for_the_format_still_saves_a_drawing_that_reads() {
     let saved = serde_json::to_string(&scene).unwrap();
 
     assert!(parse_scene(&saved).is_ok_and(|read| read == scene), "{saved}");
+    // the `note` tool sets its box itself
+    note_call(&mut scene, &json!({ "text": "oi", "x": 1e39, "y": -1e308, "width": 1e308 }), None).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+
+    // (it then moves to a free place, farther than a file keeps: read, not the same)
+    assert!(parse_scene(&saved).is_ok(), "{saved}");
     // a file that brings one: read, saved and read again
     let file = r#"{"version":1,"elements":[{"id":"a","kind":{"type":"rectangle","x":1e39,"y":-1e39,"width":3,"height":4},"angle":1e39}]}"#;
     let read = parse_scene(file).unwrap();

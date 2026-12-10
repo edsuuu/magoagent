@@ -264,6 +264,8 @@ pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value
         scene.agent_terminal = caller_id();
         resolve_bindings(&mut scene.elements);
         recenter_labels(&mut scene.elements);
+        // whatever a tool put there: an infinity saved is a `null` no build reads back
+        scene.elements.iter_mut().for_each(Element::keep_finite);
         write_scene_file(&path, &scene).map_err(|e| format!("não foi possível salvar: {e}"))?;
     }
 
