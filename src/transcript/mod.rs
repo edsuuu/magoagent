@@ -374,6 +374,8 @@ pub(crate) struct Transcript {
     /// same usage, or a part of it on its first blocks: the largest counts).
     turn: std::collections::HashMap<String, u64>,
     /// The steps the agent planned (its todo tools), as they stand; not saved.
+    // ponytail: only what the first read reaches (`FIRST_READ`, the file's end): a task created before it is not in the
+    // list, and its updates are dropped; read the Task* lines of the whole file if a long conversation's plan shows short.
     pub(crate) todos: Vec<todos::Todo>,
 }
 
@@ -484,6 +486,7 @@ impl Transcript {
                 if said.iter().any(|item| matches!(item, ChatItem::User(_))) {
                     self.running.clear();
                     self.turn.clear();
+                    todos::new_turn(&mut self.todos);
                 }
 
                 if let (Some(message), Some(written)) = (value["message"]["id"].as_str(), value["message"]["usage"]["output_tokens"].as_u64())

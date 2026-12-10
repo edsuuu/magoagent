@@ -46,7 +46,7 @@ use crate::app::chat::follow::{follow_scroll, talk_mark};
 use crate::app::chat::list::{CHAT_SEARCH, COLUMN, LIST, ListAction, Look, NARROW, message_menu};
 use crate::app::chat::mini::ConvOut;
 use crate::app::chat::steps::CardClick;
-use crate::app::chat::todos::todo_band;
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::maestro::outside::PILL_PREFIX;
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
@@ -282,8 +282,10 @@ impl DrawingApp {
 
                 let working = matches!(row.state, AgentState::Working(_));
 
-                // the agent's plan, step by step (chat/todos.rs)
-                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, &look, time) {
+                // the agent's plan, step by step (chat/todos.rs), in what the header, the work band and the box leave
+                let rows = todo_rows(main.height() - if working { 250.0 } else { 190.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, rows, &look, time) {
                     ui.add_space(8.0);
                 }
 

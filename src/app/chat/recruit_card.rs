@@ -8,6 +8,7 @@ use crate::app::chat::list::{DOWN, Look, RED, glyph};
 use crate::app::chat::markdown::{md_galleys, md_plain, paint_md, tight};
 use crate::app::chat::node_ui::{card_scroll, chat_live, keep_pinned, mini_button, pinned_key, split_body};
 use crate::app::chat::steps::{Live, short_tool, step_with_card};
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
 use crate::transcript::ChatItem;
@@ -199,6 +200,12 @@ impl DrawingApp {
 
             let pinned = ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
                 ui.set_max_width(inner.width());
+                // the plan in what the work band (or "Pronto") leaves of the card (chat/todos.rs)
+                let rows = todo_rows(inner.height() - if working { 62.0 } else { 24.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, rows, &look, time) {
+                    ui.add_space(6.0);
+                }
 
                 if working {
                     interrupt = self.work_band(ui, &row, transcript, &look, true, time);

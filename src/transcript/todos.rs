@@ -62,17 +62,24 @@ pub(crate) fn called(todos: &mut Vec<Todo>, name: &str, input: &Value) {
     }
 }
 
+/// A new turn (the person's message): a plan all done is over, one with steps left goes on.
+pub(crate) fn new_turn(todos: &mut Vec<Todo>) {
+    if todos.iter().all(|todo| todo.status == TodoStatus::Completed) {
+        todos.clear();
+    }
+}
+
 /// The answer to a call of tool `name` (the line's `toolUseResult`): `TaskCreate`'s says the new task's id and subject.
 /// A first task after a list all done starts a new plan.
+// ponytail: a line with more than one tool_result carries no `toolUseResult` for each (the caller gives Null): a
+// TaskCreate answered so makes no step; take the id from the answer's text if Claude Code is seen doing that.
 pub(crate) fn answered(todos: &mut Vec<Todo>, name: &str, result: &Value) {
     let (Some(id), Some(text), "TaskCreate") = (result["task"]["id"].as_str(), result["task"]["subject"].as_str(), name) else { return };
 
+    new_turn(todos);
+
     if todos.iter().any(|todo| todo.id == id) {
         return;
-    }
-
-    if todos.iter().all(|todo| todo.status == TodoStatus::Completed) {
-        todos.clear();
     }
 
     todos.push(Todo { id: id.into(), text: text.into(), status: TodoStatus::Pending });

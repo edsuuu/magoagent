@@ -288,6 +288,7 @@ pub(crate) fn codex_event(transcript: &mut Transcript, event: &Value, now: f64) 
                 _ => {}
             }
         }
+        Some("turn.started") => crate::transcript::todos::new_turn(&mut transcript.todos),
         Some("turn.failed") => transcript.items.push(ChatItem::Error(text(&event["error"]["message"]))),
         Some("error") => transcript.items.push(ChatItem::Error(text(&event["message"]))),
         _ => {}

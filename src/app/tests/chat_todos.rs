@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::chat::todos::{shown, todo_band};
+use crate::app::chat::todos::{Mark, mark, shown, todo_band, todo_rows};
 use crate::transcript::Transcript;
 use crate::transcript::todos::{Todo, TodoStatus};
 
@@ -68,9 +68,11 @@ fn the_plans_band_shows_the_steps_while_there_is_work_left() {
     let look = crate::app::chat::list::Look::new(true, &DrawingApp::default().colors());
     let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(600.0, 400.0));
 
-    let texts = |todos: &[Todo], working: bool| {
+    let texts_in = |todos: &[Todo], working: bool, rows: Option<usize>| {
         let mut drew = false;
-        let output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| drew = todo_band(ui, todos, working, &look, 0.0));
+
+        let output =
+            ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| drew = todo_band(ui, todos, working, rows, &look, 0.0));
 
         let texts: Vec<String> = output
             .shapes
@@ -80,6 +82,8 @@ fn the_plans_band_shows_the_steps_while_there_is_work_left() {
 
         (drew, texts)
     };
+
+    let texts = |todos: &[Todo], working: bool| texts_in(todos, working, Some(6));
 
     let plan = [todo("ler", TodoStatus::Completed), todo("escrever", TodoStatus::InProgress), todo("testar", TodoStatus::Pending)];
     let (drew, said) = texts(&plan, true);
@@ -94,12 +98,78 @@ fn the_plans_band_shows_the_steps_while_there_is_work_left() {
     assert_eq!(texts(&done, false), (false, Vec::new()));
     assert_eq!(texts(&[], true), (false, Vec::new()));
 
+    // short of room: fewer steps, then only the one it is at on the title's line, then no band
+    let (_, two) = texts_in(&plan, true, Some(2));
+
+    assert!(two.iter().any(|text| text == "escrever") && !two.iter().any(|text| text == "testar"), "{two:?}");
+    let (drew, none) = texts_in(&plan, true, Some(0));
+
+    assert!(drew && ["Etapas", "1/3", "escrever"].iter().all(|text| none.iter().any(|one| one == text)) && none.len() == 4, "{none:?}");
+    assert_eq!(texts_in(&plan, true, None), (false, Vec::new()));
+    assert_eq!([todo_rows(60.0), todo_rows(72.0), todo_rows(100.0), todo_rows(130.0), todo_rows(900.0)], [None, Some(0), Some(0), Some(2), Some(6)]);
+
     let mut long: Vec<Todo> = (0..10).map(|index| todo(&format!("etapa {index}"), TodoStatus::Completed)).collect();
 
-    assert_eq!(shown(&long), 4..10, "all done: the last ones");
+    assert_eq!(shown(&long, 6), 4..10, "all done: the last ones");
     long[5..].iter_mut().for_each(|todo| todo.status = TodoStatus::Pending);
-    assert_eq!(shown(&long), 4..10);
+    assert_eq!(shown(&long, 6), 4..10);
     long[2..].iter_mut().for_each(|todo| todo.status = TodoStatus::Pending);
-    assert_eq!(shown(&long), 1..7, "from the one before where it is");
-    assert_eq!(shown(&long[..3]), 0..3);
+    assert_eq!(shown(&long, 6), 1..7, "from the one before where it is");
+    assert_eq!(shown(&long, 2), 1..3);
+    assert!(shown(&long, 0).is_empty());
+    assert_eq!(shown(&long[..3], 6), 0..3);
+}
+
+/// Each state has its mark: a check on what is done, the spinner on the step the agent is at, three dots on a step it
+/// left in the middle (it stopped), a ring on what is to come.
+#[test]
+fn each_step_is_marked_by_how_it_stands() {
+    assert_eq!(mark(TodoStatus::Completed, true), Mark::Check);
+    assert_eq!(mark(TodoStatus::Completed, false), Mark::Check);
+    assert_eq!(mark(TodoStatus::InProgress, true), Mark::Spinner);
+    assert_eq!(mark(TodoStatus::InProgress, false), Mark::Dots);
+    assert_eq!(mark(TodoStatus::Pending, true), Mark::Ring);
+    assert_eq!(mark(TodoStatus::Pending, false), Mark::Ring);
+}
+
+/// The person's next message ends a plan all done (it would come back whole, every step checked, while the agent works
+/// on something else); one with steps left goes on. The same at a Codex turn's start.
+#[test]
+fn a_plan_all_done_is_over_at_the_next_turn() {
+    let dir = std::env::temp_dir().join(format!("magoagent-todos-turn-{}", uuid::Uuid::new_v4()));
+
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("s.jsonl");
+
+    let write =
+        |todos: Value| json!({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": "w", "name": "TodoWrite", "input": {"todos": todos}}]}});
+
+    let asks = json!({"type": "user", "message": {"content": "agora outra coisa"}});
+    let mut all = format!("{}\n{asks}\n", write(json!([{"content": "a", "status": "completed"}, {"content": "b", "status": "in_progress"}])));
+
+    fs::write(&file, &all).unwrap();
+    let mut transcript = Transcript::new(file.clone());
+
+    transcript.poll();
+    assert_eq!(transcript.todos.len(), 2, "steps left: the plan goes on");
+
+    all += &format!("{}\n", write(json!([{"content": "a", "status": "completed"}, {"content": "b", "status": "completed"}])));
+    fs::write(&file, &all).unwrap();
+    transcript.poll();
+    assert_eq!(transcript.todos.len(), 2, "done, until the person writes");
+    all += &format!("{asks}\n");
+    fs::write(&file, &all).unwrap();
+    transcript.poll();
+    assert!(transcript.todos.is_empty());
+    let _ = fs::remove_dir_all(dir);
+
+    let mut codex = Transcript::new(PathBuf::new());
+    let list = |done: bool| json!({"type": "item.updated", "item": {"id": "t", "type": "todo_list", "items": [{"text": "a", "completed": done}]}});
+
+    crate::app::chat::direct::codex_event(&mut codex, &list(false), 1.0);
+    crate::app::chat::direct::codex_event(&mut codex, &json!({"type": "turn.started"}), 2.0);
+    assert_eq!(codex.todos.len(), 1);
+    crate::app::chat::direct::codex_event(&mut codex, &list(true), 3.0);
+    crate::app::chat::direct::codex_event(&mut codex, &json!({"type": "turn.started"}), 4.0);
+    assert!(codex.todos.is_empty());
 }

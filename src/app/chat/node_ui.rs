@@ -6,7 +6,7 @@ use crate::app::chat::composer::Hints;
 use crate::app::chat::follow::{follow_scroll, talk_mark};
 use crate::app::chat::list::Look;
 use crate::app::chat::mini::ConvOut;
-use crate::app::chat::todos::todo_band;
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
 
@@ -214,7 +214,10 @@ impl DrawingApp {
 
                 let working = matches!(row.state, AgentState::Working(_));
 
-                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, &look, time) {
+                // the plan in what the box and the work band leave of the card (chat/todos.rs)
+                let rows = todo_rows(inner.height() - if working { 166.0 } else { 104.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, rows, &look, time) {
                     ui.add_space(6.0);
                 }
 
