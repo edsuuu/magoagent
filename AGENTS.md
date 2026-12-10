@@ -112,7 +112,8 @@ perdeu testes num outro PC assim). Worktrees, clones, rascunhos e builds ficam n
 para o que pode sumir: cenas de teste e capturas descartáveis, saídas de comando.
 
 Builds de instalação só quando o dono pedir: suba a versão em `Cargo.toml` e rode `sh installer/build-msi.sh`
-(sai `target/release/MagoAgent-<versão>.msi`, asset da release do GitHub que o Atualizar procura). O MSI instala em
+(sai `target/release/MagoAgent-<versão>.msi`, asset da release do GitHub que o Atualizar procura; com `ARCH=arm64` sai o do Windows ARM, `MagoAgent-<versão>-arm64.msi`,
+que o Atualizar prefere num chip ARM e, sem ele na release, fica com o x64). O MSI instala em
 `C:\Program Files\MagoAgent` com os dados em `data/`. No macOS, `./build-macos-app.sh`.
 
 Um build do repo (o executável dentro de `target/`) é o app em desenvolvimento (`file::development`): janela
