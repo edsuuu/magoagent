@@ -203,6 +203,11 @@ cargo check --release --target x86_64-pc-windows-msvc
 cargo check --release --target aarch64-apple-darwin
 ```
 
+Os leitores do que vem de fora (a cena e a mescla, os elementos e o JSON-RPC do MCP, o token da ponte) têm testes de
+propriedade em `src/tests/fuzz.rs`, com gerador próprio por semente: sem `lib.rs`, sem nightly e sem dependência nova
+(a outra opção era o `cargo-fuzz`). Rodam poucos casos no `cargo test`; mais com `MAGOAGENT_FUZZ_CASES=200000 cargo test
+--release fuzz`, e a falha diz a semente (`MAGOAGENT_FUZZ_SEED`). O que acharem vira um teste de regressão comum.
+
 O teste de ponta a ponta do CI roda o app numa cena vazia com `MAGOAGENT_SCRIPT` (size, wait, shot, quit) sob xvfb e
 confere que a captura existe. Rodar local (Linux ou macOS):
 

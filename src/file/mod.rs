@@ -51,6 +51,7 @@ pub(crate) fn parse_scene(data: &str) -> Result<Scene, SceneError> {
         .map(|mut scene| {
             scene.elements.iter_mut().for_each(Element::take_legacy_ide);
             scene.elements.iter_mut().for_each(keep_app_buttons);
+            scene.elements.iter_mut().for_each(Element::keep_finite);
             Scene { version: SCENE_VERSION, ..scene }
         })
         .map_err(|e| SceneError::Unreadable(e.to_string()))
