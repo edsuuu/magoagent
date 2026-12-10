@@ -311,43 +311,14 @@ fn every_app_action_is_a_tool_once() {
     let list = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).unwrap();
     let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
 
-    for action in [
-        "ide_folder",
-        "open_path",
-        "open_default",
-        "canvas_drop",
-        "chat_send",
-        "chat_queue",
-        "open_as_note",
-        "mini_chat",
-        "chats_view",
-        "chat_command",
-        "voice_call",
-        "portal_tab",
-        "canvas_group",
-        "organize_canvas",
-        "history",
-        "demands",
-        "outside_message",
-        "connection_history",
-        "tasks",
-        "doubts",
-        "stop_all",
-        "flow",
-        "binder",
-        "minimap",
-        "sidebar",
-        "panel",
-        "changes_review",
-        "terminal_menu",
-        "terminal_find",
-        "terminal_look",
-        "terminal_processes",
-        "file_tree",
-    ] {
+    // every action of the app the server knows; the interface's own actions are held against them in coverage.rs
+    for tool in super::app_tools::app_tools() {
+        let action = tool["name"].as_str().unwrap();
+
         assert_eq!(names.iter().filter(|n| **n == action).count(), 1, "{action}");
-        assert!(super::app_tools::is_action(action));
     }
+
+    assert!(super::app_tools::is_action("history"));
 
     assert!(!super::app_tools::is_action("view"));
     let unique: std::collections::HashSet<&&str> = names.iter().collect();

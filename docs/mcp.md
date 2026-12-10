@@ -167,6 +167,15 @@ A revisão do painel Alterações, como num pull request. worktrees lista os wor
 | `agent` | string | send, pr: o agente que recebe (nome ou id) |
 | `comments` | array | send: os comentários a mandar no lugar dos juntados |
 
+### `command`
+
+Roda um comando da paleta de comandos (Ctrl+/), como a pessoa ao escolher a linha: dark_mode (alterna o tema), export (abre o diálogo Exportar imagem), undo, redo, zoom_in, zoom_out, zoom_reset (100%), zoom_fit (ver tudo), select_all, clear (limpa o canvas; dá para desfazer), tool_* (escolhe a ferramenta de desenho da pessoa), grid (liga ou desliga a grade), show_hints (as dicas), lock_all, unlock_all e new_chat. Os de elementos valem para os `elements`, ou sem eles para o que a pessoa tem selecionado: zoom_selection (ver a seleção), duplicate, delete, group, ungroup, lock_selection (trava ou destrava), remove_connections (corta todas as cordas deles) e layer_front, layer_forward, layer_backward, layer_back (a ordem das camadas). Salvar, abrir, conectar e desconectar ficam em save_file, open_file, connect e disconnect.
+
+| Parâmetro | Tipo | O que é |
+|---|---|---|
+| `action` (obrigatório) | string: `new_chat`, `lock_all`, `unlock_all`, `lock_selection`, `grid`, `show_hints`, `dark_mode`, `export`, `undo`, `redo`, `zoom_in`, `zoom_out`, `zoom_reset`, `zoom_fit`, `select_all`, `clear`, `tool_hand`, `tool_select`, `tool_rectangle`, `tool_diamond`, `tool_ellipse`, `tool_arrow`, `tool_line`, `tool_draw`, `tool_text`, `tool_eraser`, `zoom_selection`, `duplicate`, `delete`, `group`, `ungroup`, `remove_connections`, `layer_front`, `layer_forward`, `layer_backward`, `layer_back` |  |
+| `elements` | array | os elementos em que o comando vale (ids ou nomes de nós); vazio: o que está selecionado |
+
 ### `history`
 
 Desfaz (undo) ou refaz (redo) a última mudança no canvas.
@@ -934,11 +943,11 @@ Sem parâmetros.
 
 ### `show_screen`
 
-Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat ou tree (a primeira Árvore de Arquivos).
+Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat, tree (a primeira Árvore de Arquivos), settings (os Ajustes), palette (a paleta de comandos) ou floors (a visão dos andares).
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
-| `screen` (obrigatório) | string: `canvas`, `chat`, `tree` |  |
+| `screen` (obrigatório) | string: `canvas`, `chat`, `tree`, `settings`, `palette`, `floors` |  |
 
 ### `resize_window`
 

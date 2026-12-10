@@ -267,6 +267,7 @@ impl DrawingApp {
                 args["minutes"].as_f64().map(|m| (m as i64).clamp(1, 1440)),
                 args["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize,
             ),
+            "command" => self.act_command(args),
             "history" => {
                 match text("action").as_str() {
                     "redo" => self.redo(),

@@ -259,11 +259,21 @@ pub(crate) fn one_line(text: &str) -> String {
 }
 
 impl DrawingApp {
-    /// show_screen: the canvas, the chat or the first file tree.
+    /// show_screen: the canvas, the chat, the first file tree, Ajustes, the command palette or the floors' overview.
     pub(crate) fn maestro_show(&mut self, screen: &str) {
         match screen.trim().to_lowercase().as_str() {
             "chat" => self.show_chat(),
             "ide" | "tree" => self.open_tree(),
+            "settings" => self.settings_open = true,
+            // these two open over the canvas
+            "palette" => {
+                self.show_canvas();
+                self.open_palette();
+            }
+            "floors" => {
+                self.show_canvas();
+                self.floors_ui.overview = true;
+            }
             _ => self.show_canvas(),
         }
     }
