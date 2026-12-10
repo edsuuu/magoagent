@@ -617,7 +617,7 @@ struct FTHunkPopover: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 .frame(maxHeight: 180)
-                .background(Color(hex: theme.removedLine))
+                .background(Color(hex: theme.oldLine))
                 .clipShape(RoundedRectangle(cornerRadius: 4))
             }
         }
