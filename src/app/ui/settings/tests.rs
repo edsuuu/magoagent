@@ -923,6 +923,32 @@ fn dados_says_where_the_canvas_the_data_and_the_chats_are() {
     assert!(window.texts.iter().any(|(text, _)| text.contains(&file)), "the drawing's own path: {:?}", window.texts);
 }
 
+/// Dados lists the history of the drawing in use, each version with its Restaurar esta versão, which brings it back.
+#[test]
+fn dados_lists_the_history_and_restores_a_version() {
+    let dir = std::env::temp_dir().join(format!("mago-dados-historico-{}", uuid::Uuid::new_v4().simple()));
+    let mut window = Window::at(tab_of("Dados"));
+
+    window.app.autosave = Some(dir.join("autosave.mago"));
+    window.frame(vec![]);
+    assert!(window.has_under("HISTÓRICO DO DESENHO", "Nenhuma versão guardada ainda") && !window.has("Restaurar esta versão"));
+    window.app.scene.elements.push(window.app.new_element(ElementKind::Rectangle { x: 0.0, y: 0.0, width: 10.0, height: 10.0 }));
+    window.app.dirty = true;
+    window.app.write_autosave();
+    window.app.scene.elements.clear();
+    window.app.history_shown = None;
+    window.frame(vec![]);
+    let label = crate::app::system::files::version_label(versions(&dir.join("autosave.mago"))[0].0);
+
+    assert!(window.has_under("HISTÓRICO DO DESENHO", &label) && window.at_text(&label).top() < window.at_text("DADOS DO APP").top(), "{:?}", window.texts);
+    window.click_text("Restaurar esta versão");
+    assert_eq!(window.app.scene.elements.len(), 1, "the version is the drawing again");
+    assert!(window.app.status.contains("restaurada"), "{}", window.app.status);
+    window.app.undo();
+    assert!(window.app.scene.elements.is_empty(), "and one undo takes it back");
+    let _ = fs::remove_dir_all(dir);
+}
+
 /// Privacy lives in Sobre only: Dados has none, Sobre lists what talks to whom.
 #[test]
 fn privacy_is_in_sobre_only() {

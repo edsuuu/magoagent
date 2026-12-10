@@ -207,6 +207,7 @@ impl DrawingApp {
 
         if let Some(base) = &self.autosave {
             let _ = fs::remove_file(base.with_file_name(&floor.scene));
+            let _ = fs::remove_dir_all(history_dir(&base.with_file_name(&floor.scene)));
         }
 
         Ok(format!("Andar \"{}\" apagado ({} terminal(is) encerrado(s)).", floor.name, ended.len()))

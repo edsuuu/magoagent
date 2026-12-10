@@ -169,11 +169,12 @@ A revisão do painel Alterações, como num pull request. worktrees lista os wor
 
 ### `history`
 
-Desfaz (undo) ou refaz (redo) a última mudança no canvas.
+Desfaz (undo) ou refaz (redo) a última mudança no canvas. `versions` lista o histórico do desenho em uso (as últimas 20 versões salvas, no máximo uma a cada 5 minutos, as de Ajustes › Dados) e `restore` troca o desenho pela versão `version` (o número que `versions` mostra); undo desfaz a restauração.
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
-| `action` (obrigatório) | string: `undo`, `redo` |  |
+| `action` (obrigatório) | string: `undo`, `redo`, `versions`, `restore` |  |
+| `version` | integer | restore: o número da versão, como versions mostra |
 
 ### `open_file`
 
