@@ -488,35 +488,62 @@ fn the_top_bar_drags_the_tree_and_a_double_click_enlarges_it() {
 }
 
 #[test]
-fn a_node_too_narrow_for_the_pane_shows_the_tree_alone() {
+fn a_node_too_narrow_for_the_pane_shows_the_tree_alone_until_a_file_opens() {
     use crate::app::filetree::pane::{SPLIT_MIN, parts};
     let spec = FileTreeSpec { editor: true, ..Default::default() };
     let frame_of = |width: f32, z: f32| Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(width * z, 300.0 * z));
 
-    for z in [0.6, 1.0, 1.5] {
-        // at its narrowest the pane is whole: never a sliver
+    for z in [0.6, 1.0, 1.5, 3.0] {
+        // the narrowest it is resized to: the pane whole; a docked column's 520 and narrower still have it
         let (tree, pane) = parts(&spec, frame_of(SPLIT_MIN, z), z);
-        let pane = pane.expect("room for both");
 
-        assert!((tree.width() / z - 280.0).abs() < 0.01 && (pane.width() / z - 240.0).abs() < 0.01, "{tree:?} {pane:?}");
+        assert!((tree.width() / z - 280.0).abs() < 0.01 && (pane.unwrap().width() / z - 240.0).abs() < 0.01, "{tree:?} {pane:?}");
 
-        // narrower (300 is the smallest a tree gets): the tree takes the whole node
-        for width in [300.0, SPLIT_MIN - 1.0] {
+        for width in [520.0, 401.5] {
+            let (tree, pane) = parts(&spec, frame_of(width, z), z);
+
+            assert!((tree.width() / z - 280.0).abs() < 0.01 && pane.is_some_and(|pane| pane.width() / z >= 120.0), "{width} at {z}: {pane:?}");
+        }
+
+        // a sliver (300 is the smallest a tree gets): the tree takes the whole node
+        for width in [300.0, 400.0] {
             assert_eq!(parts(&spec, frame_of(width, z), z), (frame_of(width, z), None), "{width} at {z}");
         }
     }
 
-    // resizing stops where the pane still fits; without the editor, at the tree's own floor
+    // resizing stops where the pane is whole; without the editor, at the tree's own floor
     let ctx = Context::default();
     let dir = temp("narrow");
+
+    fs::write(dir.join("a.txt"), "um\n").unwrap();
     let mut app = DrawingApp::default();
 
     frame(&mut app, &ctx, vec![]);
     let tree = tree_on(&mut app, &dir);
-    let element = app.scene.elements.iter_mut().find(|e| e.id == tree).unwrap();
+    let node = |app: &DrawingApp| app.scene.elements.iter().find(|e| e.id == tree).unwrap().clone();
 
-    assert_eq!(element.min_size(), Some(FILETREE_MIN));
-    element.filetree.as_mut().unwrap().editor = true;
-    assert_eq!(element.min_size(), Some(Vec2::new(SPLIT_MIN, FILETREE_MIN.y)));
+    assert_eq!((node(&app).min_size(), local_bounds(&node(&app)).width()), (Some(FILETREE_MIN), 300.0));
+    app.scene.elements.iter_mut().find(|e| e.id == tree).unwrap().filetree.as_mut().unwrap().editor = true;
+    assert_eq!(node(&app).min_size(), Some(Vec2::new(SPLIT_MIN, FILETREE_MIN.y)));
+
+    // docked at the side, the column's own 520 shows the pane
+    let docked = app.dock_rect(true, app.dock_width(&node(&app)));
+
+    assert_eq!(docked.width(), 520.0);
+    assert!(parts(node(&app).filetree.as_ref().unwrap(), docked, 1.0).1.is_some());
+
+    // enlarged or docked, a file opening leaves the card's width alone: the screen gives the room
+    app.terminal_elevated = Some(tree.clone());
+    app.ft_show_editor(&tree, true);
+    assert_eq!(local_bounds(&node(&app)).width(), 300.0);
+    app.terminal_elevated = None;
+
+    // on the canvas, the narrow node widens to show what opened
+    app.ft_activate(&tree, dir.join("a.txt"));
+    let (frame, z) = app.terminal_frame(&node(&app));
+
+    assert_eq!(local_bounds(&node(&app)).width(), SPLIT_MIN);
+    assert!(parts(node(&app).filetree.as_ref().unwrap(), frame, z).1.is_some_and(|pane| (pane.width() / z - 240.0).abs() < 0.01));
+    assert_eq!(app.filetrees.editors[&tree].active.as_deref(), Some(dir.join("a.txt").as_path()));
     let _ = fs::remove_dir_all(&dir);
 }

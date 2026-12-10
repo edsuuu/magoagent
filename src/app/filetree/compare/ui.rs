@@ -1,6 +1,6 @@
 use super::fold::CONTEXT;
 use super::{Compare, Item, tone, word_spans};
-use crate::app::filetree::ui::outline;
+use crate::app::filetree::ui::{cr, outline};
 use crate::editor::theme as t;
 use crate::editor::{DiffRow, RowKind, highlight, word_marks};
 use crate::prelude::*;
@@ -218,10 +218,7 @@ pub(crate) fn compare_ui(ui: &mut egui::Ui, body: Rect, compare: &mut Compare, z
     let row_h = (natural * 1.2).round();
     let clip = body.intersect(ui.clip_rect());
 
-    // inside the card's border, down to its rounded corner
-    let corner = egui::CornerRadius { se: crate::app::filetree::ui::cr(7.0 * z), ..Default::default() };
-
-    ui.painter().with_clip_rect(clip).rect_filled(body.shrink2(Vec2::new(1.0, 1.0)), corner, t::ISLAND);
+    ui.painter().with_clip_rect(clip).rect_filled(body.shrink2(Vec2::new(1.0, 1.0)), egui::CornerRadius { se: cr(7.0 * z), ..Default::default() }, t::ISLAND);
     // F7 / Shift+F7 walk the changes (with no field taking the keys)
     // ponytail: two nodes showing a compare tab at once both take the key; gate on the node under the pointer if that bites
     let file_key = compare.file.to_string_lossy().into_owned();
