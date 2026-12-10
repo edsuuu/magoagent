@@ -528,3 +528,28 @@ fn writing_a_large_drawing_is_timed() {
 
     println!("5000 elementos: {:?} por gravação ({} KB)", started.elapsed() / 10, fs::metadata(&drawing.0).unwrap().len() / 1024);
 }
+
+/// The MCP finding the drawing unreadable, no app open on it: it is set aside, the history's last good version goes
+/// back to the disk, and the call's error says both.
+#[test]
+fn the_mcp_puts_the_last_good_version_back_when_the_drawing_is_unreadable() {
+    let drawing = Drawing::new("mcp-ilegivel");
+    let mut app = drawing.app();
+
+    app.scene.elements.push(boxed(&app, 0.0));
+    app.dirty = true;
+    app.write_autosave();
+    drawing.write_outside("{\"version\":1,\"elements\":[");
+    let said = crate::mcp::calls::recover_scene(&drawing.0, "cortado");
+    let kept = drawing.set_aside();
+
+    assert!(said.contains("recuperei a versão de") && said.contains(&kept[0].display().to_string()) && said.contains("tente de novo"), "{said}");
+    assert_eq!(fs::read_to_string(&kept[0]).unwrap(), "{\"version\":1,\"elements\":[");
+    assert_eq!(read_scene_file(&drawing.0).unwrap().0.elements.len(), 1, "the good version is the drawing again");
+    // with no history the file is only set aside
+    let _ = fs::remove_dir_all(history_dir(&drawing.0));
+
+    drawing.write_outside("{");
+    assert!(crate::mcp::calls::recover_scene(&drawing.0, "cortado").contains("foi guardado em"));
+    assert!(!drawing.0.exists());
+}

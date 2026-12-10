@@ -280,7 +280,7 @@ impl DrawingApp {
         }
 
         // more than once: a pass may only merge what an AI wrote meanwhile, or be refused by a write of its landing
-        for _ in 0..3 {
+        for _ in 0..4 {
             if self.dirty {
                 self.write_autosave();
             }
@@ -442,6 +442,8 @@ impl DrawingApp {
         self.dirty = self.scene != external;
         self.synced = external;
         self.synced_stamp = stamp;
+        // a write refused because the file had changed is settled by this merge: not the start of a refusal
+        self.autosave_refused = None;
     }
 }
 
