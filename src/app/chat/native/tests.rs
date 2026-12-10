@@ -16,6 +16,7 @@ fn app_with_chat() -> DrawingApp {
         effort: String::new(),
         recruit: false,
         named: false,
+        space: String::new(),
         draft: false,
     });
 
@@ -155,7 +156,7 @@ fn the_list_follows_exibicao_and_the_header_names_the_agent() {
     assert!(snapshot.ring);
     let list = app.native_chats_snapshot();
 
-    assert!(!list.compact && list.by_space && list.order == "created" && list.agent_filter == "all");
+    assert!(!list.compact && list.grouped && list.order == "created" && list.agent_filter == "all");
     assert!(list.groups.iter().all(|group| !group.name.is_empty()));
     assert!(list.groups.iter().flat_map(|group| &group.entries).all(|entry| !entry.mago.is_empty()));
     app.prefs.chat_list.set("chat_list_density", "compact").unwrap();
@@ -163,13 +164,13 @@ fn the_list_follows_exibicao_and_the_header_names_the_agent() {
     let list = app.native_chats_snapshot();
 
     // ungrouped: one list with no space's name over it
-    assert!(list.compact && !list.by_space);
+    assert!(list.compact && !list.grouped);
     assert!(list.groups.len() == 1 && list.groups[0].name.is_empty());
     app.prefs.chat_list.set("chat_list_agent", "codex").unwrap();
     let list = app.native_chats_snapshot();
 
-    // only Codex's chats: the Claude Code one leaves the list and the counts
-    assert_eq!((list.agent_filter, list.counts[0]), ("codex", 0));
+    // only Codex's chats: the Claude Code one leaves the list
+    assert_eq!(list.agent_filter, "codex");
     assert!(list.groups.iter().all(|group| group.entries.is_empty()));
 }
 

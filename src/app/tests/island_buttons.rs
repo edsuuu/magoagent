@@ -59,10 +59,6 @@ fn the_tabs_change_the_page() {
     let at = tab_button(&app, 3);
 
     click(&mut app, &ctx, &mut time, at);
-    assert_eq!(app.island.tab(), Tab::Claude, "Claude Code's spark: the sessions outside the app");
-    let at = tab_button(&app, 4);
-
-    click(&mut app, &ctx, &mut time, at);
     assert_eq!(app.island.tab(), Tab::New, "the plus: the new chat (GitHub and Spotify off: no tab of theirs)");
     let at = tab_button(&app, 0);
 
@@ -317,7 +313,7 @@ fn closed_it_is_the_notch_again_after_the_pointer_leaves() {
     assert_eq!(app.island.size().x, CLOSED_W);
 }
 
-/// The integrations and the sessions outside each on a tab of their own (Claude Code, GitHub, Spotify).
+/// The integrations each on a tab of their own (GitHub, Spotify); Chats has the agents.
 #[test]
 fn spotify_has_its_tab_and_chats_only_the_agents() {
     let (mut app, ctx, mut time) = opened();
@@ -327,8 +323,8 @@ fn spotify_has_its_tab_and_chats_only_the_agents() {
 
     app.integrations.spotify.now = Some(crate::app::integrations::spotify::Now { track, playing: true, ..Default::default() });
     assert_eq!(app.island.tab(), Tab::Home);
-    // Home, Chat, Chats, Claude Code, Spotify (GitHub is off), +
-    let at = tab_button(&app, 4);
+    // Home, Chat, Chats, Spotify (GitHub is off), +
+    let at = tab_button(&app, 3);
 
     click(&mut app, &ctx, &mut time, at);
     assert_eq!(app.island.tab(), Tab::Music, "Spotify's tab: the player, not the chats");
@@ -346,9 +342,9 @@ fn spotify_has_its_tab_and_chats_only_the_agents() {
     assert_eq!((app.island.tab(), app.island.focus()), (Tab::Chats, Some("a")), "Chats: the agents, not the tool");
 }
 
-/// GitHub's alerts sound on the island as the reference's: checks that passed, a review asked for (a failure is its red wizard's error).
+/// GitHub's alerts (checks that passed, a review asked for) come quietly: the island sounds only for the person.
 #[test]
-fn checks_that_passed_and_a_review_asked_for_sound_on_the_island() {
+fn checks_that_passed_and_a_review_asked_for_make_no_sound_on_the_island() {
     use crate::app::integrations::github::{CiState, GitHub, PullRequest, Pulse};
     let (mut app, ctx, mut time) = opened();
 
@@ -374,8 +370,8 @@ fn checks_that_passed_and_a_review_asked_for_sound_on_the_island() {
         app.integrations.github.take_pulse(next, now_ms());
         step(&mut app, &ctx, time, vec![]);
         time += 0.05;
-        assert!(app.island.chimes() > before, "{what}: a sound");
-        assert_eq!(app.integrations.github.ring, None, "{what}: sounded once");
+        assert_eq!(app.island.chimes(), before, "{what}: no sound");
+        assert_eq!(app.integrations.github.ring, None, "{what}: taken once");
     }
 }
 

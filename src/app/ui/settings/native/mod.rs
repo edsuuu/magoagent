@@ -195,13 +195,6 @@ impl DrawingApp {
         }
 
         let tab = self.settings_tab.min(super::SETTINGS_TABS.len() - 1);
-        // sent once: the page scrolls there and the flag is spent, as the egui page does
-        let scroll_to = std::mem::take(&mut self.integrations.scroll_to_whatsapp).then_some("whatsapp");
-
-        if scroll_to.is_some() {
-            forget();
-        }
-
         let cache = CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
 
         if let Some((at, shown, value)) = cache.as_ref()
@@ -217,9 +210,7 @@ impl DrawingApp {
 
         drop(cache);
         self.native_settings_prepare(tab, tab_changed);
-        let mut temp = Snapshot { scroll_to, ..self.settings_snapshot(tab) }; // TEMPTEST
-        if let Ok(n) = std::env::var("MAGOAGENT_TEST_SCROLL") { for (i, g) in temp.groups.iter_mut().enumerate() { g.scroll_id = Some(Box::leak(format!("g{i}").into_boxed_str())); } temp.scroll_to = Some(Box::leak(format!("g{n}").into_boxed_str())); } // TEMPTEST
-        let snapshot = serde_json::to_value(temp).unwrap_or_default(); // TEMPTEST
+        let snapshot = serde_json::to_value(self.settings_snapshot(tab)).unwrap_or_default();
 
         crate::app::native::publish("settings", &snapshot);
         *CACHE.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((Instant::now(), tab, snapshot));

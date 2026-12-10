@@ -18,6 +18,7 @@ impl DrawingApp {
                     .then(|| super::super::SETTINGS_TABS.iter().position(|tab| *tab == name))
                     .flatten()
                     .ok_or_else(|| format!("página desconhecida: {name}"))?;
+
                 self.settings_edit = None;
                 Ok(String::new())
             }
@@ -142,13 +143,8 @@ impl DrawingApp {
                 prefs.integrations.hermes = on;
                 self.integrations.hermes_confirm = false;
             }
-            "whatsapp" => prefs.integrations.whatsapp = on,
             "luna_dances" => prefs.integrations.luna_dances = on,
             "spotify_client_id" => prefs.integrations.spotify_client_id = words,
-            "whatsapp_base" => {
-                prefs.integrations.whatsapp_base = words;
-                self.integrations.whatsapp.forget();
-            }
             "update_check" => prefs.update_check = index.min(2) as u8,
             other => return Err(format!("ajuste desconhecido: {other}")),
         }
@@ -257,23 +253,6 @@ impl DrawingApp {
                 let said = self.act_hermes(id.trim_start_matches("hermes_"));
 
                 toast(self, said);
-            }
-            "whatsapp_save" => {
-                let said = self.whatsapp_save_credential(&typed);
-
-                toast(self, said);
-                self.integrations.whatsapp.forget();
-            }
-            "whatsapp_test" => {
-                if !self.whatsapp_test() {
-                    self.toast("URL inválida: precisa ser http://127.0.0.1:porta ou http://localhost:porta");
-                }
-            }
-            "whatsapp_remove" => {
-                let said = self.whatsapp_remove_credential().map_err(|why| format!("A credencial não foi removida: {why}"));
-
-                toast(self, said);
-                self.integrations.whatsapp.forget();
             }
             "open" => crate::app::browser::open_external(&arg),
             "open_path" => super::super::data::open_path(std::path::Path::new(&arg)),

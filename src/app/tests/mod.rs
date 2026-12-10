@@ -10,8 +10,10 @@ mod chat_images;
 mod chat_node;
 mod chat_queue;
 mod chats_view;
+mod commands;
 mod conflicts;
 mod dialogs;
+mod doubts;
 mod drops;
 mod file_links;
 mod filetree;
@@ -51,12 +53,15 @@ mod props;
 mod session;
 mod shapes;
 mod sidebar;
+mod spaces_away;
 mod stacking;
+mod stop_all;
 mod team;
 mod terminals;
 mod tools;
 mod tour;
 mod typing;
+mod usage_glance;
 mod windows;
 mod zoom;
 
@@ -166,6 +171,7 @@ fn chat(id: &str, agent: &str, name: &str) -> crate::app::chat::direct::Chat {
         effort: String::new(),
         recruit: false,
         named: false,
+        space: String::new(),
         draft: false,
     }
 }

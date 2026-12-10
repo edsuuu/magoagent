@@ -7,6 +7,19 @@ pub(crate) const HOOK_GONE: &str = "MagoHookGone";
 const CLIENT_POLL: Duration = Duration::from_millis(100);
 /// How the messages of the outbox reach Claude Code: the reason of the Stop hook's block, over what the person wrote.
 pub(crate) const MESSAGE_FRAME: &str = "Mensagem da pessoa pelo MagoAgent:";
+/// De quanto em quanto tempo um `ask` confere se o terminal ocupado ficou livre.
+const BUSY_POLL: Duration = Duration::from_millis(250);
+
+/// Why a command stops while the caller's workspace is off view. A page lives only while its workspace is on screen: the
+/// agent is told to go on with another browser instead of waiting for the person.
+fn off_view(space: &str, cmd: &str) -> String {
+    // the command as it is typed (`note create`), not the bridge's name for it
+    let typed = cmd.replace('_', " ");
+
+    format!(
+        "O espaço \"{space}\" deste terminal não está aberto na tela: abra-o no MagoAgent para usar {typed}. Com ele fora da tela, list, check, ask, note read, notify, tasks e os navegadores ligados a você continuam funcionando."
+    )
+}
 
 /// O que `magoagent hook` mandou vai para o app. Quando o hook espera a pessoa (`wait`), o pedido ganha um número
 /// (`mago_request`) e a resposta volta por aqui; sem resposta no prazo, ou com o pedido solto pelo app, não há o que
@@ -84,7 +97,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
 
     // a terminal of a workspace off view sees its own drawing (as it left the screen), and only
     // reads and talks: what changes the drawing or a page waits for its workspace to be open.
-    // A chat belongs to no workspace: it always works on the canvas shown
+    // A chat belongs to no workspace: it builds on the canvas shown, and finds names in its card's space first (`home`)
     // ponytail: those nodes are frozen while off view (a note its MCP writes shows on return); upgrade: re-read the space's file on change
     let (nodes, away, chat) = {
         let shared = locked(shared);
@@ -110,15 +123,45 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
         return Err("Só um terminal da Luna (ou um chat) pode usar esse comando.".into());
     }
 
+    // a chat, or an MCP outside the app, is tied to no canvas: what the one shown lacks it finds in the spaces off view
+    let roaming = away.is_none() && (chat.is_some() || who.is_empty());
+
+    // its tasks, its questions and the shared notes are no part of the drawing, and its pages stay loaded off view
+    // (`away_portals`): they go on with the workspace off screen
+    let apart = cmd == "act" && matches!(request["action"].as_str(), Some("tasks" | "doubts" | "memory" | "binder"))
+        || (cmd.starts_with("portal_") && cmd != "portal_create")
+        || cmd == "vault_fill";
+
     if let Some(space) = away
+        && !apart
         && !matches!(cmd, "list" | "check" | "ask" | "note_read" | "notify" | "hook")
     {
-        // the command as it is typed (`note create`), not the bridge's name for it
-        return Err(format!(
-            "O espaço \"{space}\" deste terminal não está aberto na tela: abra-o no MagoAgent para usar {}. Com ele fora da tela, list, check, ask e note read continuam funcionando.",
-            cmd.replace('_', " ")
-        ));
+        // an action by its own name (`file_tree`), not the bridge's `act`
+        return Err(off_view(&space, request["action"].as_str().filter(|_| cmd == "act").unwrap_or(cmd)));
     }
+
+    let elsewhere = |name: &str, kind: NodeKind| if roaming { find_away(&locked(shared).away, who, name, kind) } else { None };
+    // a chat that sees the whole canvas shown (its card off view, or roped to nothing here) means its own team first:
+    // what its card is roped to in its space off view, before a namesake of another space on screen
+    // ponytail: names only, so a node on screen with the name of one of its own is out of its reach; upgrade: take a node's id or a space in `name`
+    let sees_all = chat.is_some() && chat::outside(&nodes, from);
+    let home = |name: &str, kind: NodeKind| if sees_all { find_roped(&locked(shared).away, who, name, kind) } else { None };
+
+    // what only reads or talks reaches a space off view
+    let reach = |name: &str, kind: NodeKind| match home(name, kind) {
+        Some((_, node)) => Ok(node),
+        None => find(&nodes, from, name, kind).or_else(|why| elsewhere(name, kind).map(|(_, node)| node).ok_or(why)),
+    };
+
+    let off = |(space, node): (String, Node)| {
+        format!("\"{}\" está no espaço \"{space}\", fora da tela: abra-o (workspaces switch) para usar {}.", node.name, cmd.replace('_', " "))
+    };
+
+    // what changes the drawing or drives a page needs it on screen: found off view, the answer says where it is
+    let shown = |name: &str, kind: NodeKind| match home(name, kind) {
+        Some(found) => Err(off(found)),
+        None => find(&nodes, from, name, kind).map_err(|why| elsewhere(name, kind).map_or(why, off)),
+    };
 
     let handle_of = |node: &Node| locked(shared).terminals.get(&node.id).cloned().ok_or("esse terminal não está rodando");
     let send = |command: UiCommand| sender.send(command).map_err(|_| "o app fechou".to_string());
@@ -140,9 +183,33 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
     }
 
     match request["cmd"].as_str().unwrap_or_default() {
-        "list" => Ok(describe(&nodes, from, shared)),
+        "list" => {
+            let mut spaces: Vec<(String, Vec<Node>)> = if roaming { locked(shared).away.values().cloned().collect() } else { Vec::new() };
+
+            spaces.sort_by(|a, b| a.0.cmp(&b.0));
+            // such a chat lists the space of its card first: its team is there, not on screen
+            let home = spaces.iter().position(|(_, nodes)| sees_all && nodes.iter().any(|n| n.id == who)).map(|i| spaces.remove(i));
+
+            let mut out = match home {
+                Some((space, team)) => {
+                    format!("Seu espaço \"{space}\" (fora da tela):\n{}\n\nNa tela:\n{}", describe(&team, who, shared), describe(&nodes, from, shared))
+                }
+                None => describe(&nodes, from, shared),
+            };
+
+            for (space, nodes) in spaces {
+                // by the ropes of the chat's card there, when it has one
+                let me = if nodes.iter().any(|n| n.id == who) { who } else { "" };
+
+                if !reachable(&nodes, me).is_empty() {
+                    out += &format!("\n\nEspaço \"{space}\" (fora da tela):\n{}", describe(&nodes, me, shared));
+                }
+            }
+
+            Ok(out)
+        }
         "check" => {
-            let target = find(&nodes, from, name, NodeKind::Terminal)?;
+            let target = reach(name, NodeKind::Terminal)?;
 
             if target.kind == NodeKind::Chat {
                 let (reply, rx) = mpsc::channel();
@@ -155,7 +222,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             Ok(handle_of(&target)?.screen_text())
         }
         "ask" => {
-            let target = find(&nodes, from, name, NodeKind::Terminal)?;
+            let target = reach(name, NodeKind::Terminal)?;
 
             if target.id == who {
                 return Err("um agente não pode perguntar a si mesmo".into());
@@ -168,11 +235,12 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             }
 
             let timeout = Duration::from_secs_f64(request["timeout"].as_f64().unwrap_or(600.0).clamp(1.0, 3600.0));
+            let deadline = Instant::now() + timeout;
             let pair = (from.to_string(), target.id.clone());
             // a chat with no card here still asks by its name
             let asker = nodes.iter().find(|n| n.id == from).map(|n| n.name.as_str()).or(chat.as_deref()).unwrap_or("um agente fora do canvas");
 
-            let transcript = {
+            let transcript = loop {
                 let mut shared = locked(shared);
 
                 // two questions at once would mix in its typing box and in its answer
@@ -183,15 +251,37 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
                 }
 
                 // busy with something else (or an ask that timed out): the words would queue behind
-                // it and its answer mix with that work's; keys (`raw`) still go, to interrupt it.
+                // it and its answer mix with that work's, so the question waits here for it to be free,
+                // as long as the asker waits; keys (`raw`) go at once, to interrupt it.
                 // A busy chat keeps the question in its line instead (app/chat/ask.rs)
-                if !to_chat && request["raw"] != true && matches!(shared.states.get(&target.id), Some(AgentState::Working(_) | AgentState::Active(_))) {
-                    return Err(format!("\"{}\" está trabalhando: espere ou leia a tela com check.", target.name));
+                let busy = !to_chat && request["raw"] != true && matches!(shared.states.get(&target.id), Some(AgentState::Working(_) | AgentState::Active(_)));
+
+                if !busy {
+                    shared.asking.push(pair.clone());
+
+                    break shared.transcripts.get(&target.id).cloned();
                 }
 
-                shared.asking.push(pair.clone());
-                shared.transcripts.get(&target.id).cloned()
+                // still busy when the asker stops waiting: the question waits in its line, and goes once it is free
+                if Instant::now() >= deadline {
+                    drop(shared);
+                    send(UiCommand::QueueAsk { from: who.into(), to: target.id.clone(), asker: asker.into(), text: text.trim().into() })?;
+
+                    let back =
+                        if chat.is_some() { "a resposta chega neste chat sozinha quando ele terminar a vez" } else { "leia a resposta depois com check" };
+
+                    return Ok(format!(
+                        "\"{}\" continua trabalhando: a pergunta ficou na fila dele e vai assim que ele ficar livre; {back}. Não pergunte de novo.",
+                        target.name
+                    ));
+                }
+
+                drop(shared);
+                std::thread::sleep(BUSY_POLL);
             };
+
+            // what is left of the asker's wait, once the question went
+            let timeout = deadline.saturating_duration_since(Instant::now()).max(Duration::from_secs(1));
 
             let _asking = Asking(shared, pair.clone());
 
@@ -233,9 +323,9 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             shared.events.push((target.id.clone(), from.to_string(), what));
             answer.map(|(_, text)| text)
         }
-        "note_read" => Ok(find(&nodes, from, name, NodeKind::Note)?.text),
+        "note_read" => Ok(reach(name, NodeKind::Note)?.text),
         "note_write" => {
-            let note = find(&nodes, from, name, NodeKind::Note)?;
+            let note = shown(name, NodeKind::Note)?;
 
             sender.send(UiCommand::WriteNote { id: note.id, text: text.into() }).map_err(|_| "o app fechou")?;
             Ok(format!("Nota \"{}\" atualizada.", note.name))
@@ -249,7 +339,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             Ok("Nota criada e conectada a este terminal.".into())
         }
         "portal_navigate" => {
-            let portal = find(&nodes, from, name, NodeKind::Portal)?;
+            let portal = reach(name, NodeKind::Portal)?;
             let url = normalize_url(text);
 
             sender.send(UiCommand::PortalNavigate { id: portal.id, url: url.clone() }).map_err(|_| "o app fechou")?;
@@ -262,7 +352,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
                 return Err("ação de histórico desconhecida: use back, forward ou reload".into());
             };
 
-            let portal = find(&nodes, from, name, NodeKind::Portal)?;
+            let portal = reach(name, NodeKind::Portal)?;
 
             sender.send(UiCommand::PortalHistory { id: portal.id, action: action.into() }).map_err(|_| "o app fechou")?;
             Ok(format!("Navegador \"{}\" {did}.", portal.name))
@@ -270,11 +360,8 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
         cmd @ ("portal_text" | "portal_eval" | "portal_console" | "portal_shot" | "portal_click" | "portal_fill" | "vault_fill" | "portal_wait"
         | "portal_scroll") => {
             // a vault login goes to the portal open on that site; the secret in `text` is typed and never kept
-            let portal = if cmd == "vault_fill" {
-                portal_of_site(&nodes, from, request["site"].as_str().unwrap_or_default())?
-            } else {
-                find(&nodes, from, name, NodeKind::Portal)?
-            };
+            let portal =
+                if cmd == "vault_fill" { portal_of_site(&nodes, from, request["site"].as_str().unwrap_or_default())? } else { reach(name, NodeKind::Portal)? };
 
             // a picture is the app's to take, not a script's
             if cmd == "portal_shot" {
@@ -331,6 +418,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
 
             send(UiCommand::Recruit {
                 from: builder.into(),
+                name: name.into(),
                 command,
                 worktree: request["worktree"] == true,
                 mode: request["mode"].as_str().and_then(AgentMode::parse),
@@ -400,11 +488,11 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             let mut args = request["args"].clone();
             let action = request["action"].as_str().unwrap_or_default();
 
-            // a terminal that is no Maestro reaches only the trees roped to it, its own tasks and the shared notes (memory,
+            // a terminal that is no Maestro reaches only the trees roped to it, its own tasks and questions (doubts) and the shared notes (memory,
             // binder: a recruit writes what it learned there, in the files the Maestro reads): what
             // changes the whole app, or acts on a name anywhere on the canvas, is for a Maestro or a chat
             if chat.is_none() && nodes.iter().any(|n| n.id == from && !n.maestro) {
-                if !matches!(action, "file_tree" | "tasks" | "memory" | "binder") {
+                if !matches!(action, "file_tree" | "tasks" | "doubts" | "memory" | "binder") {
                     return Err("Só um terminal da Luna (ou um chat) pode usar essa ação; um terminal comum só mexe nas árvores ligadas a ele.".into());
                 }
 

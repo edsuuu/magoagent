@@ -87,7 +87,6 @@ pub(crate) struct LineOut {
     pub(crate) asleep: bool,
     /// The page it lives on (`Tab::of`) and whether Claude Code's page shows it too.
     pub(crate) tab: &'static str,
-    pub(crate) claude: bool,
     pub(crate) outside: bool,
     pub(crate) tool: bool,
     /// An integration's card buttons: (label, action).
@@ -265,7 +264,6 @@ pub(crate) fn tab_name(tab: Tab) -> &'static str {
         Tab::Chats => "chats",
         Tab::Chat => "chat",
         Tab::New => "new",
-        Tab::Claude => "claude",
         Tab::GitHub => "github",
         Tab::Music => "music",
     }
@@ -323,7 +321,6 @@ fn line_out(line: &Line, chips: Vec<(String, String)>) -> LineOut {
         at: line.at,
         asleep: line.asleep,
         tab: tab_name(Tab::of(&line.id)),
-        claude: Tab::Claude.shows(line),
         outside: line.id.starts_with(PILL_PREFIX),
         tool: line.id.starts_with(ITEM_PREFIX),
         chips,
@@ -393,15 +390,7 @@ impl DrawingApp {
             self.island.machine.force_home(time);
         }
 
-        if let Some((alert, at)) = self.integrations.github.ring.take()
-            && now_ms() - at < 10_000
-        {
-            match alert {
-                crate::app::integrations::github::Alert::ReviewRequested(_) => tones.push(sounds::ASK),
-                crate::app::integrations::github::Alert::CheckPassed(_) => tones.push(sounds::FINISH),
-                _ => {}
-            }
-        }
+        self.integrations.github.ring = None;
 
         let music_on = self.spotify_sources() != crate::app::integrations::spotify::Sources::default();
         let github_on = self.prefs.integrations.github;
@@ -434,10 +423,6 @@ impl DrawingApp {
             tones.push(sounds::APPROVE);
         }
 
-        if asks.len() > asked_before {
-            tones.push(sounds::ASK);
-        }
-
         let (forced, place) = (stage_name(island.machine.stage()), island.place_ask.take());
         let forced = forced.or(revealed.then_some("reveal"));
 
@@ -448,10 +433,6 @@ impl DrawingApp {
 
         let ask = self.native_ask(&asks);
         let view = self.island_view(rows, asks, mood, time);
-
-        if view.failures > std::mem::replace(&mut self.island.failures, view.failures) {
-            tones.push(sounds::ERROR);
-        }
 
         for tone in tones {
             self.island_chime(tone, time);
@@ -729,12 +710,10 @@ impl DrawingApp {
                     other => return Err(format!("forma desconhecida: {other}")),
                 };
 
-                let pinned = !self.person_asks.borrow().is_empty();
-
                 let tone = match (self.island.last_shape.replace(shape), shape) {
                     (Some(super::Shape::Closed), super::Shape::Compact) => Some(sounds::PEEK),
                     (Some(super::Shape::Open), super::Shape::Compact | super::Shape::Closed) => Some(sounds::CLOSE),
-                    (Some(super::Shape::Closed | super::Shape::Compact), super::Shape::Open) => Some(if pinned { sounds::ASK } else { sounds::OPEN }),
+                    (Some(super::Shape::Closed | super::Shape::Compact), super::Shape::Open) => Some(sounds::OPEN),
                     _ => None,
                 };
 
@@ -957,6 +936,7 @@ mod tests {
             effort: String::new(),
             recruit: false,
             named: false,
+            space: String::new(),
             draft: false,
         }
     }

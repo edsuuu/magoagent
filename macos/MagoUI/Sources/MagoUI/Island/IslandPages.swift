@@ -103,7 +103,7 @@ struct IslandPage: View {
                     case "home": IslandFeed(model: model, size: size)
                     case "github": IslandGithubPage(model: model, size: size)
                     case "music": IslandMusicPage(model: model, size: size)
-                    case "chats", "claude": IslandHome(model: model, size: size)
+                    case "chats": IslandHome(model: model, size: size)
                     case "chat": IslandChatPage(model: model, size: size)
                     default: IslandNewPage(model: model, size: size)
                     }
@@ -252,8 +252,6 @@ struct IslandHome: View {
     /// What an empty page says (`home::empty_words`).
     static func emptyWords(_ tab: String, hooks: Bool) -> (String, String) {
         switch tab {
-        case "claude" where hooks: ("Nenhuma sessão do Claude Code", "Os hooks estão instalados: as sessões aparecem aqui quando começarem")
-        case "claude": ("Nenhuma sessão do Claude Code", "Instale os hooks em Ajustes › Integrações")
         case "github": ("O GitHub está desligado", "Ligue em Ajustes › Integrações")
         case "music": ("Nada tocando agora", "Ligue o Spotify em Ajustes › Integrações")
         default: ("Nenhum agente ainda", "Crie um chat em  +")
@@ -263,7 +261,7 @@ struct IslandHome: View {
     var body: some View {
         let snapshot = model.snapshot
         let tab = snapshot.tab
-        let lines = snapshot.lines.filter { tab == "claude" ? $0.tab == "claude" || $0.claude : $0.tab == "chats" }
+        let lines = snapshot.lines.filter { $0.tab == "chats" }
         let focus = snapshot.focus.flatMap { id in snapshot.lines.first { $0.id == id } }
         let activity = focus == nil ? nil : snapshot.activity
         let editing = activity?.phase == "editing"
@@ -319,7 +317,7 @@ struct IslandHome: View {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 4), GridItem(.flexible(), spacing: 4)], spacing: 4) {
                 ForEach(lines) { line in
                     let tool = line.id.hasPrefix("integration:")
-                    let opens = (tab == "claude" && !line.outside || model.snapshot.focus == line.id) && !tool
+                    let opens = model.snapshot.focus == line.id && !tool
                     IslandPillButton(model: model, line: line, opens: opens)
                 }
             }

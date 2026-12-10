@@ -1,5 +1,5 @@
 // The list of the Chats screen as Conversas draws it (chat/list/view.rs): + (Nova conversa) and « (Recolher lista) on the
-// window buttons' row, the title, the chips with their counts, the search, everything running grouped by space (its dot
+// window buttons' row, the title, the search, everything running grouped by space (its dot
 // and name), each row with its mini wizard, name and state, how long ago and its last line, the answers it takes right
 // there, and a Maestro's agents folded under it (list/team.rs). A chat's ⋯ renames, shows it on the canvas or removes it,
 // after asking.
@@ -14,8 +14,6 @@ struct ChatList: View {
     @State private var renaming: ChatEntry?
     @State private var newName = ""
     @State private var removing: ChatEntry?
-
-    private static let filters: [(key: String, label: String)] = [("all", "Todos"), ("working", "Trabalhando"), ("waiting", "Esperando"), ("ready", "Prontos")]
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -32,15 +30,6 @@ struct ChatList: View {
             }
             .frame(height: 40)
             Thick(text: "Conversas", size: 14, color: look.strong).padding(.leading, 8).padding(.top, 2)
-            Flow(spacing: 6, lineSpacing: 6) {
-                ForEach(Array(Self.filters.enumerated()), id: \.offset) { index, filter in
-                    chip(filter.label, count: list?.counts[safe: index] ?? 0, on: (list?.show ?? "all") == filter.key) {
-                        store.send("chats_view", ["filter": filter.key])
-                    }
-                }
-            }
-            .padding(.top, 9)
-            .padding(.horizontal, 2)
             HStack(spacing: 8) {
                 Image(systemName: "magnifyingglass").font(.system(size: 13)).foregroundStyle(look.muted)
                 TextField("", text: $query, prompt: Text("Buscar nos chats").foregroundStyle(look.muted))
@@ -58,7 +47,7 @@ struct ChatList: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     // ungrouped (Exibição), an empty list is one group with no rows
                     if list?.groups.allSatisfy(\.entries.isEmpty) ?? true {
-                        Text((list?.counts.first ?? 0) == 0 ? "Nada rodando agora." : "Nada com esse filtro.")
+                        Text((list?.looking ?? false) ? "Nada com essa busca." : "Nada rodando agora.")
                             .font(.app(13))
                             .foregroundStyle(look.muted)
                             .padding(.top, 12)
@@ -258,7 +247,7 @@ private struct DisplayMenu: View {
                 choice("Confortável", on: !list.compact, "chat_list_density", "comfortable")
                 choice("Compacta", on: list.compact, "chat_list_density", "compact")
             }
-            Section { choice("Agrupar por espaço", on: list.bySpace, "chat_list_group", list.bySpace ? "off" : "on") }
+            Section { choice("Agrupar por espaço", on: list.grouped, "chat_list_group", list.grouped ? "off" : "on") }
             Section("Ordenar") {
                 ForEach([("created", "Criação"), ("recent", "Recentes"), ("name", "Nome")], id: \.0) { key, label in
                     choice(label, on: list.order == key, "chat_list_order", key)

@@ -6,6 +6,8 @@ Obrigado pelo interesse! O MagoAgent está em alpha e muda rápido, então conve
 Este guia é o resumo para pessoas. As regras completas do código, que valem também para os agentes de IA que trabalham
 no projeto, ficam no [`AGENTS.md`](AGENTS.md).
 
+Ao participar, siga o [Código de Conduta](CODE_OF_CONDUCT.pt-BR.md).
+
 ## Preparar o ambiente
 
 - **Rust:** a versão fica fixa no [`rust-toolchain.toml`](rust-toolchain.toml); o `rustup` a instala sozinho no

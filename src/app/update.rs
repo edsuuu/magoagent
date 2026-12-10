@@ -100,12 +100,6 @@ impl eframe::App for DrawingApp {
         const EVERY: std::time::Duration = std::time::Duration::from_millis(400);
 
         FRAME_RATE.store(self.prefs.frame_rate, std::sync::atomic::Ordering::Relaxed);
-        // TEMPTEST-BEGIN
-        if let Ok(tab) = std::env::var("MAGOAGENT_TEST_TAB") {
-            static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-            if !DONE.swap(true, std::sync::atomic::Ordering::Relaxed) { self.open_settings_at(&tab); }
-        }
-        // TEMPTEST-END
 
         #[cfg(target_os = "linux")]
         if crate::app::island::x11::active() {
@@ -176,6 +170,10 @@ impl eframe::App for DrawingApp {
         // edge was a frame behind the sidebar sliding beside it, and the window's ground showed between them
         self.now = ctx.input(|i| i.time);
 
+        if ctx.input(|i| i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(true)))) {
+            self.window_back = self.now;
+        }
+
         if let Some(perf) = &mut self.perf {
             perf.frame(ctx.input(|i| i.time), frame.info().cpu_usage, &ctx.repaint_causes());
         }
@@ -203,6 +201,7 @@ impl eframe::App for DrawingApp {
         wsl_choose(&self.prefs.wsl);
         self.check_agents();
         self.tasks_tick();
+        self.doubts_tick(&ctx);
         self.usage_tick();
         self.poll_chats();
         self.take_chat_titles();
@@ -244,8 +243,12 @@ impl eframe::App for DrawingApp {
 
         if !self.floors_ui.fx.engaged {
             self.text_editor(&ctx);
-            self.note_buttons_ui(&ctx);
-            self.stack_tabs_ui(&ctx);
+
+            // the chat screen covers the canvas: nothing of a note floats over it
+            if !self.chat_open {
+                self.note_buttons_ui(&ctx);
+                self.stack_tabs_ui(&ctx);
+            }
         }
 
         // under the toolbar: the windows' live parts stack on it (canvas/cover.rs)

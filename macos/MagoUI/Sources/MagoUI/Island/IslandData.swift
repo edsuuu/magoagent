@@ -59,7 +59,6 @@ struct IslandLine: Decodable, Equatable, Identifiable {
     var at: Int64
     var asleep: Bool
     var tab: String
-    var claude: Bool
     var outside: Bool
     var tool: Bool
     var chips: [[String]]

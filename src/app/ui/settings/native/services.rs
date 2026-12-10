@@ -1,11 +1,11 @@
-//! Ajustes › Integrações as rows: the hooks and the MCP outside the app, then GitHub, Spotify, Hermes Agent and WhatsApp.
+//! Ajustes › Integrações as rows: the hooks and the MCP outside the app, then GitHub, Spotify, Hermes Agent.
 
 use super::*;
 use crate::app::ui::settings;
 
 impl DrawingApp {
     pub(super) fn settings_swift_integrations(&self) -> Vec<Group> {
-        use crate::app::integrations::{github, hermes, whatsapp::Link as Gateway};
+        use crate::app::integrations::{github, hermes};
         use crate::app::maestro::claude_hooks::{self, HooksState};
         let prefs = &self.prefs;
 
@@ -191,54 +191,6 @@ impl DrawingApp {
             groups.push(group("", items));
         }
 
-        // WhatsApp
-        let whatsapp = &integrations.whatsapp;
-
-        let mut items = vec![head(
-            "whatsapp",
-            "WhatsApp",
-            "Gateway GOWA local já iniciado por você (o app não baixa nem inicia o gateway). Só loopback: 127.0.0.1 ou localhost.",
-            whatsapp.link == Gateway::Connected,
-            prefs.integrations.whatsapp,
-        )];
-
-        if prefs.integrations.whatsapp {
-            items.push(text(
-                "whatsapp_base",
-                "URL do gateway",
-                "http://127.0.0.1:3000 (padrão GOWA)",
-                &prefs.integrations.whatsapp_base,
-                "http://127.0.0.1:3000",
-                250.0,
-                false,
-            ));
-
-            let mut credential = text(
-                "whatsapp_credential",
-                "Credencial",
-                "Credencial GOWA no formato usuário:senha, quando o gateway pede; vazio para gateway sem autenticação.",
-                "",
-                "user:pass ou vazio",
-                250.0,
-                true,
-            );
-
-            credential.buttons = vec![button("whatsapp_save", "Salvar", None)];
-            items.push(credential);
-            let status = if whatsapp.checking { "Testando…" } else { whatsapp.report() };
-
-            items.push(row(
-                "whatsapp_status",
-                status,
-                "",
-                vec![
-                    button("whatsapp_test", if whatsapp.checking { "Testando…" } else { "Testar" }, None),
-                    button("whatsapp_remove", "Remover credencial", None),
-                ],
-            ));
-        }
-
-        groups.push(Group { scroll_id: Some("whatsapp"), ..group("", items) });
         groups
     }
 

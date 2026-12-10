@@ -27,6 +27,7 @@ pub(crate) mod media;
 pub(crate) mod mini;
 pub(crate) mod mini_agents;
 pub(crate) mod mini_window;
+pub(crate) mod moving;
 #[cfg(target_os = "macos")]
 pub(crate) mod native;
 pub(crate) mod node;
@@ -36,6 +37,7 @@ pub(crate) mod recruit_card;
 pub(crate) mod search;
 pub(crate) mod segments;
 pub(crate) mod steps;
+pub(crate) mod stop;
 pub(crate) mod thinking;
 pub(crate) mod tools;
 pub(crate) mod viewer;
@@ -79,13 +81,11 @@ impl DrawingApp {
         let mut rows = screen_rows(self);
 
         if self.chat_agent.as_ref().is_none_or(|id| !rows.iter().any(|r| &r.id == id)) {
-            // a chat by default, Claude's first; an agent's conversation is opened from its terminal
-            // (the bar's Chat button) or from the agents panel
-            let chats = self.chat_rows();
+            // a chat by default; an agent's conversation is opened from its terminal (the bar's Chat button) or from
+            // the agents panel
+            self.chat_agent = self.default_chat();
 
-            self.chat_agent = chats.iter().find(|r| r.spec.command.contains("claude")).or(chats.first()).map(|r| r.id.clone());
-
-            // nothing to talk to: a draft with the agent and the leave Ajustes preset, made a chat by its first message
+            // nothing to talk to here: a draft with the agent and the leave Ajustes preset, made a chat by its first message
             if self.chat_agent.is_none() && self.start_draft_chat(true) {
                 rows = screen_rows(self);
             }
@@ -146,7 +146,9 @@ impl DrawingApp {
         // a fixed id: the box keeps its focus from one frame to the next
         let draft_id = egui::Id::unique("chat_draft");
         // under the title bar off the Mac, which stays over it
-        let area = Rect::from_min_max(Pos2::new(0.0, TOP_ROW.max(TITLE_BAR)), ctx.content_rect().max);
+        // the Dúvidas panel open over the chat takes the right, as on the canvas
+        let doubts = if self.panes.open.is_some_and(crate::app::panes::Pane::over_chat) { self.panel_width() } else { 0.0 };
+        let area = Rect::from_min_max(Pos2::new(0.0, TOP_ROW.max(TITLE_BAR)), ctx.content_rect().max - Vec2::new(doubts, 0.0));
         // narrow, the list starts closed and Ctrl+B opens it over the conversation
         let narrow = area.width() < NARROW;
         let full = narrow == self.chat_list_toggled;
@@ -186,15 +188,15 @@ impl DrawingApp {
         let cap = 200f32.min(area.height() * 0.35);
         // everything running in every space, and the agent whose conversation is open (list/running.rs)
         let listed = self.running_entries();
-        let (mut filter, mut show) = (std::mem::take(&mut self.chat_listing.filter), self.chat_listing.show);
+        let mut filter = std::mem::take(&mut self.chat_listing.filter);
 
         egui::Area::new(egui::Id::unique("chat_screen")).fixed_pos(area.min).order(egui::Order::Middle).show(ctx, |ui| {
             ui.set_min_size(area.size());
             // the bar's strip too: the chat and the bar are one piece
-            ui.painter().rect_filled(area.with_min_y(0.0), 0, look.bg);
+            ui.painter().rect_filled(area.with_min_y(0.0).with_max_x(ctx.content_rect().right()), 0, look.bg);
 
             if full && !narrow {
-                self.chat_list(ui, side, &listed, &look, time, &mut act, &mut filter, &mut show);
+                self.chat_list(ui, side, &listed, &look, time, &mut act, &mut filter);
             } else {
                 self.chat_column(ui, side, &self.chat_rows(), &look, time, &mut act);
             }
@@ -337,7 +339,7 @@ impl DrawingApp {
             let over = Rect::from_min_size(side.min, Vec2::new(LIST, side.height()));
 
             egui::Area::new(egui::Id::unique("chat_list_over")).fixed_pos(over.min).order(egui::Order::Foreground).show(ctx, |ui| {
-                self.chat_list(ui, over, &listed, &look, time, &mut act, &mut filter, &mut show);
+                self.chat_list(ui, over, &listed, &look, time, &mut act, &mut filter);
             });
 
             // picking one closes it
@@ -376,7 +378,7 @@ impl DrawingApp {
 
         self.chat_draft = draft;
         self.chat_search = search;
-        (self.chat_listing.filter, self.chat_listing.show) = (filter, show);
+        self.chat_listing.filter = filter;
 
         // Nova conversa: a draft, made a chat by its first message
         if act.new_chat {

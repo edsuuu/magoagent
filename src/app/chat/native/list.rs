@@ -3,7 +3,7 @@
 //! takes right there, and a Maestro's agents under it behind their fold (list/team.rs).
 
 use super::state_key;
-use crate::app::chat::list::running::{Entry, Show, counts, kept, running_counts, space_groups};
+use crate::app::chat::list::running::{Entry, kept, running_counts};
 use crate::app::chat::list::team::{team_summary, under_maestros};
 use crate::app::ui::agents::{AgentRow, AgentState};
 use crate::prelude::*;
@@ -14,18 +14,15 @@ pub(crate) struct ChatsSnapshot {
     /// The chat screen is up (not the canvas).
     pub(super) open: bool,
     pub(super) current: Option<String>,
-    pub(super) show: &'static str,
     pub(super) filter: String,
-    /// Todos, Trabalhando, Esperando, Prontos.
-    pub(super) counts: [usize; 4],
     pub(super) running: usize,
     pub(super) waiting: usize,
-    /// A chip or a search picks what shows: the teams show open, with no fold.
+    /// A search picks what shows: the teams show open, with no fold.
     pub(super) looking: bool,
     pub(super) groups: Vec<GroupSnapshot>,
     /// Exibição (list/display.rs): one line a row, grouped by space, the order and whose chats, by the MCP's names.
     pub(super) compact: bool,
-    pub(super) by_space: bool,
+    pub(super) grouped: bool,
     pub(super) order: &'static str,
     pub(super) agent_filter: &'static str,
 }
@@ -64,25 +61,21 @@ impl DrawingApp {
     pub(crate) fn native_chats_snapshot(&self) -> ChatsSnapshot {
         let entries = self.running_entries();
         let (running, waiting) = running_counts(entries.iter().map(|entry| entry.state));
-        let show = self.chat_listing.show;
         let display = &self.prefs.chat_list;
-        // as view.rs: the chips count only the agents Exibição shows
+        // as view.rs: only the agents Exibição shows
         let pool: Vec<&Entry> = entries.iter().filter(|entry| display.agent.keeps(&entry.program)).collect();
-        let mut shown = kept(pool.iter().copied(), show, &self.chat_listing.filter.trim().to_lowercase());
+        let mut shown = kept(pool.iter().copied(), &self.chat_listing.filter.trim().to_lowercase());
 
         display.order.sort(&mut shown);
-        let looking = show != Show::All || !self.chat_listing.filter.trim().is_empty();
+        let looking = !self.chat_listing.filter.trim().is_empty();
         let keyed: Vec<(&str, Option<&AgentRow>)> = shown.iter().map(|entry| (entry.id.as_str(), entry.row.as_ref())).collect();
         let parents = self.team_parents(&keyed);
-        let order: Vec<String> = self.spaces.list.iter().map(|space| space.id.clone()).collect();
 
-        let groups = if display.by_space { space_groups(&shown, &order) } else { vec![(String::new(), (0..shown.len()).collect())] };
-
-        let groups = groups
+        let groups = self
+            .list_sections(&shown, display)
             .into_iter()
-            .map(|(space, members)| {
-                // ungrouped, one list with no space's name over it
-                let (name, color) = if display.by_space { self.group_look(&space) } else { (String::new(), Color32::TRANSPARENT) };
+            .map(|(_, name, color, members)| {
+                let color = color.unwrap_or(Color32::TRANSPARENT);
 
                 let entries = under_maestros(&members, &parents)
                     .into_iter()
@@ -108,15 +101,13 @@ impl DrawingApp {
         ChatsSnapshot {
             open: self.chat_open,
             current: self.chat_agent.clone(),
-            show: show.key(),
             filter: self.chat_listing.filter.clone(),
-            counts: counts(pool.iter().copied()),
             running,
             waiting,
             looking,
             groups,
             compact: display.compact,
-            by_space: display.by_space,
+            grouped: display.grouped,
             order: display.order.key(),
             agent_filter: display.agent.key(),
         }

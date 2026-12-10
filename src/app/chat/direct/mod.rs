@@ -14,6 +14,8 @@ mod archive;
 mod sync;
 mod title;
 pub(crate) use archive::{is_new_session_mark, new_session_mark};
+#[cfg(test)]
+pub(crate) use sync::session_anywhere;
 pub(crate) use title::ChatTitles;
 
 /// What a chat runs, where, and how far it got.
@@ -42,6 +44,10 @@ pub(crate) struct Chat {
     /// Renamed by the person (Renomear on its row): `name` is its title, not the conversation's own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) named: bool,
+    /// The workspace a recruit was born in (its recruiter's, the one on screen): the lists group it there with its card
+    /// off view. Empty: the space whose canvas shows its card.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub(crate) space: String,
     /// Opened by the chat screen and not talked to yet: only that screen shows it, with no card on the canvas and
     /// nothing saved, and it goes when another chat is picked. Its first message makes it a chat.
     #[serde(skip)]
@@ -60,10 +66,12 @@ pub(crate) struct NewChat {
 }
 
 impl NewChat {
-    /// As Ajustes presets it: the agent (among the installed ones), the folder and the leave.
+    /// As Ajustes presets it: the agent (among the installed ones), the folder and the leave. The folder is the last one
+    /// the person worked in (the first of the recent ones, while it is there), else Ajustes'.
     pub(crate) fn from_prefs(prefs: &Prefs, installed: &[Preset]) -> NewChat {
         let agent = installed.iter().position(|p| p.command.starts_with(&prefs.chat_agent)).unwrap_or(0);
-        let cwd = if OLD_FOLDERS.contains(&prefs.chat_folder.trim()) { "" } else { prefs.chat_folder.trim() };
+        let last = prefs.folders.recent.first().map(String::as_str).filter(|path| folder(path).is_some_and(|dir| dir.is_dir()));
+        let cwd = last.unwrap_or(if OLD_FOLDERS.contains(&prefs.chat_folder.trim()) { "" } else { prefs.chat_folder.trim() });
         let cwd = if cwd.is_empty() { projects_dir().map(|d| d.display().to_string()).unwrap_or_default() } else { cwd.to_string() };
         // the agent's own default leave (Claude Code's defaultMode) before Ajustes'
         let program = installed.get(agent).and_then(|p| p.command.split_whitespace().next()).unwrap_or("claude");
@@ -91,6 +99,8 @@ pub(crate) struct ChatRun {
     /// (`turn_over`) or its process exited. Something it left running (a server started in the background, an MCP
     /// call still waiting) holds the output open, and the end the reader waits for may never come (`RUN_GRACE`).
     over: Option<f64>,
+    /// Whether this run still names the chat's folder (`takes_folder`): a session's first, until it said where it is.
+    pub(super) fresh: bool,
 }
 
 /// How long a run whose turn is over waits for the end of its output before it ends all the same: the lines still on
@@ -109,7 +119,7 @@ impl ChatRun {
     /// A run of a stand-in process, for the tests: nothing comes from it.
     #[cfg(test)]
     pub(crate) fn stand_in(child: std::process::Child, since: f64) -> Self {
-        Self { child, events: channel().1, since, over: None }
+        Self { child, events: channel().1, since, over: None, fresh: false }
     }
 
     /// A run of a stand-in process whose events are what the tests send: as long as they keep the sender, its output
@@ -118,7 +128,7 @@ impl ChatRun {
     pub(crate) fn fed(child: std::process::Child, since: f64) -> (Self, std::sync::mpsc::Sender<ChatEvent>) {
         let (sender, events) = channel();
 
-        (Self { child, events, since, over: None }, sender)
+        (Self { child, events, since, over: None, fresh: false }, sender)
     }
 }
 
@@ -145,7 +155,7 @@ impl ChatRun {
         let exe = std::env::current_exe().expect("the test binary");
         let child = crate::editor::command(exe).arg("--list").stdout(std::process::Stdio::null()).spawn().expect("the test binary runs");
 
-        Self { child, events: channel().1, since, over: None }
+        Self { child, events: channel().1, since, over: None, fresh: false }
     }
 }
 
@@ -322,6 +332,33 @@ impl DrawingApp {
         self.chats.iter().filter(|c| c.draft).map(|c| self.chat_row(c)).collect()
     }
 
+    /// The conversation the chat screen opens by itself. With several workspaces, only one of the workspace on screen,
+    /// or what is typed would go to another's: the one left open there (`pick_space`), else a chat of it, Claude's first.
+    pub(crate) fn default_chat(&self) -> Option<String> {
+        let one = self.spaces.list.len() <= 1;
+        let here = |row: &AgentRow| one || self.home_space(row) == self.spaces.current;
+        let left = self.space_chats.get(&self.spaces.current);
+
+        if let Some(row) = self.agent_rows().into_iter().find(|row| Some(&row.id) == left && here(row)) {
+            return Some(row.id);
+        }
+
+        let chats: Vec<AgentRow> = self.chat_rows().into_iter().filter(|row| here(row)).collect();
+
+        chats.iter().find(|row| row.spec.command.contains("claude")).or(chats.first()).map(|row| row.id.clone())
+    }
+
+    /// The workspace a row is at home in: a chat's is the one it was made in or moved to, even with a card that what it
+    /// built put on another's canvas; one from before that was kept, and a terminal, where it is (`row_space`).
+    fn home_space(&self, row: &AgentRow) -> String {
+        let kept = self.chats.iter().find(|chat| chat.id == row.id).map(|chat| chat.space.as_str());
+
+        match kept.filter(|space| self.spaces.list.iter().any(|w| w.id == *space)) {
+            Some(space) => space.to_string(),
+            None => self.row_space(row),
+        }
+    }
+
     fn chat_row(&self, chat: &Chat) -> AgentRow {
         // a recruit is not a Maestro (the spec's default): it goes under the one that recruited it (list/view.rs)
         let spec = TerminalSpec {
@@ -396,6 +433,8 @@ impl DrawingApp {
             effort: String::new(),
             recruit: false,
             named: false,
+            // the space it was made in: with its card off view the list still groups it there, not in "Sem espaço"
+            space: self.spaces.current.clone(),
             draft,
         });
 
@@ -625,7 +664,7 @@ impl DrawingApp {
             transcript.echoes += 1;
         }
 
-        self.chat_runs.insert(id.to_string(), ChatRun { child, events: rx, since: self.now, over: None });
+        self.chat_runs.insert(id.to_string(), ChatRun { child, events: rx, since: self.now, over: None, fresh: !resume });
         // what Mandar de novo sends again if the login turns out to be what failed
         self.slash.sent.insert(id.to_string(), prompt.to_string());
         self.slash.retry.remove(id);

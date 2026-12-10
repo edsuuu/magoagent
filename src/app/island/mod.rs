@@ -37,6 +37,7 @@ pub(crate) mod native;
 pub(crate) mod paint;
 pub(crate) mod picture;
 pub(crate) mod pill;
+pub(crate) mod plan;
 mod prompt;
 pub(crate) mod replay;
 mod session;
@@ -147,25 +148,20 @@ pub(crate) enum Tab {
     /// Início: the summary of every tab, what needs the person first.
     #[default]
     Home,
+    /// The app's agents and chats, and the sessions of Claude Code outside it (Claude Desktop, another terminal): the
+    /// hooks' pills.
     Chats,
     Chat,
     New,
-    /// Claude Code: the app's agents and chats running it, and the sessions outside (Claude Desktop, another
-    /// terminal): the hooks' pills.
-    Claude,
     GitHub,
     /// Spotify.
     Music,
 }
 
 impl Tab {
-    /// The page a pill lives on: the sessions outside the app on Claude Code's, GitHub's and Spotify's on theirs, the
-    /// other integrations (WhatsApp) on Início's, and the app's own agents and chats on Chats.
+    /// The page a pill lives on: GitHub's and Spotify's on theirs, the other integrations on Início's, and the app's own
+    /// agents and chats and the sessions outside the app on Chats.
     pub(crate) fn of(id: &str) -> Tab {
-        if id.starts_with(crate::app::maestro::outside::PILL_PREFIX) {
-            return Tab::Claude;
-        }
-
         match id.strip_prefix(crate::app::integrations::ITEM_PREFIX) {
             Some("github") => Tab::GitHub,
             Some("spotify") => Tab::Music,
@@ -174,10 +170,9 @@ impl Tab {
         }
     }
 
-    /// Whether this page shows `line`: its own, and Claude Code's the app's agents and chats running it too (they live
-    /// on Chats).
+    /// Whether this page shows `line`: its own.
     pub(super) fn shows(self, line: &Line) -> bool {
-        Tab::of(&line.id) == self || (self == Tab::Claude && line.kind.starts_with("Claude Code"))
+        Tab::of(&line.id) == self
     }
 
     /// The grid this page shows the focus of: its own, the conversation's and the new chat's the agents'.
@@ -192,10 +187,10 @@ impl Tab {
     pub(crate) fn named(name: &str) -> Option<Tab> {
         Some(match name {
             "home" | "inicio" | "início" => Tab::Home,
-            "chats" | "conversas" => Tab::Chats,
+            // Claude Code's page joined Chats: the name still opens it
+            "chats" | "conversas" | "claude" | "claude_code" => Tab::Chats,
             "chat" => Tab::Chat,
             "new" | "novo" => Tab::New,
-            "claude" | "claude_code" => Tab::Claude,
             "github" => Tab::GitHub,
             "spotify" | "music" | "musica" | "música" => Tab::Music,
             _ => return None,
@@ -261,7 +256,7 @@ pub(crate) fn target(shape: Shape, tab: Tab, pinned: bool, settings: bool, tall:
         (_, Tab::Home) => (Vec2::new(EXPANDED_W, FEED_H), EXPANDED_CORNER),
         (_, Tab::GitHub) => (Vec2::new(EXPANDED_W, github::HEIGHT), EXPANDED_CORNER),
         (_, Tab::Music) => (Vec2::new(EXPANDED_W, music::HEIGHT), EXPANDED_CORNER),
-        (_, Tab::Chats | Tab::Claude) => (Vec2::new(EXPANDED_W, if tall { home::EDIT_H } else { HOME_H }), EXPANDED_CORNER),
+        (_, Tab::Chats) => (Vec2::new(EXPANDED_W, if tall { home::EDIT_H } else { HOME_H }), EXPANDED_CORNER),
         (_, Tab::Chat) => (chat, EXPANDED_CORNER),
         (_, Tab::New) => (Vec2::new(EXPANDED_W, HOME_H), EXPANDED_CORNER),
     }
@@ -497,9 +492,8 @@ pub(crate) struct Island {
     /// The entrance (`entry.rs`) started at this time; played once, when the island first shows.
     greeting: Option<f64>,
     greeted: bool,
-    /// How many pokes of the wizard and failures were counted, for their sounds; the page is tall (an edit is on).
+    /// How many pokes of the wizard were counted, for their sound; the page is tall (an edit is on).
     pokes: u32,
-    failures: usize,
     tall: bool,
     /// The edge of its monitor it is on (`window::Dock`), and the camera notch it hangs around there (its size).
     dock: window::Dock,
@@ -535,11 +529,6 @@ pub(crate) struct NewForm {
 }
 
 impl Island {
-    /// Compact at once: the app took what was pressed on it (Ajustes, a page).
-    pub(crate) fn fold_now(&mut self, time: f64) {
-        self.machine.force_petit(time);
-    }
-
     /// The island as drawn now.
     #[cfg(test)]
     pub(crate) fn size(&self) -> Vec2 {
@@ -577,6 +566,12 @@ impl Island {
     #[cfg(test)]
     pub(crate) fn hang_from(&mut self, anchor: [f32; 2]) {
         self.anchor = Some(anchor);
+    }
+
+    /// Compact at `time`, as the pointer coming onto the closed notch leaves it.
+    #[cfg(test)]
+    pub(crate) fn peek(&mut self, time: f64) {
+        self.machine.force_petit(time);
     }
 
     /// Its window draws it again by itself between the app's frames (`replay.rs`): that window is cleared see-through.
@@ -707,17 +702,9 @@ impl DrawingApp {
 
         self.island.cap = window_cap(chat, chat_most(work), self.island.resizing);
 
-        // GitHub's alerts, as the reference sounds them: a review asked for and checks that passed (a failure is the error of
-        // its red wizard, below); one that waited more than a few seconds (the island was off) is dropped
-        if let Some((alert, at)) = self.integrations.github.ring.take()
-            && now_ms() - at < 10_000
-        {
-            match alert {
-                crate::app::integrations::github::Alert::ReviewRequested(_) => tones.push(sounds::ASK),
-                crate::app::integrations::github::Alert::CheckPassed(_) => tones.push(sounds::FINISH),
-                _ => {}
-            }
-        }
+        // GitHub's alerts (a review asked for, checks that passed) come quietly, as everything the person did not do: the
+        // tones of every answer and every check were a noise all day long
+        self.integrations.github.ring = None;
 
         let close_after = self.prefs.island_close_after as f64;
         // a page whose integration was turned off (Spotify's, GitHub's) gives its place to Início
@@ -733,10 +720,8 @@ impl DrawingApp {
 
         let busy = matches!(mood, Mood::Needs(_) | Mood::Working(_));
 
-        if busy && !island.was_busy {
-            island.machine.reveal(time);
-        }
-
+        // work starting or ending no longer shows the compact island: it was a notice on every answer, over whatever the
+        // person was doing. The closed notch's wizard still works, and Luna's check marks what finished.
         // the end is celebrated quietly: no chime
         if island.was_busy && mood == Mood::Ready {
             island.celebrate_until = time + 6.0;
@@ -754,8 +739,11 @@ impl DrawingApp {
 
         island.working = rows.iter().filter(|row| matches!(row.state, AgentState::Working(_))).map(|row| row.id.clone()).collect();
         let asked_before = std::mem::replace(&mut island.asked, asks.len());
+        // the island sounds only for what the person does on it (the pointer, a click, typing): a question arriving, an
+        // answer, a fold by the clock or a failure are seen, not heard
+        let by_person = island.hovered || island.holding || island.typing;
 
-        if asks.len() < asked_before {
+        if asks.len() < asked_before && by_person {
             tones.push(sounds::APPROVE);
         }
 
@@ -788,10 +776,10 @@ impl DrawingApp {
         };
 
         match (island.last_shape.replace(shape), shape) {
+            _ if !by_person => {}
             (Some(Shape::Closed), Shape::Compact) => tones.push(sounds::PEEK),
             (Some(Shape::Open), Shape::Compact | Shape::Closed) => tones.push(sounds::CLOSE),
-            (Some(Shape::Closed | Shape::Compact), Shape::Open) => tones.push(if asks.len() > asked_before { sounds::ASK } else { sounds::OPEN }),
-            (Some(Shape::Open), Shape::Open) if asks.len() > asked_before => tones.push(sounds::ASK),
+            (Some(Shape::Closed | Shape::Compact), Shape::Open) => tones.push(sounds::OPEN),
             _ => {}
         }
 
@@ -827,10 +815,6 @@ impl DrawingApp {
         let island = &mut self.island;
 
         island.tall = home::tall(view.activity.as_ref());
-
-        if view.failures > std::mem::replace(&mut island.failures, view.failures) {
-            tones.push(sounds::ERROR);
-        }
 
         if view.pokes > std::mem::replace(&mut island.pokes, view.pokes) {
             tones.push(if view.dizzy { sounds::DIZZY } else { sounds::POKE });
@@ -1031,6 +1015,7 @@ mod tests {
             effort: String::new(),
             recruit: false,
             named: false,
+            space: String::new(),
             draft: false,
         }
     }
@@ -1158,7 +1143,7 @@ mod tests {
         assert_eq!(target(Shape::Open, Tab::Home, false, false, false, 0.0, chat), (Vec2::new(760.0, 270.0), 22.0), "Início: the summary and the list");
         assert_eq!(target(Shape::Open, Tab::Music, false, true, false, 0.0, chat).0.y, 160.0, "its settings: short, whatever the tab");
         assert_eq!(target(Shape::Open, Tab::Home, false, true, false, 0.0, chat).0.y, 160.0);
-        assert_eq!(target(Shape::Open, Tab::Claude, false, false, false, 0.0, chat), (Vec2::new(760.0, 160.0), 22.0), "a page of pills");
+        assert_eq!(target(Shape::Open, Tab::Chats, false, false, false, 0.0, chat), (Vec2::new(760.0, 160.0), 22.0), "a page of pills");
 
         assert_eq!(
             target(Shape::Open, Tab::Chat, false, false, false, 0.0, Vec2::new(900.0, 500.0)).0,
@@ -1170,7 +1155,7 @@ mod tests {
         assert_eq!(target(Shape::Open, Tab::Home, true, false, false, ask::QUESTION_H - 52.0, chat).0.y, 200.0);
         assert_eq!(target(Shape::Open, Tab::Home, true, false, false, ask::APPROVAL_H - 52.0, chat).0.y, 160.0);
         // an edit in progress makes a page of pills taller, for its change
-        assert_eq!(target(Shape::Open, Tab::Claude, false, false, true, 0.0, chat).0.y, 290.0);
+        assert_eq!(target(Shape::Open, Tab::Chats, false, false, true, 0.0, chat).0.y, 290.0);
     }
 
     #[test]

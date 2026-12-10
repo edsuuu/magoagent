@@ -7,8 +7,8 @@ use std::ffi::{CStr, CString, c_char};
 use std::sync::{Mutex, OnceLock};
 
 /// The areas moving to SwiftUI, in `MAGOAGENT_SWIFTUI=all`, in the order Swift starts them (the views the shell
-/// embeds first). `probe`, the bridge's proof, only by its name.
-pub(crate) const AREAS: [&str; 7] = ["chat", "terminal", "filetree", "settings", "canvas", "island", "shell"];
+/// embeds first). `probe`, the bridge's proof, only by its name; so is `settings`: Ajustes is egui's on all three systems.
+pub(crate) const AREAS: [&str; 6] = ["chat", "terminal", "filetree", "canvas", "island", "shell"];
 
 /// What Rust hands Swift (`MagoCallbacks` in macos/MagoUI/Sources/MagoBridgeC/include/mago_ui.h): same fields, same order.
 #[repr(C)]

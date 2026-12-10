@@ -695,6 +695,25 @@ fn the_chat_screen_makes_a_chat_only_with_its_first_message() {
 }
 
 #[test]
+fn nova_conversa_starts_in_the_last_folder_worked_in() {
+    let mut app = DrawingApp::default();
+    let recent = std::env::temp_dir().join(format!("mago-ultima-{}", uuid::Uuid::new_v4().simple()));
+
+    fs::create_dir_all(&recent).unwrap();
+    let recent = recent.display().to_string();
+
+    app.chat_installed = Some((app.now, vec![crate::model::Preset::new("Claude Code", "claude")]));
+    app.prefs.chat_folder = "/ajustes".into();
+    app.prefs.folders.remember(&recent);
+    assert!(app.start_draft_chat(true));
+    assert_eq!(app.chats.last().unwrap().cwd, recent, "the last folder worked in");
+    // gone from the disk: Ajustes' folder
+    fs::remove_dir_all(&recent).unwrap();
+    app.start_draft_chat(true);
+    assert_eq!(app.chats.last().unwrap().cwd, "/ajustes");
+}
+
+#[test]
 fn a_recent_folder_picked_in_the_folder_chips_menu_becomes_the_chats_folder() {
     let ctx = Context::default();
     let mut app = DrawingApp::default();
@@ -844,4 +863,141 @@ fn remover_chat_asks_first_and_only_remover_deletes_it() {
     chat_frame(&mut app, &ctx, size, vec![key_press(Key::Enter)]);
     assert!(app.chats.iter().all(|chat| chat.id != "a"), "Remover removes it");
     assert_eq!(app.chat_draft, "não envia");
+}
+
+/// The context band's words before its amount shorten in a narrow panel instead of running into the Compactar button.
+#[test]
+fn the_compact_band_says_less_in_a_narrow_panel() {
+    use crate::app::chat::context_view::band_words;
+
+    // seven points a letter
+    let width = |words: &str| words.chars().count() as f32 * 7.0;
+
+    assert_eq!(band_words(200.0, width), Some("Compacta sozinho em "));
+    assert_eq!(band_words(100.0, width), Some("Sozinho em "));
+    assert_eq!(band_words(30.0, width), Some("Em "));
+    assert_eq!(band_words(10.0, width), None);
+}
+
+/// While the agent works its band says, as Claude Code's status line, how long the turn runs, the tokens written and
+/// the effort the chat thinks with.
+#[test]
+fn the_work_band_says_the_turns_time_tokens_and_effort() {
+    use crate::app::ui::agents::{AgentRow, AgentState};
+
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+    let id = push_chat(&mut app, "Luna");
+
+    app.chats[0].effort = "xhigh".into();
+    app.now = 300.0;
+    let spec = TerminalSpec { name: "Luna".into(), command: "claude".into(), ..Default::default() };
+    let row = AgentRow { id: id.clone(), spec, state: AgentState::Working(300.0 - 262.0), mission: None, space: String::new() };
+    let dir = std::env::temp_dir().join(format!("magoagent-band-{}", std::process::id()));
+
+    fs::create_dir_all(&dir).unwrap();
+    let file = dir.join("t.jsonl");
+    let said = json!({"type": "assistant", "message": {"id": "m", "content": [{"type": "text", "text": "ok"}], "usage": {"output_tokens": 23_040}}});
+
+    fs::write(&file, format!("{}\n{said}\n", json!({"type": "user", "message": {"content": "faz"}}))).unwrap();
+    let mut transcript = crate::transcript::Transcript::new(file);
+
+    transcript.poll();
+    let look = crate::app::chat::list::Look::new(true, &app.colors());
+    let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 200.0));
+
+    let output = ctx.run_ui(egui::RawInput { screen_rect: Some(screen), ..Default::default() }, |ui| {
+        app.work_band(ui, &row, Some(&transcript), &look, false, 0.0);
+    });
+
+    let texts: Vec<String> =
+        output.shapes.iter().filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some(text.galley.text().to_string()) } else { None }).collect();
+
+    assert!(texts.iter().any(|text| text == "4m 22s · 23k tokens · esforço Extra"), "{texts:?}");
+    let _ = fs::remove_dir_all(dir);
+}
+
+/// An agent's answer waits in a chat's queue while the chat still answers, and the person writes: the person's words
+/// go as a message of their own, after it, not inside the answer's bubble. A terminal joins only the person's words.
+#[test]
+fn the_persons_message_never_goes_inside_an_agents_answer() {
+    use crate::app::chat::ask::answer_message;
+
+    let mut app = DrawingApp::default();
+    let chat = push_chat(&mut app, "Luna");
+    let answer = answer_message("Revisor", "os testes passaram");
+
+    app.queue_message(&chat, answer.clone());
+    app.queue_message(&chat, "agora sobe a versão".into());
+    app.queue_message(&chat, "e o changelog".into());
+
+    assert_eq!(
+        app.chat_queue,
+        [(chat.clone(), answer.clone()), (chat.clone(), "agora sobe a versão".into()), (chat.clone(), "e o changelog".into())],
+        "a chat sends each as its own message"
+    );
+
+    assert!(app.act("chat_queue", &json!({ "agent": "Luna" })).unwrap().contains("e o changelog"), "the MCP lists them all");
+    // a terminal: the person's words together, an agent's answer apart
+    app.chat_queue.clear();
+    app.queue_message("terminal", "oi".into());
+    app.queue_message("terminal", "e o lint".into());
+    app.queue_message("terminal", answer.clone());
+    app.queue_message("terminal", "valeu".into());
+    assert_eq!(app.chat_queue, [("terminal".to_string(), "oi\n\ne o lint".to_string()), ("terminal".into(), answer), ("terminal".into(), "valeu".into())]);
+}
+
+#[test]
+fn picking_another_workspace_takes_the_chat_screen_to_its_own_chat() {
+    use crate::app::chat::direct::{ChatRun, NewChat};
+
+    let ctx = Context::default();
+    let (mut app, dir) = crate::app::tests::app_in_folder("chat-por-espaco");
+    let installed = vec![Preset::new("Claude Code", "claude")];
+    let form = NewChat { agent: 0, cwd: String::new(), mode: 0 };
+    let size = Vec2::new(1200.0, 800.0);
+
+    app.chat_installed = Some((app.now, installed.clone()));
+    app.chat_open = true;
+    // a chat in the first workspace, busy with its task
+    app.create_chat(&form, &installed);
+    let first = app.chat_agent.clone().unwrap();
+
+    app.chat_runs.insert(first.clone(), ChatRun::held(app.now));
+    let home = app.spaces.current.clone();
+    let other = app.create_space("Outro", "").unwrap();
+
+    // the person goes to the other workspace with another demand: the box there is a new chat's
+    app.pick_space(&other).unwrap();
+    // what the first chat builds meanwhile brings its card to the canvas shown: it is still the first space's chat
+    app.act("create_terminal", &json!({ "asker": first, "name": "Servidor" })).unwrap();
+    assert!(app.chat_node(&first).is_some());
+    chat_frame(&mut app, &ctx, size, vec![]);
+    let shown = app.chat_agent.clone().unwrap();
+
+    assert_ne!(shown, first, "what is typed here must not go to the other workspace's chat");
+    assert!(app.chats.iter().any(|chat| chat.id == shown && chat.draft && chat.space == other));
+    app.create_chat(&form, &installed);
+    let second = app.chat_agent.clone().unwrap();
+
+    // each workspace keeps its own
+    app.pick_space(&home).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&first));
+    app.pick_space(&other).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&second));
+    // an agent switching workspaces leaves the person's screen as it is
+    app.switch_space(&home).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&second));
+    // a chat moved to another workspace is that one's from then on
+    app.pick_space(&other).unwrap();
+    assert_eq!(app.default_chat().as_ref(), Some(&second));
+    let name = app.space_name(&home);
+
+    app.move_chat_card(&second, &name).unwrap();
+    assert_eq!(app.default_chat(), None);
+    app.chat_runs.clear();
+    let _ = fs::remove_dir_all(dir);
 }

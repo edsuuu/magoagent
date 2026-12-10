@@ -62,7 +62,7 @@ func islandTarget(_ shape: IslandShape, tab: String, pinned: Bool, settings: Boo
     case "home": return (CGSize(width: width, height: S.feedH), S.expandedCorner)
     case "github": return (CGSize(width: width, height: S.githubH), S.expandedCorner)
     case "music": return (CGSize(width: width, height: S.musicH), S.expandedCorner)
-    case "chats", "claude": return (CGSize(width: width, height: tall ? S.editH : S.homeH), S.expandedCorner)
+    case "chats": return (CGSize(width: width, height: tall ? S.editH : S.homeH), S.expandedCorner)
     case "chat": return (chat, S.expandedCorner)
     default: return (CGSize(width: width, height: S.homeH), S.expandedCorner)
     }

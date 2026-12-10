@@ -153,10 +153,14 @@ pub(crate) struct DrawingApp {
     pub(crate) tray: Option<crate::app::system::tray::Tray>,
     pub(crate) tray_tried: bool,
     pub(crate) raise_window: bool,
+    /// When the window last got the keys back from another program (`WINDOW_BACK`).
+    pub(crate) window_back: f64,
     /// Linux on X11: the window asked back, until when it is looked for to be brought as a taskbar would (`tray.rs`).
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     pub(crate) raising: Option<f64>,
     pub(crate) quitting: bool,
+    /// The window closed while agents worked: the question of system/close_ask.rs is up.
+    pub(crate) close_ask: bool,
     /// The window's caption is the system's (ui/titlebar.rs::native_caption), once hooked.
     #[cfg(windows)]
     pub(crate) caption_hooked: bool,
@@ -164,6 +168,10 @@ pub(crate) struct DrawingApp {
     pub(crate) chat_popup: bool,
     /// The last press on the title bar's empty stretch, for a second one to maximize.
     pub(crate) caption_press: Option<(f64, Pos2)>,
+    /// A press on the bar's empty stretch still held and not a move yet: where it was and where the pointer is now.
+    pub(crate) caption_held: Option<(Pos2, Pos2)>,
+    /// The bar as the main window's last frame drew it (ui/titlebar.rs::CaptionMap).
+    pub(crate) caption_map: crate::app::ui::titlebar::CaptionMap,
     /// The top-left buttons as the title bar last drew them: their presses are not the window's drag.
     pub(crate) title_buttons: Rect,
     /// What the sidebar's Filtrar holds: the spaces listed are the ones with it in their name.
@@ -251,6 +259,12 @@ pub(crate) struct DrawingApp {
     pub(crate) chat_asks: Vec<chat::ask::ChatAsk>,
     /// The first message of each recruit chat, sent when the chat can take it (maestro/mod.rs).
     pub(crate) chat_starts: Vec<(String, String)>,
+    /// Chats moving to another folder (`set_folder`), by id: each moves once it answers nothing (chat/moving.rs).
+    pub(crate) chat_moves: Vec<(String, String)>,
+    /// Who each agent answers to (agent → the chat or terminal that recruited it, or last sent it a task): a chat recruit's
+    /// boss when its card's rope is in a workspace off view, and the chat a terminal's last words go to when its turn
+    /// ends (chat/ask.rs).
+    pub(crate) recruit_boss: std::collections::HashMap<String, String>,
     pub(crate) chat_nodes_read: f64,
     /// The areas that paint a card in front over another card's live parts (canvas/cover.rs), this frame's and the last
     /// one's (a page's holes leave out both: egui still counts last frame's areas).
@@ -347,6 +361,8 @@ pub(crate) struct DrawingApp {
     pub(crate) portal_events: (std::sync::mpsc::Sender<PortalEvent>, std::sync::mpsc::Receiver<PortalEvent>),
     /// The address being typed in a portal's bar (portal id, text, whether to take focus).
     pub(crate) portal_url_edit: Option<(String, String, bool)>,
+    /// The portal clicked into: only its page takes the pointer and the keys; over the others the canvas pans and zooms.
+    pub(crate) portal_focus: Option<String>,
     /// The portal Design is armed on, if any (design.rs).
     pub(crate) design: Option<browser::design::DesignSession>,
     /// Each portal's kept annotations, numbered in the order they were kept.
@@ -383,13 +399,21 @@ pub(crate) struct DrawingApp {
     pub(crate) avatar: maestro::avatar::Avatar,
     /// The tasks (tasks.rs) and the agents panel's tabs.
     pub(crate) tasks: tasks::TaskBoard,
+    /// The questions the agents left for the person (doubts/), answered in the Dúvidas panel.
+    pub(crate) doubts: doubts::DoubtBoard,
     /// The panels on the window's right (panes/): which is open and what each keeps.
     pub(crate) panes: panes::Panes,
     /// The workspaces (workspaces.rs): the list, the shells whose space is off view (terminal id →
     /// space, spec), each space's camera and selection while off view, and the sidebar's cards.
     pub(crate) spaces: workspaces::Workspaces,
     pub(crate) away: std::collections::HashMap<String, (String, TerminalSpec)>,
+    /// The pages of the workspaces off view, by portal id: their scope key and their spec as they left the screen. They
+    /// stay loaded, hidden, so an agent goes on driving them (`sync_portals`); they come back with their space.
+    pub(crate) away_portals: std::collections::HashMap<String, (String, PortalSpec)>,
     pub(crate) space_views: std::collections::HashMap<String, (f32, Vec2, Vec<String>)>,
+    /// The conversation the chat screen had open when the person left each workspace, by its id (`pick_space`).
+    // ponytail: in memory only, after a restart each opens its first chat; keep it in espacos.json if that bothers
+    pub(crate) space_chats: std::collections::HashMap<String, String>,
     pub(crate) space_dialog: Option<workspaces::SpaceDialog>,
     /// The welcome slides over everything (ui/welcome/), while they are on.
     pub(crate) welcome: Option<crate::app::ui::welcome::Welcome>,

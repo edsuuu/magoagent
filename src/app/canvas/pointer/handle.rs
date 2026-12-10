@@ -26,19 +26,31 @@ impl DrawingApp {
         // images dragged in land where they're dropped; with the chat open, in its box
         let dropped: Vec<PathBuf> = ctx.input(|input| input.raw.dropped_files.iter().map(|file| file.path().to_path_buf()).collect());
 
-        if self.chat_open || self.mini_takes_files(&ctx) {
-            // an image pasted (Ctrl+V with no text on the clipboard) goes in as a png in the temp folder
-            let pasted: Vec<_> = ctx.input(|input| {
+        // an image pasted (Ctrl+V with no text on the clipboard) goes in as a png in the temp folder
+        let pasted = || -> Vec<PathBuf> {
+            let images: Vec<_> = ctx.input(|input| {
                 input.events.iter().filter_map(|event| if let egui::Event::PasteImage(image) = event { Some(image.clone()) } else { None }).collect()
             });
 
-            let pasted = pasted.iter().filter_map(|image| save_pasted(image, &std::env::temp_dir())).collect();
+            images.iter().filter_map(|image| save_pasted(image, &std::env::temp_dir())).collect()
+        };
 
+        if self.chat_open || self.mini_takes_files(&ctx) {
             // the open chat hides the drawing: what's dropped goes into its box (pictures as
             // previews), as paths Claude Code reads
             self.chat_add_files(&ctx, dropped, false);
-            self.chat_add_files(&ctx, pasted, true);
+            self.chat_add_files(&ctx, pasted(), true);
         } else {
+            // a chat card's box with the keys takes the pictures pasted, and keeps the keys
+            if let Some(card) = self.focused_chat_card(&ctx) {
+                let pasted = pasted();
+
+                if !pasted.is_empty() {
+                    self.chat_add_files(&ctx, pasted, true);
+                    ctx.memory_mut(|m| m.request_focus(crate::app::chat::node_ui::card_box_id(&card)));
+                }
+            }
+
             if !dropped.is_empty() {
                 let at = ctx.input(|input| input.pointer.hover_pos()).unwrap_or(self.canvas_rect.center());
 
@@ -59,6 +71,12 @@ impl DrawingApp {
                     let to_window = self.connecting.is_some() && ctx.layer_id_at(pos).is_none_or(|layer| layer.order <= egui::Order::Middle);
 
                     if self.chat_open || !rect.contains(pos) || !(to_window || self.on_canvas(&ctx, pos, response.layer_id)) {
+                        continue;
+                    }
+
+                    // the press that brought the window back from another program, wherever the pointer was: the note
+                    // being typed (or the window in focus) stays as the person left it
+                    if self.coming_back() && (self.editing.is_some() || self.terminal_elevated.is_some()) {
                         continue;
                     }
 
@@ -165,7 +183,7 @@ impl DrawingApp {
             return true;
         }
 
-        if middle || space || self.tool == Tool::Hand {
+        if middle || space || (self.tool == Tool::Hand && !self.window_at(world)) {
             self.panning = true;
 
             return false;
@@ -206,7 +224,7 @@ impl DrawingApp {
             Tool::Fill => self.fill_at(world),
             Tool::Lasso => self.lasso = Some(vec![world]),
             // a window is made on the empty canvas: a press on one already there picks it, as Seleção would
-            Tool::Terminal | Tool::Portal | Tool::FileTree | Tool::Chat | Tool::Sticky if self.window_at(world) => {
+            Tool::Hand | Tool::Terminal | Tool::Portal | Tool::FileTree | Tool::Chat | Tool::Sticky if self.window_at(world) => {
                 self.select_tool(Tool::Select);
                 self.press_select(pos, world, modifiers);
             }

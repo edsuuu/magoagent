@@ -6,24 +6,21 @@ import Foundation
 struct ChatsSnapshot: Decodable, Equatable {
     let open: Bool
     let current: String?
-    let show: String
     let filter: String
-    let counts: [Int]
     let running: Int
     let waiting: Int
-    /// A chip or a search picks what shows: the teams show open, with no fold.
+    /// A search picks what shows: the teams show open, with no fold.
     let looking: Bool
     let groups: [ChatGroup]
     /// Exibição (list/display.rs): one line a row, grouped by space, the order (created, recent, name) and whose chats
     /// (all, claude, codex).
     let compact: Bool
-    let bySpace: Bool
+    let grouped: Bool
     let order: String
     let agentFilter: String
 
     enum CodingKeys: String, CodingKey {
-        case open, current, show, filter, counts, running, waiting, looking, groups, compact, order
-        case bySpace = "by_space"
+        case open, current, filter, running, waiting, looking, groups, compact, grouped, order
         case agentFilter = "agent_filter"
     }
 }

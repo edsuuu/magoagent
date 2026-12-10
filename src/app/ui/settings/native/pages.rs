@@ -60,6 +60,7 @@ impl DrawingApp {
 
     pub(super) fn settings_swift_island(&self) -> Vec<Group> {
         let prefs = &self.prefs;
+
         // none chosen when it was let go somewhere else on the screen; never moved, the SwiftUI island is where it starts,
         // the top (it saves no place until it is moved)
         let place = crate::app::native::context()

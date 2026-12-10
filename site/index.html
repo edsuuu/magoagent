@@ -1,10 +1,36 @@
 <!doctype html>
-<html lang="pt-BR">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MagoAgent — um quadro para orquestrar agentes de IA</title>
-<meta name="description" content="Um quadro infinito e nativo, em Rust, onde agentes de IA trabalham em terminais e chats ligados por cordas. Windows, Linux e macOS.">
+<script>
+// Quem fala português vai para pt-br/. Não há servidor para ler o Accept-Language: navigator.languages diz o mesmo.
+// A escolha feita no link de idioma (guardada pelo mago.js) vale mais que o navegador.
+(function () {
+  var escolha;
+  try { escolha = localStorage.getItem("idioma"); } catch (erro) { }
+  var idioma = escolha || (navigator.languages && navigator.languages[0]) || navigator.language || "";
+  if (/^pt\b/i.test(idioma)) location.replace("pt-br/" + location.search + location.hash);
+})();
+</script>
+<title>MagoAgent — Infinite canvas to orchestrate AI agents</title>
+<meta name="description" content="An open-source infinite canvas to orchestrate AI agents: Claude Code, Codex and any CLI in real terminals and chats, with a built-in MCP server. Native, written in Rust.">
+<link rel="canonical" href="https://edsuuu.github.io/magoagent/">
+<link rel="alternate" hreflang="en" href="https://edsuuu.github.io/magoagent/">
+<link rel="alternate" hreflang="pt-BR" href="https://edsuuu.github.io/magoagent/pt-br/">
+<link rel="alternate" hreflang="x-default" href="https://edsuuu.github.io/magoagent/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="MagoAgent">
+<meta property="og:title" content="MagoAgent — Infinite canvas to orchestrate AI agents">
+<meta property="og:description" content="An open-source infinite canvas to orchestrate AI agents: Claude Code, Codex and any CLI in real terminals and chats, with a built-in MCP server. Native, written in Rust.">
+<meta property="og:url" content="https://edsuuu.github.io/magoagent/">
+<meta property="og:image" content="https://edsuuu.github.io/magoagent/img/canvas.png">
+<meta property="og:image:width" content="1440">
+<meta property="og:image:height" content="816">
+<meta property="og:image:alt" content="MagoAgent's infinite canvas with AI agents in terminals and chats connected by ropes">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="pt_BR">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#1e1e1e" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Cpath%20fill%3D%22%2338bdf8%22%20d%3D%22M50%206C60%2024%2080%2038%2080%2062C80%2080%2067%2093%2050%2093C33%2093%2020%2080%2020%2062C20%2046%2031%2036%2038%2024C41%2033%2045%2038%2050%2040C49%2029%2047%2017%2050%206Z%22/%3E%3Cg%20fill%3D%22%2317142b%22%3E%3Crect%20x%3D%2233%22%20y%3D%2262%22%20width%3D%2212%22%20height%3D%2214%22%20rx%3D%226%22/%3E%3Crect%20x%3D%2255%22%20y%3D%2262%22%20width%3D%2212%22%20height%3D%2214%22%20rx%3D%226%22/%3E%3C/g%3E%3C/svg%3E">
@@ -12,6 +38,27 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@400;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="estilo.css">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "MagoAgent",
+  "description": "An open-source infinite canvas to orchestrate AI agents: Claude Code, Codex and any CLI in real terminals and chats, with a built-in MCP server. Native, written in Rust.",
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "Windows, Linux, macOS",
+  "url": "https://edsuuu.github.io/magoagent/",
+  "image": "https://edsuuu.github.io/magoagent/img/canvas.png",
+  "screenshot": "https://edsuuu.github.io/magoagent/img/canvas.png",
+  "downloadUrl": "https://github.com/edsuuu/magoagent/releases/latest",
+  "license": "https://opensource.org/license/mit",
+  "sameAs": "https://github.com/edsuuu/magoagent",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  }
+}
+</script>
 </head>
 <body>
 <!-- Os símbolos do design system: a chama da Luna (ondula sozinha) e os ícones -->
@@ -42,148 +89,148 @@
 <header class="topo">
   <div class="largura">
     <a class="marca" href="./"><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg>MagoAgent</a>
-    <a class="botao pequeno" href="#instalar"><svg width="16" height="16" aria-hidden="true"><use href="#i-baixar"/></svg>Baixar</a>
+    <div class="topo-acoes"><a class="idioma" href="pt-br/" hreflang="pt-BR" lang="pt-BR" data-idioma="pt-BR">Português</a><a class="botao pequeno" href="#instalar"><svg width="16" height="16" aria-hidden="true"><use href="#i-baixar"/></svg>Download</a></div>
   </div>
 </header>
 
 <main>
   <div class="largura dupla secao brilho">
     <div>
-      <span class="selo">Nativo · Windows, Linux e macOS</span>
-      <h1 class="titulo">Seus agentes de IA num <span class="sublinha">quadro só<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13c40-8 90-10 194-4" fill="none" stroke="#0a84ff" stroke-width="5" stroke-linecap="round"/></svg></span>.</h1>
-      <p class="lead">Um quadro infinito onde Claude Code, Codex e qualquer CLI trabalham em terminais e chats de verdade, ligados por cordas às notas, páginas e projetos de que precisam.</p>
+      <span class="selo">Native · Windows, Linux and macOS</span>
+      <h1 class="titulo"><span class="sublinha">Infinite canvas<svg viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><path d="M3 13c40-8 90-10 194-4" fill="none" stroke="#0a84ff" stroke-width="5" stroke-linecap="round"/></svg></span> to orchestrate AI agents.</h1>
+      <p class="lead">Run Claude Code, Codex and any CLI side by side in real terminals and chats on an endless board, each one connected by ropes to the notes, web pages and projects it needs.</p>
       <div class="botoes">
-        <a class="botao" href="#instalar">Baixar o MagoAgent</a>
-        <a class="botao sec" href="changelog.html">O que há de novo</a>
+        <a class="botao" href="#instalar">Download MagoAgent</a>
+        <a class="botao sec" href="changelog.html">What's new</a>
       </div>
     </div>
     <div class="palco">
-      <span class="bilhete palco-nota um">oi, eu sou a Luna!</span>
-      <button class="luna-palco palco-luna" type="button" aria-label="A Luna, a chama azul do MagoAgent"><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><ellipse class="luna-sombra" cx="50" cy="95" rx="22" ry="2.6"/><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g><g class="luna-espirais"><path d="M39.2 69.2a1.4 1.4 0 0 1 2.4.6 2.8 2.8 0 0 1-3.6 2.6 4.2 4.2 0 0 1-2-6.4 5.4 5.4 0 0 1 7.8.6"/><path d="M60.8 69.2a1.4 1.4 0 0 1 2.4.6 2.8 2.8 0 0 1-3.6 2.6 4.2 4.2 0 0 1-2-6.4 5.4 5.4 0 0 1 7.8.6"/></g></g></g></svg></button>
-      <span class="bilhete palco-nota dois">recruto o time pra você</span>
+      <span class="bilhete palco-nota um">hi, I'm Luna!</span>
+      <button class="luna-palco palco-luna" type="button" aria-label="Luna, the blue flame of MagoAgent"><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><ellipse class="luna-sombra" cx="50" cy="95" rx="22" ry="2.6"/><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g><g class="luna-espirais"><path d="M39.2 69.2a1.4 1.4 0 0 1 2.4.6 2.8 2.8 0 0 1-3.6 2.6 4.2 4.2 0 0 1-2-6.4 5.4 5.4 0 0 1 7.8.6"/><path d="M60.8 69.2a1.4 1.4 0 0 1 2.4.6 2.8 2.8 0 0 1-3.6 2.6 4.2 4.2 0 0 1-2-6.4 5.4 5.4 0 0 1 7.8.6"/></g></g></g></svg></button>
+      <span class="bilhete palco-nota dois">I'll recruit your team</span>
     </div>
   </div>
 
   <section id="quadro" class="largura secao">
-    <figure class="print vidro surge"><img src="img/canvas.png" width="1440" height="816" alt="O canvas do MagoAgent no escuro: uma nota com o plano da sprint ligada por cordas a um terminal Maestro, a um chat com o Codex, a um terminal do front e à árvore de arquivos do projeto; à esquerda, a lista dos agentes deste espaço."><figcaption>O Maestro lê o plano ligado a ele, recruta um terminal e um chat e liga cada um ao que ele precisa.</figcaption></figure>
+    <figure class="print vidro surge"><img src="img/canvas.png" width="1440" height="816" alt="MagoAgent's infinite canvas in dark mode: a sprint plan note connected by ropes to a Maestro terminal, a Codex chat, a front-end terminal and the project's file tree; on the left, the list of agents in this workspace."><figcaption>The Maestro reads the plan connected to it, recruits a terminal and a chat, and connects each one to what it needs.</figcaption></figure>
   </section>
 
   <svg class="corda" viewBox="0 0 120 46" aria-hidden="true"><path d="M60 2c-30 14 30 28 0 42" fill="none" stroke="currentColor" stroke-width="2"/></svg>
 
   <section id="recursos" class="largura secao">
-    <h2 class="surge">O que dá para fazer</h2>
-    <p class="intro surge">Você desenha o plano, liga as peças com uma corda e os agentes enxergam o que está ligado: conversam entre si, recrutam ajudantes e avisam quando precisam de você.</p>
+    <h2 class="surge">What you can do</h2>
+    <p class="intro surge">You sketch the plan and connect the pieces with a rope, and the agents see what is connected to them: they talk to each other, recruit helpers and tell you when they need you.</p>
     <div class="grade">
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-terminal"/></svg></div><h3>Terminais de verdade</h3><p>zsh, bash ou PowerShell com cores e acentos, e um agente rodando dentro. Cada terminal tem nome, cor e pasta.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>Chats com agentes</h3><p>Converse com Claude Code ou Codex num cartão de chat, sem terminal, com as ferramentas do app já ligadas.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-corda"/></svg></div><h3>Cordas que conectam</h3><p>Uma corda entre duas coisas diz quem fala com quem. Pelo terminal, <code>magoagent ask</code> manda um pedido a outro agente.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-pasta"/></svg></div><h3>Árvore de arquivos</h3><p>A pasta do projeto vira um cartão com git (ramos, diff, autor), editor com realce e Localizar.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-globo"/></svg></div><h3>Navegador no quadro</h3><p>Páginas abertas sobre o canvas. O agente circula trechos, lê o console e recebe os seus comentários.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-lapis"/></svg></div><h3>Desenho à mão</h3><p>Formas com traço à mão, setas presas, notas, imagens e minimapa. A IA desenha no quadro, traço a traço.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-terminal"/></svg></div><h3>Real terminals</h3><p>zsh, bash or PowerShell with full color and Unicode, and an agent running inside. Each terminal has its own name, color and folder.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>Agent chats</h3><p>Talk to Claude Code or Codex in a chat card, no terminal needed, with the app's tools already connected.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-corda"/></svg></div><h3>Ropes that connect</h3><p>A rope between two things says who talks to whom. From a terminal, <code>magoagent ask</code> sends a request to another agent.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-pasta"/></svg></div><h3>File tree</h3><p>Your project folder becomes a card with git (branches, diff, blame), an editor with syntax highlighting and Find.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-globo"/></svg></div><h3>Browser on the canvas</h3><p>Web pages open right on the canvas. The agent circles parts of them, reads the console and gets your comments.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-lapis"/></svg></div><h3>Hand-drawn sketches</h3><p>Hand-drawn shapes, bound arrows, notes, images and a minimap. The AI draws on the board, stroke by stroke.</p></article>
     </div>
   </section>
 
   <section id="conversa" class="largura secao">
     <div class="dupla">
       <div class="surge">
-        <h2>Uma conversa por cartão</h2>
-        <p class="intro">Cada chat mostra o que o agente leu, escreveu e rodou, recolhido numa linha que abre com um clique. Ao lado, a árvore abre o arquivo no editor, com o autor de cada trecho e quem usa cada função.</p>
-        <ul class="chips"><li class="chip">Auto ou Bypass</li><li class="chip">modelo e esforço</li><li class="chip">ditado por voz</li><li class="chip">pasta do projeto</li></ul>
+        <h2>One conversation per card</h2>
+        <p class="intro">Each chat shows what the agent read, wrote and ran, folded into one line that opens with a click. Next to it, the tree opens the file in the editor, with the author of each block and who uses each function.</p>
+        <ul class="chips"><li class="chip">Auto or Bypass</li><li class="chip">model and effort</li><li class="chip">voice dictation</li><li class="chip">project folder</li></ul>
       </div>
-      <figure class="print vidro surge"><img src="img/conversa.png" width="1440" height="900" loading="lazy" alt="Um chat com o Codex que criou a rota /api/contas, com as quatro ferramentas que usou, e ao lado a árvore de arquivos com o editor aberto em Formulario.tsx."><figcaption>O chat com o Codex e a árvore com o editor, lado a lado.</figcaption></figure>
+      <figure class="print vidro surge"><img src="img/conversa.png" width="1440" height="900" loading="lazy" alt="A Codex chat that created the /api/contas route, showing the four tools it used, next to the file tree with the editor open on Formulario.tsx."><figcaption>The Codex chat and the file tree with its editor, side by side.</figcaption></figure>
     </div>
   </section>
 
   <svg class="corda" viewBox="0 0 120 46" aria-hidden="true"><path d="M60 2c30 14-30 28 0 42" fill="none" stroke="currentColor" stroke-width="2"/></svg>
 
   <section id="ilha" class="largura secao">
-    <h2 class="surge">A ilha, no topo da tela</h2>
-    <p class="intro surge">Uma pílula preta por cima de todas as janelas, onde a Luna mora. Fechada, mostra um mini de cada agente na cor dele; com o mouse em cima ou uma pergunta esperando, ela abre num painel. Os olhos da Luna seguem o cursor e, com música tocando, ela dança.</p>
+    <h2 class="surge">The island, at the top of your screen</h2>
+    <p class="intro surge">A black pill above every window, where Luna lives. Closed, it shows a mini of each agent in its color; hover over it, or have a question waiting, and it opens into a panel. Luna's eyes follow the cursor and, when music is playing, she dances.</p>
     <div class="palco-ilha surge">
-      <div class="ilha-vaga"><div class="ilha" data-ciclo role="button" tabindex="0" aria-expanded="false" aria-label="A ilha: clique para abrir ou fechar"><div class="ilha-compacta"><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg><div class="minis"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-codex" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-amarelo" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-rosa" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg></div></div><div class="ilha-painel"><div class="ilha-abas"><span title="Início"><svg aria-hidden="true"><use href="#i-casa"/></svg></span><span title="Chat atual"><svg aria-hidden="true"><use href="#i-chat"/></svg></span><span title="Conversas"><svg aria-hidden="true"><use href="#i-lista"/></svg></span><span title="Claude Code"><svg aria-hidden="true"><use href="#i-claude"/></svg></span><span title="GitHub"><svg aria-hidden="true"><use href="#i-pull"/></svg></span><span title="Spotify"><svg aria-hidden="true"><use href="#i-nota"/></svg></span><span title="Chat novo"><svg aria-hidden="true"><use href="#i-mais"/></svg></span><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg></div><div class="ilha-corpo"><div class="ilha-foco"><header><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><div><b>Maestro</b><small>Claude Code · trabalhando</small></div></header><p>Recrutei o front e o Codex. A rota /api/contas está quase pronta.</p><div class="botoes"><span class="ilha-botao principal">Conversar</span><span class="ilha-botao">Abrir</span></div></div><div class="ilha-pilulas"><span class="ilha-pilula em-foco cor-claude"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Maestro</span></span><span class="ilha-pilula cor-amarelo"><svg class="mini cor-amarelo" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>front</span><i class="badge feito">✓</i></span><span class="ilha-pilula cor-codex"><svg class="mini cor-codex" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Codex · api</span><i class="badge pergunta">!</i></span><span class="ilha-pilula cor-rosa"><svg class="mini cor-rosa" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>revisor</span></span><span class="ilha-pilula cor-github"><svg class="mini cor-github" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>GitHub</span></span><span class="ilha-pilula cor-spotify"><svg class="mini cor-spotify" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Spotify</span></span></div></div></div></div></div>
-      <p class="legenda">Passe o mouse (ou toque) na ilha para abrir.</p>
-      <div class="ilha fixa" aria-label="A ilha com música tocando: a Luna dança, a capa e as barras do som no meio e os mini agentes à direita">
+      <div class="ilha-vaga"><div class="ilha" data-ciclo role="button" tabindex="0" aria-expanded="false" aria-label="The island: click to open or close"><div class="ilha-compacta"><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg><div class="minis"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-codex" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-amarelo" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-rosa" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg></div></div><div class="ilha-painel"><div class="ilha-abas"><span title="Home"><svg aria-hidden="true"><use href="#i-casa"/></svg></span><span title="Current chat"><svg aria-hidden="true"><use href="#i-chat"/></svg></span><span title="Conversations"><svg aria-hidden="true"><use href="#i-lista"/></svg></span><span title="Claude Code"><svg aria-hidden="true"><use href="#i-claude"/></svg></span><span title="GitHub"><svg aria-hidden="true"><use href="#i-pull"/></svg></span><span title="Spotify"><svg aria-hidden="true"><use href="#i-nota"/></svg></span><span title="New chat"><svg aria-hidden="true"><use href="#i-mais"/></svg></span><svg class="luna" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg></div><div class="ilha-corpo"><div class="ilha-foco"><header><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><div><b>Maestro</b><small>Claude Code · working</small></div></header><p>I recruited the front end and Codex. The /api/contas route is almost done.</p><div class="botoes"><span class="ilha-botao principal">Chat</span><span class="ilha-botao">Open</span></div></div><div class="ilha-pilulas"><span class="ilha-pilula em-foco cor-claude"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Maestro</span></span><span class="ilha-pilula cor-amarelo"><svg class="mini cor-amarelo" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>front</span><i class="badge feito">✓</i></span><span class="ilha-pilula cor-codex"><svg class="mini cor-codex" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Codex · api</span><i class="badge pergunta">!</i></span><span class="ilha-pilula cor-rosa"><svg class="mini cor-rosa" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>reviewer</span></span><span class="ilha-pilula cor-github"><svg class="mini cor-github" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>GitHub</span></span><span class="ilha-pilula cor-spotify"><svg class="mini cor-spotify" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Spotify</span></span></div></div></div></div></div>
+      <p class="legenda">Hover (or tap) the island to open it.</p>
+      <div class="ilha fixa" aria-label="The island with music playing: Luna dances, with the album cover and sound bars in the middle and the mini agents on the right">
         <div class="ilha-compacta"><svg class="luna danca" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="34.95" y="64.35" width="8.5" height="9.7" rx="4.25"/><rect x="56.55" y="64.35" width="8.5" height="9.7" rx="4.25"/></g></g></g></svg><div class="ilha-musica"><span class="capa"></span><span class="barras" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></span></div><div class="minis"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><svg class="mini cor-codex" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg></div></div>
       </div>
-      <p class="legenda">Com o Spotify tocando: a capa e as barras do som entram no meio.</p>
+      <p class="legenda">With Spotify playing: the album cover and sound bars show up in the middle.</p>
     </div>
     <div class="grade">
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-casa"/></svg></div><h3>Início</h3><p>O agente em foco e a grade de todos, com as perguntas e pedidos de permissão para responder dali.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>Chat atual e conversas</h3><p>O chat em uso, os agentes do app e as sessões do Claude Code de fora, no canvas ou em outro terminal.</p></article>
-      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-mais"/></svg></div><h3>Chat novo</h3><p>Um chat num espaço de trabalho novo, sem abrir a janela do app. Por voz também.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-casa"/></svg></div><h3>Home</h3><p>The agent in focus and a grid of all of them, with questions and permission requests you can answer right there.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chat"/></svg></div><h3>Current chat and conversations</h3><p>The chat in use, the app's agents and Claude Code sessions from outside, on the canvas or in another terminal.</p></article>
+      <article class="cartao flutua surge"><div class="icone"><svg aria-hidden="true"><use href="#i-mais"/></svg></div><h3>New chat</h3><p>A chat in a new workspace, without opening the app window. By voice too.</p></article>
     </div>
   </section>
 
   <section id="integracoes" class="largura secao">
-    <h2 class="surge">Integrações</h2>
-    <p class="intro surge">Em Ajustes › Integrações, cada serviço tem a sua chave e fica desligado até você ligar; desligado, não fala com a rede. Senhas e tokens ficam no cofre do sistema, nunca nas preferências.</p>
+    <h2 class="surge">Integrations</h2>
+    <p class="intro surge">In Ajustes › Integrações (Settings › Integrations), each service has its own switch and stays off until you turn it on; while off, it never touches the network. Passwords and tokens go to the system keychain, never to the preferences file.</p>
     <div class="grade">
       <article class="cartao integracao flutua surge cor-github">
         <header><div class="icone"><svg aria-hidden="true"><use href="#i-pull"/></svg></div><h3>GitHub</h3></header>
-        <ul><li>Os seus pull requests com o estado do CI: passou, falhou ou rodando.</li><li>As revisões pedidas a você e o CI da branch principal.</li><li>Na aba GitHub: filtros, a descrição do PR e um comentário.</li></ul>
-        <div class="na-ilha">Na ilha<span class="ilha-pilula cor-github"><svg class="mini cor-github" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>GitHub</span><i class="badge erro">✕</i></span></div>
+        <ul><li>Your pull requests with their CI status: passed, failed or running.</li><li>Reviews requested from you and the CI of the main branch.</li><li>In the GitHub tab: filters, the PR description and commenting.</li></ul>
+        <div class="na-ilha">On the island<span class="ilha-pilula cor-github"><svg class="mini cor-github" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>GitHub</span><i class="badge erro">✕</i></span></div>
       </article>
       <article class="cartao integracao flutua surge cor-spotify">
         <header><div class="icone"><svg aria-hidden="true"><use href="#i-nota"/></svg></div><h3>Spotify</h3></header>
-        <ul><li>A música que toca, com a capa e as barras do som na pílula.</li><li>Tocar, pausar e pular, sem conta: fala com o Spotify aberto no computador.</li><li>Com a conta ligada: fila, playlists, curtidas e busca. A Luna dança na batida.</li></ul>
-        <div class="na-ilha">Na ilha<span class="ilha-pilula cor-spotify"><svg class="mini cor-spotify" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Spotify</span></span></div>
+        <ul><li>The current song, with cover art and sound bars in the pill.</li><li>Play, pause and skip without an account: it talks to the Spotify app on your computer.</li><li>With your account connected: queue, playlists, liked songs and search. Luna dances to the beat.</li></ul>
+        <div class="na-ilha">On the island<span class="ilha-pilula cor-spotify"><svg class="mini cor-spotify" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Spotify</span></span></div>
       </article>
       <article class="cartao integracao flutua surge cor-whatsapp">
         <header><div class="icone"><svg aria-hidden="true"><use href="#i-mensagem"/></svg></div><h3>WhatsApp</h3></header>
-        <ul><li>Liga a um gateway GOWA que você já roda no seu computador (só 127.0.0.1 ou localhost).</li><li>Mostra se está conectado, se precisa parear ou se está fora do ar.</li><li>Um botão abre o gateway ou a configuração.</li></ul>
-        <div class="na-ilha">Na ilha<span class="ilha-pilula cor-whatsapp"><svg class="mini cor-whatsapp" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>WhatsApp</span></span></div>
+        <ul><li>Connects to a GOWA gateway you already run on your computer (127.0.0.1 or localhost only).</li><li>Shows whether it is connected, needs pairing or is down.</li><li>One button opens the gateway or its settings.</li></ul>
+        <div class="na-ilha">On the island<span class="ilha-pilula cor-whatsapp"><svg class="mini cor-whatsapp" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>WhatsApp</span></span></div>
       </article>
       <article class="cartao integracao flutua surge cor-claude">
-        <header><div class="icone"><svg aria-hidden="true"><use href="#i-terminal"/></svg></div><h3>Sessões de fora</h3></header>
-        <ul><li>Hooks do Claude Code e do Codex, instalados com backup e removíveis.</li><li>As sessões de outro terminal, do VS Code ou do Claude Desktop aparecem na ilha.</li><li>Perguntas e permissões delas, respondidas pela ilha.</li></ul>
-        <div class="na-ilha">Na ilha<span class="ilha-pilula cor-claude"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Claude Code</span><i class="badge pergunta">!</i></span></div>
+        <header><div class="icone"><svg aria-hidden="true"><use href="#i-terminal"/></svg></div><h3>Outside sessions</h3></header>
+        <ul><li>Claude Code and Codex hooks, installed with a backup and removable.</li><li>Sessions from another terminal, VS Code or Claude Desktop show up on the island.</li><li>Answer their questions and permission requests from the island.</li></ul>
+        <div class="na-ilha">On the island<span class="ilha-pilula cor-claude"><svg class="mini cor-claude" viewBox="0 0 100 100" aria-hidden="true"><g class="luna-corpo"><use href="#luna-chama"/><g class="luna-olhar"><g class="luna-olhos"><rect x="28.2" y="60.5" width="15.4" height="17.4" rx="7.7"/><rect x="56.4" y="60.5" width="15.4" height="17.4" rx="7.7"/></g></g></g></svg><span>Claude Code</span><i class="badge pergunta">!</i></span></div>
       </article>
       <article class="cartao integracao flutua surge cor-apagado">
         <header><div class="icone"><svg aria-hidden="true"><use href="#i-cajado"/></svg></div><h3>Hermes Agent</h3></header>
-        <ul><li>Um plugin do MagoAgent leva as sessões do Hermes Agent para a ilha, como uma pílula “Hermes”.</li><li>Instala e remove só o que é dele, com backup da configuração.</li><li>Ainda desligado nesta versão: chega numa próxima.</li></ul>
-        <div class="na-ilha"><span class="etiqueta">Em breve</span></div>
+        <ul><li>A MagoAgent plugin brings Hermes Agent sessions to the island, as a “Hermes” pill.</li><li>It installs and removes only its own files, with a backup of your config.</li><li>Still disabled in this version: coming in a later one.</li></ul>
+        <div class="na-ilha"><span class="etiqueta">Coming soon</span></div>
       </article>
-      <figure class="print vidro surge"><a href="img/integracoes.png"><img src="img/integracoes.png" width="878" height="718" loading="lazy" alt="Ajustes, aba Integrações: os hooks do Claude Code e do Codex fora do app e as chaves de GitHub, Spotify e WhatsApp, todas desligadas."></a><figcaption>Ajustes › Integrações.</figcaption></figure>
+      <figure class="print vidro surge"><a href="img/integracoes.png"><img src="img/integracoes.png" width="878" height="718" loading="lazy" alt="The Integrations settings tab (in Portuguese): Claude Code and Codex hooks outside the app and the GitHub, Spotify and WhatsApp switches, all off."></a><figcaption>Ajustes › Integrações (Settings › Integrations).</figcaption></figure>
     </div>
   </section>
 
   <svg class="corda" viewBox="0 0 120 46" aria-hidden="true"><path d="M60 2c-30 14 30 28 0 42" fill="none" stroke="currentColor" stroke-width="2"/></svg>
 
   <section id="memoria" class="largura secao">
-    <h2 class="surge">Leve na memória</h2>
-    <p class="intro surge">Apps de canvas feitos em Electron levam um navegador inteiro junto: um Chromium com processo principal, processo de GPU e um processo de página por janela, antes do primeiro cartão. O MagoAgent é um executável só, em Rust, que desenha direto pela placa de vídeo.</p>
+    <h2 class="surge">Light on memory</h2>
+    <p class="intro surge">Canvas apps built with Electron ship a whole browser: a Chromium with a main process, a GPU process and one page process per window, before the first card. MagoAgent is a single Rust executable that draws straight through the graphics card.</p>
     <div class="grade">
-      <div class="cartao surge"><span class="numero">~115 <small>MB</small></span><h3>Quadro vazio</h3><p>O app aberto, com a ilha, sem nenhum cartão.</p></div>
-      <div class="cartao surge"><span class="numero">~135 <small>MB</small></span><h3>Com cinco cartões</h3><p>Dois terminais, um chat, a árvore de arquivos e uma nota, como no print lá em cima.</p></div>
-      <div class="cartao surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chip"/></svg></div><h3>Como medimos</h3><p>Windows 11, memória privada do processo pelo <code>Get-Process</code>, mediana de quatro aberturas de cada cena. Os shells dos terminais são processos do sistema, à parte.</p></div>
+      <div class="cartao surge"><span class="numero">~115 <small>MB</small></span><h3>Empty canvas</h3><p>The app open, with the island and no cards.</p></div>
+      <div class="cartao surge"><span class="numero">~135 <small>MB</small></span><h3>With five cards</h3><p>Two terminals, a chat, the file tree and a note, as in the screenshot above.</p></div>
+      <div class="cartao surge"><div class="icone"><svg aria-hidden="true"><use href="#i-chip"/></svg></div><h3>How we measured</h3><p>Windows 11, the private memory of the process from <code>Get-Process</code>, median of four launches of each scene. Terminal shells are separate system processes.</p></div>
     </div>
   </section>
 
   <section id="maestro" class="largura secao">
-    <h2 class="surge">O Maestro e o MCP</h2>
+    <h2 class="surge">The Maestro and MCP</h2>
     <div class="dupla">
       <div class="surge">
-        <p class="intro">Fale com a Luna pelo chat ou numa chamada de voz (“Ok Mago, …”). Ela rege o time pelas mesmas ferramentas que você usa no app.</p>
+        <p class="intro">Talk to Luna in the chat or on a voice call (“Ok Mago, …”). She runs the team with the same tools you use in the app.</p>
         <ol class="passos">
-          <li><b>Você pede.</b> <span class="suave">“Monta um time para a tela de cadastro.”</span></li>
-          <li><b>Ela recruta.</b> <span class="suave">Agentes em terminais ou chats, cada um no seu git worktree, se quiser.</span></li>
-          <li><b>Liga as cordas.</b> <span class="suave">O plano, a pasta do projeto e as páginas certas chegam a cada um.</span></li>
-          <li><b>Avisa você.</b> <span class="suave">Quem terminou, quem travou, quem precisa de aprovação.</span></li>
+          <li><b>You ask.</b> <span class="suave">“Put together a team for the sign-up screen.”</span></li>
+          <li><b>She recruits.</b> <span class="suave">Agents in terminals or chats, each in its own git worktree if you like.</span></li>
+          <li><b>She ties the ropes.</b> <span class="suave">The plan, the project folder and the right pages reach each one.</span></li>
+          <li><b>She tells you.</b> <span class="suave">Who finished, who got stuck, who needs approval.</span></li>
         </ol>
       </div>
       <div class="cartao surge">
-        <h3>O MCP em outros agentes</h3>
-        <p>O app traz um servidor MCP embutido: qualquer IA lê e desenha no quadro, fala com agentes, usa o navegador e monta equipes. Os chats do app já vêm com ele. Para um Claude Code de fora, registre uma vez:</p>
-        <div class="abas" role="tablist" aria-label="Sistema do comando do MCP">
+        <h3>Use MCP from other agents</h3>
+        <p>The app ships with a built-in MCP server: any AI can read and draw on the canvas, talk to agents, use the browser and build teams. The app's own chats already have it. For a Claude Code outside the app, register it once:</p>
+        <div class="abas" role="tablist" aria-label="Operating system for the MCP command">
           <button role="tab" id="mcp-aba-windows" data-sistema="windows" aria-controls="mcp-windows" aria-selected="true">Windows</button>
           <button role="tab" id="mcp-aba-linux" data-sistema="linux" aria-controls="mcp-linux" aria-selected="false" tabindex="-1">Linux</button>
           <button role="tab" id="mcp-aba-macos" data-sistema="macos" aria-controls="mcp-macos" aria-selected="false" tabindex="-1">macOS</button>
         </div>
-        <div class="painel" id="mcp-windows" role="tabpanel" aria-labelledby="mcp-aba-windows"><div class="comando"><pre><code>claude mcp add magoagent -- "C:\Program Files\MagoAgent\magoagent.exe" mcp</code></pre><button class="copiar" type="button">Copiar</button></div></div>
-        <div class="painel" id="mcp-linux" role="tabpanel" aria-labelledby="mcp-aba-linux" hidden><div class="comando"><pre><code>claude mcp add magoagent -- /usr/bin/magoagent mcp</code></pre><button class="copiar" type="button">Copiar</button></div><p class="suave">Pelo .deb ou pelo apt. Com o .tar.gz, use o caminho onde você extraiu o <code>magoagent</code>.</p></div>
-        <div class="painel" id="mcp-macos" role="tabpanel" aria-labelledby="mcp-aba-macos" hidden><div class="comando"><pre><code>claude mcp add magoagent -- /Applications/MagoAgent.app/Contents/MacOS/magoagent mcp</code></pre><button class="copiar" type="button">Copiar</button></div></div>
-        <p>Ou pelo próprio app: Ajustes › Agentes › “MCP em outros agentes”, com os botões <b>Registrar no Claude Code</b> e <b>Registrar no Codex</b>.</p>
-        <ul class="chips mt" aria-label="Algumas ferramentas do MCP"><li class="chip">get_scene</li><li class="chip">add_elements</li><li class="chip">ask_agent</li><li class="chip">read_terminal</li><li class="chip">recruit_agent</li><li class="chip">connect</li><li class="chip">portal_navigate</li></ul>
+        <div class="painel" id="mcp-windows" role="tabpanel" aria-labelledby="mcp-aba-windows"><div class="comando"><pre><code>claude mcp add magoagent -- "C:\Program Files\MagoAgent\magoagent.exe" mcp</code></pre><button class="copiar" type="button">Copy</button></div></div>
+        <div class="painel" id="mcp-linux" role="tabpanel" aria-labelledby="mcp-aba-linux" hidden><div class="comando"><pre><code>claude mcp add magoagent -- /usr/bin/magoagent mcp</code></pre><button class="copiar" type="button">Copy</button></div><p class="suave">From the .deb or apt. With the .tar.gz, use the path where you extracted <code>magoagent</code>.</p></div>
+        <div class="painel" id="mcp-macos" role="tabpanel" aria-labelledby="mcp-aba-macos" hidden><div class="comando"><pre><code>claude mcp add magoagent -- /Applications/MagoAgent.app/Contents/MacOS/magoagent mcp</code></pre><button class="copiar" type="button">Copy</button></div></div>
+        <p>Or from the app itself: Ajustes › Agentes › “MCP em outros agentes” (Settings › Agents), with the <b>Registrar no Claude Code</b> and <b>Registrar no Codex</b> (register) buttons.</p>
+        <ul class="chips mt" aria-label="Some of the MCP tools"><li class="chip">get_scene</li><li class="chip">add_elements</li><li class="chip">ask_agent</li><li class="chip">read_terminal</li><li class="chip">recruit_agent</li><li class="chip">connect</li><li class="chip">portal_navigate</li></ul>
       </div>
     </div>
   </section>
@@ -191,85 +238,43 @@
   <svg class="corda" viewBox="0 0 120 46" aria-hidden="true"><path d="M60 2c30 14-30 28 0 42" fill="none" stroke="currentColor" stroke-width="2"/></svg>
 
   <section id="instalar" class="largura secao">
-    <h2 class="surge">Instalar</h2>
-    <p class="intro surge" id="versao">Escolha o seu sistema.</p>
+    <h2 class="surge">Install</h2>
+    <p class="intro surge" id="versao">Choose your system.</p>
+    <p class="suave surge">The app's interface is currently in Brazilian Portuguese.</p>
     <div class="cartao surge">
-      <div class="abas" role="tablist" aria-label="Sistema">
+      <div class="abas" role="tablist" aria-label="Operating system">
         <button role="tab" id="aba-windows" data-sistema="windows" aria-controls="painel-windows" aria-selected="true">Windows</button>
         <button role="tab" id="aba-linux" data-sistema="linux" aria-controls="painel-linux" aria-selected="false" tabindex="-1">Linux</button>
         <button role="tab" id="aba-macos" data-sistema="macos" aria-controls="painel-macos" aria-selected="false" tabindex="-1">macOS</button>
       </div>
       <div class="painel" id="painel-windows" role="tabpanel" aria-labelledby="aba-windows">
-        <h3>Instalador (.msi)</h3>
-        <p class="suave">Instala em <code>C:\Program Files\MagoAgent</code>. Ajustes › Sobre › Atualizar baixa o MSI novo.</p>
+        <h3>Installer (.msi)</h3>
+        <p class="suave">Installs to <code>C:\Program Files\MagoAgent</code>. Ajustes › Sobre › Atualizar (Settings › About › Update) downloads the new MSI.</p>
         <div class="botoes" id="win"></div>
       </div>
       <div class="painel" id="painel-linux" role="tabpanel" aria-labelledby="aba-linux" hidden>
-        <h3>apt (Debian, Ubuntu e derivados)</h3>
-        <p class="suave">Adicione o repositório uma vez e instale; as atualizações vêm pelo apt.</p>
+        <h3>apt (Debian, Ubuntu and derivatives)</h3>
+        <p class="suave">Add the repository once and install; updates arrive through apt.</p>
         <div class="comando"><pre id="apt"><code>curl -fsSL https://edsuuu.github.io/magoagent/apt/magoagent.gpg | sudo tee /usr/share/keyrings/magoagent.gpg &gt; /dev/null
 echo "deb [arch=amd64 signed-by=/usr/share/keyrings/magoagent.gpg] https://edsuuu.github.io/magoagent/apt ./" | sudo tee /etc/apt/sources.list.d/magoagent.list
-sudo apt update &amp;&amp; sudo apt install magoagent</code></pre><button class="copiar" type="button">Copiar</button></div>
-        <h3>Pacote .deb</h3>
+sudo apt update &amp;&amp; sudo apt install magoagent</code></pre><button class="copiar" type="button">Copy</button></div>
+        <h3>.deb package</h3>
         <div id="deb"></div>
-        <h3>Arquivo .tar.gz</h3>
-        <p class="suave">Para as outras distribuições: extraia e rode o <code>magoagent</code>.</p>
+        <h3>.tar.gz archive</h3>
+        <p class="suave">For other distributions: extract it and run <code>magoagent</code>.</p>
         <div class="botoes" id="tar"></div>
       </div>
       <div class="painel" id="painel-macos" role="tabpanel" aria-labelledby="aba-macos" hidden>
         <h3>macOS</h3>
-        <p class="suave">Em breve.</p>
+        <p class="suave">Coming soon.</p>
       </div>
     </div>
   </section>
 </main>
 
-<footer class="rodape"><div class="largura"><span class="mao">MagoAgent</span><a href="changelog.html">Changelog</a><a href="design-system.html">Design system</a><a href="https://github.com/edsuuu/magoagent">Código no GitHub</a><a href="https://github.com/edsuuu/magoagent/releases">Releases</a></div></footer>
+<footer class="rodape"><div class="largura"><span class="mao">MagoAgent</span><a href="changelog.html">Changelog</a><a href="design-system.html">Design system</a><a href="https://github.com/edsuuu/magoagent">Source on GitHub</a><a href="https://github.com/edsuuu/magoagent/releases">Releases</a></div></footer>
 
 <script src="mago.js"></script>
-<script>
-// Os arquivos da última versão, pela API de releases do GitHub
-var paginaReleases = "https://github.com/edsuuu/magoagent/releases";
-function botao(rotulo, url, secundario) {
-  var link = document.createElement("a");
-  link.className = "botao" + (secundario ? " sec" : "");
-  link.href = url;
-  link.textContent = rotulo;
-  return link;
-}
-function semVersao(destino) {
-  destino.appendChild(botao("Ver as releases no GitHub", paginaReleases, true));
-}
-var win = document.getElementById("win"), deb = document.getElementById("deb"), tar = document.getElementById("tar");
-fetch("https://api.github.com/repos/edsuuu/magoagent/releases/latest")
-  .then(function (resposta) { if (!resposta.ok) throw 0; return resposta.json(); })
-  .then(function (release) {
-    var arquivos = release.assets || [];
-    function acha(extensao) { return arquivos.filter(function (a) { return a.name.endsWith(extensao); })[0]; }
-    var msi = acha(".msi"), exe = acha(".exe"), pacote = acha(".deb"), compactado = acha(".tar.gz");
-    document.getElementById("versao").textContent = "Última versão: " + release.tag_name + ". Escolha o seu sistema.";
-    if (msi) win.appendChild(botao("Baixar instalador (.msi)", msi.browser_download_url));
-    if (exe) win.appendChild(botao("Baixar instalador (.exe)", exe.browser_download_url, !!msi));
-    if (!msi && !exe) semVersao(win);
-    if (pacote) {
-      deb.appendChild(botao("Baixar " + pacote.name, pacote.browser_download_url, true));
-      var bloco = document.createElement("div");
-      bloco.className = "comando mt";
-      var comando = document.createElement("pre");
-      comando.textContent = "sudo apt install ./" + pacote.name;
-      var copiar = document.createElement("button");
-      copiar.className = "copiar";
-      copiar.type = "button";
-      copiar.textContent = "Copiar";
-      bloco.appendChild(comando);
-      bloco.appendChild(copiar);
-      deb.appendChild(bloco);
-      ligaCopiar(bloco);
-    } else semVersao(deb);
-    if (compactado) tar.appendChild(botao("Baixar " + compactado.name, compactado.browser_download_url, true));
-    else semVersao(tar);
-  })
-  .catch(function () { semVersao(win); semVersao(deb); semVersao(tar); });
-</script>
+<script src="downloads.js"></script>
 </body>
 </html>

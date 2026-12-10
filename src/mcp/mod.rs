@@ -37,7 +37,12 @@ uma marca de link no canto que, clicada, abre o arquivo numa Árvore de Arquivos
 desenhar sobre o código que a pessoa pediu para abrir ou ver na IDE do canvas, ponha em cada caixa o `link` do arquivo (e da \
 linha) de que ela fala, com o caminho absoluto. file_link abre um desses links (ou volta) como o clique da pessoa. \
 Fluxo sugerido: planeje o layout (ex.: caixas de 180x80 com 80px de espaço), crie tudo com add_elements, chame \
-view para ver a imagem e corrija com update_elements. \
+view para ver a imagem e corrija com update_elements. Antes de desenhar, leia get_scene e desenhe num espaço livre: nunca \
+em cima de janelas, notas ou desenhos que já estão no canvas, nem uma coisa sua em cima de outra (janelas e notas que \
+caem em cima de algo vão sozinhas para o lugar livre mais perto). Notas: a sua nasce ao seu lado, ligada a você por \
+corda; para mudar uma, passe o `id` dela (o mesmo título também muda a que você já tem) em vez de abrir outra igual. \
+Com muitas notas no canvas, agrupe as do mesmo assunto (canvas_group create com um nome, ou note_stack stack num \
+fichário) e dê a cada assunto uma cor diferente (`color` da nota ou canvas_group color), para a pessoa achar cada um. \
 Agentes: o canvas também tem terminais (type \"terminal\" com name, command e cwd) e uma seta presa a dois deles os conecta; \
 um agente novo para uma tarefa é recruit_agent, que segue o ajuste Invocação dos agentes (um chat do app ou um terminal), não um terminal com claude. Um terminal com command \"claude\" retoma a conversa de antes ao reiniciar \
 (claude --resume); update_elements com resume false desliga isso, resume true liga. De dentro de um terminal do MagoAgent, list_agents mostra quem está \
@@ -56,6 +61,41 @@ Cofre de senhas: vault_list mostra as contas que a pessoa cadastrou (site, usuá
 vault_fill digita a senha (ou o e-mail, num login via Google/Apple) no campo focado do navegador aberto nesse site, sem que \
 você veja o segredo. Quando um site tem mais de uma conta, pergunte à pessoa qual usar antes de vault_fill; nunca peça a \
 senha em texto nem tente lê-la da página.";
+
+/// Set (to "1") in a recruit's environment, its chat's or its terminal's: the agent recruits no one, only the Maestro does.
+pub(crate) const RECRUIT_ENV: &str = "MAGOAGENT_RECRUIT";
+
+fn recruited() -> bool {
+    std::env::var_os(RECRUIT_ENV).is_some_and(|value| !value.is_empty())
+}
+
+/// The tools an agent sees: a recruit's without recruit_agent.
+pub(crate) fn tools_for(recruit: bool) -> Value {
+    let mut tools = tools();
+
+    if let (true, Some(list)) = (recruit, tools.as_array_mut()) {
+        list.retain(|tool| tool["name"] != "recruit_agent");
+    }
+
+    tools
+}
+
+/// What the server tells an agent: a recruit hears that recruiting is the Maestro's, not how to do it.
+pub(crate) fn instructions(recruit: bool) -> String {
+    if !recruit {
+        return INSTRUCTIONS.into();
+    }
+
+    INSTRUCTIONS
+        .replace(
+            "um agente novo para uma tarefa é recruit_agent, que segue o ajuste Invocação dos agentes (um chat do app ou um terminal), não um terminal com claude.",
+            "só a Luna (o Maestro) recruta agentes novos: você é um agente recrutado e não recruta outros.",
+        )
+        .replace(
+            "Para montar um time: recruit_agent cria um agente abaixo de você já ligado a você (com o model e o effort que você escolher), create_portal",
+            "Com o time: create_portal",
+        )
+}
 
 pub fn run() {
     let stdin = std::io::stdin();
@@ -120,11 +160,11 @@ pub(crate) fn handle(message: &Value) -> Option<Value> {
                 "protocolVersion": params["protocolVersion"].as_str().unwrap_or(PROTOCOL_VERSION),
                 "capabilities": { "tools": {} },
                 "serverInfo": { "name": "magoagent", "version": env!("CARGO_PKG_VERSION") },
-                "instructions": INSTRUCTIONS,
+                "instructions": instructions(recruited()),
             }))
         }
         "ping" => Ok(json!({})),
-        "tools/list" => Ok(json!({ "tools": tools() })),
+        "tools/list" => Ok(json!({ "tools": tools_for(recruited()) })),
         "tools/call" => Ok(call(params["name"].as_str().unwrap_or_default(), &params["arguments"])),
         other => Err(json!({ "code": -32601, "message": format!("método desconhecido: {other}") })),
     };

@@ -441,7 +441,6 @@ struct IslandHeader: View {
         case "home": "house"
         case "chat": "bubble.left"
         case "chats": "list.bullet"
-        case "claude": "asterisk"
         case "github": "arrow.triangle.pull"
         case "music": "music.note"
         default: "plus"
