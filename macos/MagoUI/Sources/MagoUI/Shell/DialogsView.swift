@@ -77,7 +77,9 @@ struct DialogsView: View {
 
     var body: some View {
         ZStack {
-            if let wipe = state.dialogs.wipe {
+            if let note = state.dialogs.closeAsk {
+                CloseAskView(note: note)
+            } else if let wipe = state.dialogs.wipe {
                 WipeView(wipe: wipe)
             } else if let changelog = state.dialogs.changelog {
                 ChangelogView(changelog: changelog)
@@ -228,6 +230,28 @@ private struct RenameView: View {
             Field(caption: rename.group ? "Nome do grupo" : "Nome") { TextField("Nome", text: $name).textFieldStyle(.roundedBorder) }
         }
         .onAppear { name = rename.name }
+    }
+}
+
+/// Closing with agents at work (src/app/system/close_ask.rs): go on in the background, stop everything and close, or stay.
+private struct CloseAskView: View {
+    let note: String
+
+    var body: some View {
+        DialogCard(title: "Agentes trabalhando", confirm: "Parar tudo e fechar", danger: true,
+                   onConfirm: { answer("stop") }, onCancel: { answer("stay") }) {
+            VStack(alignment: .leading, spacing: 8) {
+                Text(note).font(.app(13)).fixedSize(horizontal: false, vertical: true)
+                Button("Continuar em segundo plano") { answer("background") }
+            }
+        }
+    }
+
+    private func answer(_ action: String) {
+        Task { @MainActor in
+            let reply = await MagoStore.shared.act("ui.shell.dialog", ["dialog": "close_ask", "action": action])
+            if reply.ok, reply.text == "hidden" { ShellController.shared.hide() }
+        }
     }
 }
 

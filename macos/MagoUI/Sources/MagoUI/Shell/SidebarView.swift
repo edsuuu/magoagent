@@ -191,7 +191,7 @@ private struct SpaceRowView: View {
 
     var body: some View {
         Button {
-            appAction("workspaces", ["action": "switch", "name": space.id])
+            shellVerb("space", ["id": space.id])
         } label: {
             HStack(spacing: 0) {
                 IconView(icon: .open, scale: 0.8).foregroundStyle(Color(rgba: space.color)).frame(width: 29 - 4).padding(.leading, 2)

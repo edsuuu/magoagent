@@ -7,6 +7,8 @@
 //! sidebar's slide, the toast's clock) is what this reads.
 
 mod act;
+mod commands;
+mod doubts;
 mod menu;
 mod model;
 mod panes;
@@ -21,10 +23,14 @@ static ASIDE: AtomicBool = AtomicBool::new(false);
 
 // the two entry points below are called by the native layer's per-frame and verb wiring (src/app/native)
 impl DrawingApp {
-    /// Called every frame while the shell is on: hides the egui window once and publishes what Swift draws.
+    /// Called every frame while the shell is on: hides the egui window and publishes what Swift draws. Ajustes is egui's
+    /// (`native::AREAS`): while it is open the egui window comes back over the shell's, in its place (a test run's stays
+    /// hidden).
     pub(crate) fn native_shell(&mut self) {
-        if !ASIDE.load(Ordering::Relaxed) {
-            ASIDE.store(crate::step_aside_window(true), Ordering::Relaxed);
+        let aside = !self.settings_open || self.script.is_some();
+
+        if ASIDE.load(Ordering::Relaxed) != aside && crate::step_aside_window(aside) {
+            ASIDE.store(aside, Ordering::Relaxed);
         }
 
         crate::app::native::publish("shell", &self.shell_model());

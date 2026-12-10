@@ -105,7 +105,8 @@ struct CanvasView: View {
 
     private func card(_ entry: CanvasEntry, place: CGRect, scale: CGFloat, view: CGSize, overlay: CanvasOverlay?) -> some View {
         CanvasCard(entry: entry, place: place, scale: scale, view: view, hand: CanvasFonts.hand, dark: overlay?.dark ?? false,
-                   handTool: overlay?.tool == "hand", scroll: noteScroll[entry.id] ?? 0, onEvent: { handle($0, overlay: overlay) }) { delta in
+                   // a press on a window or a note with the hand goes to it (Rust's `press_canvas` picks it)
+                   handTool: false, scroll: noteScroll[entry.id] ?? 0, onEvent: { handle($0, overlay: overlay) }) { delta in
             guard let layout = entry.noteLayout, let note = entry.drawing.note else { return false }
             let overflow = max(layout.height - canvasRect(note.area).height, 0)
             noteScroll[entry.id] = min(max((noteScroll[entry.id] ?? 0) - delta, 0), overflow)

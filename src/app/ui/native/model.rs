@@ -176,6 +176,8 @@ struct Dialogs {
     tour: Option<TourModel>,
     changelog: Option<ChangelogModel>,
     rename: Option<RenameModel>,
+    /// The window closed while agents work (close_ask.rs): what the question says.
+    close_ask: Option<String>,
 }
 
 /// Renomear (a terminal, a portal, a note) or, hung from its pill, a group's name.
@@ -455,6 +457,7 @@ impl DrawingApp {
                 confirming: self.updates.confirming,
             }),
             rename: self.rename.as_ref().map(|(id, name)| RenameModel { name: name.clone(), group: id.starts_with("group:") }),
+            close_ask: self.close_ask.then(|| self.close_ask_note()),
         }
     }
 
@@ -527,9 +530,11 @@ impl DrawingApp {
             floors_overview: self.floors_ui.overview,
             pane: PaneModel {
                 open: self.panes.open.map(|pane| crate::app::panes::PANES.iter().find(|p| p.0 == pane).map_or("", |p| p.1)),
+                // over the chat only the panels that show there
                 buttons: crate::app::panes::PANES
                     .iter()
-                    .map(|p| PaneButton { id: p.1, name: p.2, count: if p.0 == crate::app::panes::Pane::Changes { self.changed_file_count() } else { 0 } })
+                    .filter(|p| !self.chat_open || p.0.over_chat())
+                    .map(|p| PaneButton { id: p.1, name: p.2, count: self.pane_badge(p.0) })
                     .collect(),
             },
             dialogs: self.dialogs_model(),

@@ -37,6 +37,8 @@ pub(crate) struct PortalCard {
     unloaded: bool,
     /// Design is armed on it.
     design: bool,
+    /// In focus, over the canvas (Tela cheia).
+    enlarged: bool,
 }
 
 /// Design's Enviar, waiting for the person (`design_confirm_ui`).
@@ -72,6 +74,7 @@ impl DrawingApp {
                     hidden: spec.chrome_hidden,
                     unloaded: spec.unloaded,
                     design: self.design.as_ref().is_some_and(|design| design.portal == element.id),
+                    enlarged: self.terminal_elevated.as_ref() == Some(&element.id),
                 };
 
                 Some((element.id.clone(), card))
@@ -119,6 +122,14 @@ impl DrawingApp {
             "navigate" => Chrome::Navigate(args["url"].as_str().unwrap_or_default().to_string()),
             "design" => {
                 self.toggle_design(&id);
+
+                return Ok(String::new());
+            }
+            // Tela cheia / Sair da tela cheia, as the card's bar over the canvas (ui/nodes/bar.rs)
+            "expand" => {
+                let enlarged = self.terminal_elevated.as_ref() == Some(&id);
+
+                self.set_elevated(if enlarged { None } else { Some(id) });
 
                 return Ok(String::new());
             }

@@ -36,9 +36,11 @@ final class PageHostView: NSView {
 
     override var isFlipped: Bool { true }
 
+    /// See-through where no page is, and over a page out of focus: Rust's bare view over it (browser/types.rs `Glass`)
+    /// lets the press through to the canvas, which puts that page in focus.
     override func hitTest(_ point: NSPoint) -> NSView? {
-        let hit = super.hitTest(point)
-        return hit === self ? nil : hit
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit === self || (hit.superview === self && type(of: hit) == NSView.self) ? nil : hit
     }
 
     override func viewDidMoveToWindow() {
