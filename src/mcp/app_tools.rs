@@ -238,8 +238,10 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "chat_list",
-            "description": "Os chats do MagoAgent: nome, agente, pasta, se está respondendo e qual está aberto.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "description": "Os chats do MagoAgent: nome, agente, pasta, espaço, se está respondendo e qual está aberto. Com `space`, só os desse espaço (o histórico dele); chat_open reabre um.",
+            "inputSchema": { "type": "object", "properties": {
+                "space": { "type": "string", "description": "o nome do espaço (workspaces list); vazio: todos" },
+            } },
         }),
         json!({
             "name": "chat_new",
@@ -613,13 +615,15 @@ fn add_chat_list_settings(tools: &mut [Value]) {
     let Some(tool) = tools.iter_mut().find(|tool| tool["name"] == "set_setting") else { return };
 
     if let Some(names) = tool["inputSchema"]["properties"]["name"]["enum"].as_array_mut() {
-        names.extend(["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_luna"].map(|name| json!(name)));
+        names.extend(
+            ["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_space", "chat_list_luna"].map(|name| json!(name)),
+        );
     }
 
     let more = " Conversas, a lista da página Chats (o botão Exibição dela): chat_list_density (comfortable ou compact: compacta é uma linha por \
                 chat, sem a última mensagem), chat_list_group (space, folder ou day: seções recolhíveis por espaço, por pasta de trabalho ou \
                 por dia; off: uma lista só; on: volta a agrupar), chat_list_order (created, recent ou name: a ordem de criação, a atividade mais \
-                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente) e chat_list_luna (on, off: a Luna, \
+                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente), chat_list_space (this: só o que é do espaço na tela; all: de todos) e chat_list_luna (on, off: a Luna, \
                 o mini mago à esquerda de cada linha).";
 
     if let Some(description) = tool["description"].as_str().map(|text| format!("{text}{more}")) {

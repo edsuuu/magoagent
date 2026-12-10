@@ -1,8 +1,8 @@
 //! Conversas' Exibição, the button beside + and «: how the list shows the chats, kept with the preferences
 //! (`Prefs::chat_list`). Comfortable rows or compact ones (one line each: a smaller wizard, the name, a dot for the state
 //! and the time), in sections by space, by folder or by day, or in one list, in the order they were made, the most recent
-//! first or by name, every agent or only Claude Code's or Codex's, and with Luna (the mini wizard) on each row or not. The
-//! MCP's `set_setting` changes them too (`chat_list_*`).
+//! first or by name, every agent or only Claude Code's or Codex's, every space's or only the one's on screen, and with
+//! Luna (the mini wizard) on each row or not. The MCP's `set_setting` changes them too (`chat_list_*`).
 
 use super::running::Entry;
 use super::{ACCENT, Look};
@@ -23,11 +23,13 @@ pub(crate) struct ListPrefs {
     pub(crate) agent: AgentFilter,
     /// Luna, the mini wizard at the left of each row; off, the name starts there.
     pub(crate) luna: bool,
+    /// Only what is of the workspace on screen (Só este espaço); off, every space's.
+    pub(crate) here: bool,
 }
 
 impl Default for ListPrefs {
     fn default() -> Self {
-        ListPrefs { compact: false, grouped: true, group: ListGroup::Space, order: ListOrder::Made, agent: AgentFilter::All, luna: true }
+        ListPrefs { compact: false, grouped: true, group: ListGroup::Space, order: ListOrder::Made, agent: AgentFilter::All, luna: true, here: false }
     }
 }
 
@@ -173,13 +175,14 @@ impl ListPrefs {
         let grouped = if self.grouped { format!("agrupada por {}", self.group.label().to_lowercase()) } else { "sem grupos".into() };
         let order = format!("por {}", self.order.label().to_lowercase());
         let agent = if self.agent == AgentFilter::All { "todos os agentes".to_string() } else { format!("só {}", self.agent.label()) };
+        let here = if self.here { ", só este espaço" } else { "" };
         let luna = if self.luna { "" } else { ", sem a Luna" };
 
-        format!("{density}, {grouped}, {order}, {agent}{luna}")
+        format!("{density}, {grouped}, {order}, {agent}{here}{luna}")
     }
 
-    /// The MCP's `set_setting` of `chat_list_density`, `chat_list_group`, `chat_list_order`, `chat_list_agent` and
-    /// `chat_list_luna`.
+    /// The MCP's `set_setting` of `chat_list_density`, `chat_list_group`, `chat_list_order`, `chat_list_agent`,
+    /// `chat_list_space` and `chat_list_luna`.
     pub(crate) fn set(&mut self, name: &str, value: &str) -> Result<String, String> {
         let unknown = || format!("ajuste desconhecido: {name} = {value}");
 
@@ -191,6 +194,8 @@ impl ListPrefs {
             ("chat_list_group", group) => (self.grouped, self.group) = (true, ListGroup::named(group).ok_or_else(unknown)?),
             ("chat_list_luna", "on" | "ligado" | "mostrar") => self.luna = true,
             ("chat_list_luna", "off" | "desligado" | "ocultar") => self.luna = false,
+            ("chat_list_space", "this" | "este" | "atual") => self.here = true,
+            ("chat_list_space", "all" | "todos") => self.here = false,
             ("chat_list_order", order) => self.order = ListOrder::named(order).ok_or_else(unknown)?,
             ("chat_list_agent", agent) => self.agent = AgentFilter::named(agent).ok_or_else(unknown)?,
             _ => return Err(unknown()),
@@ -201,7 +206,7 @@ impl ListPrefs {
 }
 
 /// Exibição's button at `rect` and its menu, which stays open while the list changes behind it; true when `display`
-/// changed. A dot on the button says a filter hides some agents' chats.
+/// changed. A dot on the button says a filter hides some agents' or spaces' chats.
 pub(super) fn display_button(ui: &mut egui::Ui, rect: Rect, display: &mut ListPrefs, look: &Look) -> bool {
     let response = ui.interact(rect, ui.scope_id().with("chat_display"), Sense::click()).on_hover_cursor(CursorIcon::PointingHand).tip("Exibição");
     let open = egui::Popup::is_id_open(ui.ctx(), egui::Popup::default_response_id(&response));
@@ -212,7 +217,7 @@ pub(super) fn display_button(ui: &mut egui::Ui, rect: Rect, display: &mut ListPr
 
     paint_menu_icon_sized(ui.painter(), MenuIcon::Sliders, rect.center(), look.soft, 16.0);
 
-    if display.agent != AgentFilter::All {
+    if display.agent != AgentFilter::All || display.here {
         ui.painter().circle_filled(rect.right_top() + Vec2::new(-6.0, 6.0), 3.0, ACCENT);
     }
 
@@ -228,7 +233,7 @@ pub(super) fn display_button(ui: &mut egui::Ui, rect: Rect, display: &mut ListPr
     *display != before
 }
 
-/// Densidade, Agrupar, Ordenar, Agente and Mostrar a Luna, each choice with the check on the current one.
+/// Densidade, Agrupar, Ordenar, Agente, Espaço and Mostrar a Luna, each choice with the check on the current one.
 fn display_menu(ui: &mut egui::Ui, display: &mut ListPrefs) {
     ui.spacing_mut().item_spacing.y = 0.0;
     ui.set_min_width(MENU_MIN + 30.0);
@@ -269,6 +274,15 @@ fn display_menu(ui: &mut egui::Ui, display: &mut ListPrefs) {
     for agent in AgentFilter::ALL {
         if menu_choice(ui, display.agent == agent, agent.label(), true) {
             display.agent = agent;
+        }
+    }
+
+    separator(ui);
+    heading(ui, "Espaço");
+
+    for (here, label) in [(false, "Todos os espaços"), (true, "Só este espaço")] {
+        if menu_choice(ui, display.here == here, label, true) {
+            display.here = here;
         }
     }
 
@@ -329,6 +343,9 @@ mod tests {
         // one that turned the groups off before they had kinds keeps them off
         let old: ListPrefs = serde_json::from_str(r#"{"by_space": false}"#).unwrap();
 
-        assert!(!old.grouped && old.luna);
+        assert!(!old.grouped && old.luna && !old.here);
+        // only the space on screen, or every one again
+        assert!(display.set("chat_list_space", "this").unwrap().contains("só Codex, só este espaço, sem a Luna") && display.here);
+        assert!(!display.set("chat_list_space", "todos").unwrap().contains("este espaço") && display.set("chat_list_space", "outro").is_err());
     }
 }

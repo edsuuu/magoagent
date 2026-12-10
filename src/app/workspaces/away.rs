@@ -8,6 +8,11 @@ use crate::app::floors::scope_key;
 use crate::app::workspaces::Workspace;
 use crate::prelude::*;
 
+/// Whether folder `cwd` is `root` or under it; never with either empty.
+fn inside(cwd: &str, root: &str) -> bool {
+    !root.trim().is_empty() && !cwd.trim().is_empty() && folder(cwd).zip(folder(root)).is_some_and(|(cwd, root)| cwd.starts_with(root))
+}
+
 impl DrawingApp {
     /// The drawing's file of scope `key` ("space", or "space#floor").
     pub(crate) fn scope_file(&self, key: &str) -> Option<PathBuf> {
@@ -50,14 +55,32 @@ impl DrawingApp {
     pub(crate) fn folder_space(&self, cwd: &str) -> Option<Workspace> {
         let here = self.current_space()?;
 
-        let inside =
-            |root: &str| !root.trim().is_empty() && !cwd.trim().is_empty() && folder(cwd).zip(folder(root)).is_some_and(|(cwd, root)| cwd.starts_with(root));
-
-        if inside(&here.root) {
+        if inside(cwd, &here.root) {
             return None;
         }
 
-        self.spaces.list.iter().filter(|w| w.id != here.id && inside(&w.root)).max_by_key(|w| w.root.len()).cloned()
+        self.spaces.list.iter().filter(|w| w.id != here.id && inside(cwd, &w.root)).max_by_key(|w| w.root.len()).cloned()
+    }
+
+    /// The chats kept without a workspace (an earlier build's) take one: the only one there is, else the one whose root
+    /// holds the chat's folder most closely. True when any did, and chats.json has to hear of it.
+    pub(crate) fn adopt_chats(&mut self) -> bool {
+        let spaces = &self.spaces.list;
+        let mut adopted = false;
+
+        for chat in self.chats.iter_mut().filter(|chat| chat.space.is_empty()) {
+            let home = match spaces.as_slice() {
+                [only] => Some(only),
+                spaces => spaces.iter().filter(|w| inside(&chat.cwd, &w.root)).max_by_key(|w| w.root.len()),
+            };
+
+            if let Some(home) = home {
+                chat.space = home.id.clone();
+                adopted = true;
+            }
+        }
+
+        adopted
     }
 
     /// Where a recruit born on screen was born, for the answer its Maestro reads: nothing with one workspace.

@@ -87,8 +87,8 @@ impl DrawingApp {
             act.display = Some(display.clone());
         }
 
-        // only the agents Exibição shows; the search over their names and last lines
-        let pool: Vec<&Entry> = entries.iter().filter(|entry| display.agent.keeps(&entry.program)).collect();
+        // only the agents and the spaces Exibição shows; the search over their names and last lines
+        let pool: Vec<&Entry> = entries.iter().filter(|entry| display.agent.keeps(&entry.program) && self.listed_here(entry, &display)).collect();
         let field = Rect::from_min_max(Pos2::new(inner.left() + 2.0, head + 20.0), Pos2::new(inner.right() - 2.0, head + 50.0));
 
         ui.painter().rect_filled(field, 8, look.hover);
