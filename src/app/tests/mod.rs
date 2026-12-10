@@ -51,6 +51,7 @@ mod panes;
 mod persist;
 mod props;
 mod session;
+mod setup;
 mod shapes;
 mod sidebar;
 mod spaces_away;

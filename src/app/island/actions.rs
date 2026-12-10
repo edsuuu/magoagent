@@ -207,7 +207,9 @@ impl DrawingApp {
     /// own changes stay as they are. The chat is the one shown (`chat_agent`).
     pub(crate) fn island_new_chat(&mut self, form: &NewForm, installed: &[Preset]) -> Result<String, String> {
         if installed.is_empty() {
-            return Err("Nenhum agente instalado: instale o claude ou o codex e volte aqui.".into());
+            self.open_setup();
+
+            return Err("Nenhum agente instalado: configure um na janela do MagoAgent.".into());
         }
 
         let base = form.folder.trim().to_string();

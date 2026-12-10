@@ -247,6 +247,8 @@ pub(crate) struct DrawingApp {
     pub(crate) maestro_note: Option<chat::code_comment::Note>,
     /// The agents installed here and when that was looked up (`installed_agents`).
     pub(crate) chat_installed: Option<(f64, Vec<Preset>)>,
+    /// "Configurar um agente", shown when none is installed (ui/setup.rs).
+    pub(crate) setup: crate::app::ui::setup::Setup,
     /// The chats' titles Haiku wrote, waiting to be put on them (chat/direct/title.rs).
     pub(crate) chat_titles: chat::direct::ChatTitles,
     /// The direct chats (chat/direct.rs), the answers being written, and the form of a new one.

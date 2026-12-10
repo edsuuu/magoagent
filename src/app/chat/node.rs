@@ -476,7 +476,7 @@ impl DrawingApp {
         let installed = self.installed_agents();
 
         if installed.is_empty() {
-            self.toast("Nenhum agente instalado: instale o claude ou o codex e volte aqui.");
+            self.open_setup();
 
             return;
         }

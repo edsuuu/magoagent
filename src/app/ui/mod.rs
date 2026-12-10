@@ -18,6 +18,7 @@ pub(crate) mod nodes;
 pub(crate) mod palette;
 mod properties;
 pub(crate) mod settings;
+pub(crate) mod setup;
 pub(crate) mod sidebar;
 pub(crate) mod titlebar;
 mod toolbar;
