@@ -1,13 +1,17 @@
 //! Dúvidas: first "Esperando você", a card per agent of any space that waits on the person (its name, its space, what
 //! it asks and the buttons that answer it there, and Abrir); then a section per agent (its name, its space and its git
-//! branch, folds), each of its questions a card that folds too: the question, the agent's recommendation apart (information that folds, not a button), the answers it suggests as
-//! buttons and a box for the person's; then Enviar respondidas, Enviar todas and Descartar. On the canvas it is one of
+//! branch, folds), each of its questions a card that folds too: the question, the agent's recommendation apart
+//! (information that folds, not a button), the answers it suggests as buttons and a box for the person's; then Enviar respondidas, Enviar todas and Descartar. On the canvas it is one of
 //! the right panels; over the chat it opens on top of the conversation, the same panel.
 
+use crate::app::chat::decide::CLICK_GUARD;
 use crate::app::chat::list::Answer;
 use crate::app::ui::agents::AgentRow;
 use crate::prelude::*;
 use std::sync::Arc;
+
+/// An answer with more letters than this has its card's buttons one a line.
+const LONG_ANSWER: usize = 40;
 
 /// What the panel's buttons asked for: (agent, what).
 enum DoubtAction {
@@ -59,24 +63,25 @@ impl DrawingApp {
         self.space_name(&self.row_space(row))
     }
 
-    /// The agents of every space that wait on the person, each with what it asks and how to answer it from here: the
-    /// answers of its ask or of the menu on its terminal's screen (`row_answers`), or Permitir and Negar for a permission
-    /// its hook holds.
-    pub(crate) fn pending(&self, time: f64) -> Vec<Pending> {
+    /// The agents of every space that wait on the person, each with what it asks and how to answer it from here:
+    /// Permitir and Negar for a permission its hook holds (the newest thing it asks, over a menu still on its screen), else
+    /// the answers of its ask or of the menu on its terminal's screen (`row_answers`). `time`: the panel's, drawing them
+    /// (an ask's guard counts from it); none when they are only listed.
+    pub(crate) fn pending(&self, time: Option<f64>) -> Vec<Pending> {
         let rows = self.agent_rows().into_iter().filter(|row| self.calls_you(row));
 
         rows.map(|row| {
             let held = self.hooks.pending.iter().find(|(event, _)| event.id == row.id).map(|(event, _)| event.what.clone());
-            let (mut answers, guarded) = self.row_answers(&row.id, time);
 
-            if answers.is_empty() && held.is_some() {
-                answers = vec![("Permitir".into(), true, Answer::Allow(true)), ("Negar".into(), false, Answer::Allow(false))];
-            }
+            let (answers, guarded) = match held {
+                Some(_) => (vec![("Permitir".into(), true, Answer::Allow(true)), ("Negar".into(), false, Answer::Allow(false))], false),
+                None => self.row_answers(&row.id, time),
+            };
 
             Pending {
                 name: self.agent_label(&row.id),
                 space: self.row_space_name(&row),
-                line: self.waiting_line(&row.id).or(held).unwrap_or_else(|| "Precisa de você".into()),
+                line: held.or_else(|| self.waiting_line(&row.id)).unwrap_or_else(|| "Precisa de você".into()),
                 id: row.id,
                 answers,
                 guarded,
@@ -96,25 +101,59 @@ impl DrawingApp {
         }
     }
 
-    /// The MCP's `demands` with `choice`: one of the answers agent `id`'s card offers, by its text or its number (from 1).
+    /// The MCP's `demands` with `choice`: one of the answers agent `id`'s card offers, by its text, else by its number
+    /// (from 1). Says what was picked and for what, and the question that comes next when the ask has more.
     pub(crate) fn answer_choice(&mut self, id: &str, choice: &str) -> Result<String, String> {
         let name = self.agent_label(id);
-        let pending = self.pending(self.now).into_iter().find(|agent| agent.id == id).ok_or_else(|| format!("{name} não espera por você."))?;
+        let pending = self.pending(None).into_iter().find(|agent| agent.id == id).ok_or_else(|| format!("{name} não espera por você."))?;
         let wanted = choice.trim().to_lowercase();
-        let by_number = wanted.parse::<usize>().ok().and_then(|number| number.checked_sub(1));
-        let found = pending.answers.iter().enumerate().find(|(index, (label, ..))| label.to_lowercase() == wanted || by_number == Some(*index));
+        let by_text = pending.answers.iter().find(|(label, ..)| label.to_lowercase() == wanted);
+        let by_number = || wanted.parse::<usize>().ok().and_then(|number| pending.answers.get(number.checked_sub(1)?));
 
-        match found {
-            Some((_, (_, _, answer))) => self.answer_pending(id, *answer),
-            None if pending.answers.is_empty() => Err(format!("{name} não tem opções para escolher daqui: abra a conversa dele.")),
-            None => Err(format!("{name} não tem a opção {choice}. Opções: {}.", pending.choices())),
+        let Some((label, _, answer)) = by_text.or_else(by_number) else {
+            return Err(match pending.answers.is_empty() {
+                true => format!("{name} não tem opções para escolher daqui: abra a conversa dele."),
+                false => format!("{name} não tem a opção {choice}. Opções: {}.", pending.choices()),
+            });
+        };
+
+        let held = self.hooks.pending.iter().any(|(event, _)| event.id == id);
+        let said = self.answer_pending(id, *answer)?;
+
+        // the hook's answer already says what was allowed or denied
+        if held {
+            return Ok(said);
         }
+
+        // an ask with more questions shows the next one
+        let next = matches!(answer, Answer::Pick(_)).then(|| self.waiting_line(id)).flatten();
+        let next = next.map(|question| format!(" Falta responder: {question}")).unwrap_or_default();
+
+        Ok(format!("{name}: {label} ({}).{next}", pending.line))
     }
 
-    /// "Esperando você": a card per agent of `pending`. True when there is any.
+    /// "Esperando você": a card per agent of `pending`, each button under its agent's id. The buttons take no click for
+    /// `CLICK_GUARD` after the cards change (one came, left or asks something else: what is under the pointer moved) and
+    /// after an answer (a second click would land on the card that took its place, or on the next menu of the same
+    /// terminal); an ask's own guard holds its answers too. True when there is any card.
     fn pending_cards(&mut self, ui: &mut egui::Ui) -> bool {
         let (colors, dark) = (self.colors(), self.dark());
-        let pending = self.pending(ui.input(|input| input.time));
+        let time = ui.input(|input| input.time);
+        let pending = self.pending(Some(time));
+        let shown: Vec<(String, String)> = pending.iter().map(|agent| (agent.id.clone(), agent.line.clone())).collect();
+        let guard = egui::Id::unique("pending_cards_guard");
+
+        let since = ui.data_mut(|data| {
+            let state = data.get_temp_mut_or_insert_with(guard, || (Vec::new(), time));
+
+            if state.0 != shown {
+                *state = (shown, time);
+            }
+
+            state.1
+        });
+
+        let held_back = time - since < CLICK_GUARD;
         let mut action: Option<(String, Option<Answer>)> = None;
 
         if pending.is_empty() {
@@ -124,25 +163,36 @@ impl DrawingApp {
         ui.label(egui::RichText::new("Esperando você").size(12.0).strong().color(colors.muted));
 
         for agent in &pending {
-            super::card(ui, dark, |ui| {
-                ui.spacing_mut().item_spacing.y = 6.0;
-                let space = if agent.space.is_empty() { String::new() } else { format!("   espaço {}", agent.space) };
+            ui.push_id(&agent.id, |ui| {
+                super::card(ui, dark, |ui| {
+                    ui.spacing_mut().item_spacing.y = 6.0;
+                    let space = if agent.space.is_empty() { String::new() } else { format!("   espaço {}", agent.space) };
 
-                ui.label(header_text(ui, &[(&agent.name, 13.5, colors.text), (&space, 12.0, colors.code)]));
-                ui.add(egui::Label::new(egui::RichText::new(&agent.line).size(13.0).color(colors.text)).wrap());
+                    ui.label(header_text(ui, &[(&agent.name, 13.5, colors.text), (&space, 12.0, colors.code)]));
+                    ui.add(egui::Label::new(egui::RichText::new(&agent.line).size(13.0).color(colors.text)).wrap());
 
-                ui.horizontal_wrapped(|ui| {
-                    for (label, main, answer) in &agent.answers {
-                        let text = egui::RichText::new(label).size(12.5);
-                        let button = egui::Button::new(if *main { text.strong() } else { text });
+                    let buttons = |ui: &mut egui::Ui| {
+                        for (label, main, answer) in &agent.answers {
+                            let text = egui::RichText::new(label).size(12.5);
+                            let button = egui::Button::new(if *main { text.strong() } else { text });
 
-                        if ui.add_enabled(!agent.guarded, button).clicked() {
-                            action = Some((agent.id.clone(), Some(*answer)));
+                            if ui.add_enabled(!held_back && !agent.guarded, button).clicked() {
+                                action = Some((agent.id.clone(), Some(*answer)));
+                            }
                         }
-                    }
 
-                    if ui.button(egui::RichText::new("Abrir").size(12.5)).on_hover_text("Vai até o agente, no espaço dele").clicked() {
-                        action = Some((agent.id.clone(), None));
+                        let open = egui::Button::new(egui::RichText::new("Abrir").size(12.5));
+
+                        if ui.add_enabled(!held_back, open).on_hover_text("Vai até o agente, no espaço dele").clicked() {
+                            action = Some((agent.id.clone(), None));
+                        }
+                    };
+
+                    // a long answer wraps inside its button: one a line, a wrapped row would leave a gap under it
+                    if agent.answers.iter().any(|(label, ..)| label.chars().count() > LONG_ANSWER) {
+                        ui.vertical(buttons);
+                    } else {
+                        ui.horizontal_wrapped(buttons);
                     }
                 });
             });
@@ -150,13 +200,15 @@ impl DrawingApp {
             ui.add_space(6.0);
         }
 
-        // the buttons take clicks once the guard is over
-        if pending.iter().any(|agent| agent.guarded) {
+        // the buttons take clicks once the guards are over
+        if held_back || pending.iter().any(|agent| agent.guarded) {
             ui.ctx().request_repaint();
         }
 
         match action.filter(|_| super::live(ui)) {
             Some((id, Some(answer))) => {
+                ui.data_mut(|data| data.get_temp_mut_or_insert_with(guard, || (Vec::<(String, String)>::new(), time)).1 = time);
+
                 if let Err(why) = self.answer_pending(&id, answer) {
                     self.toast(why);
                 }

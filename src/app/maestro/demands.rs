@@ -426,7 +426,7 @@ impl DrawingApp {
             other => return Err(format!("answer é allow ou deny, não {other}.")),
         }
 
-        let pending = self.pending(self.now);
+        let pending = self.pending(None);
 
         if !choice.trim().is_empty() {
             let only = || if let [agent] = &pending[..] { Some(agent.id.clone()) } else { None };
