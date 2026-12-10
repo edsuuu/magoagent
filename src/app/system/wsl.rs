@@ -30,9 +30,18 @@ pub(crate) enum AgentCli {
     Wsl(WslDistro, String),
 }
 
-/// The bridge's variables a WSL agent needs, and back to the Windows exe it runs (the scene's path translated).
-const CROSSING: [&str; 7] =
-    ["MAGOAGENT_BRIDGE", "MAGOAGENT_TOKEN", "MAGOAGENT_TERMINAL_ID", "MAGOAGENT_TERMINAL_NAME", "MAGOAGENT_CHAT_ID", "MAGOAGENT_OWN", "MAGOAGENT_SCENE/p"];
+/// The bridge's variables a WSL agent needs, and back to the Windows exe it runs (the scene's path translated), plus how
+/// long a headless Claude Code waits for its background agents (`chat_env`).
+const CROSSING: [&str; 8] = [
+    "MAGOAGENT_BRIDGE",
+    "MAGOAGENT_TOKEN",
+    "MAGOAGENT_TERMINAL_ID",
+    "MAGOAGENT_TERMINAL_NAME",
+    "MAGOAGENT_CHAT_ID",
+    "MAGOAGENT_OWN",
+    "MAGOAGENT_SCENE/p",
+    "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS",
+];
 
 /// The probe's marker: what a profile prints before it is not the probe's.
 const MARK: &str = "MAGOAGENT-WSL";
@@ -507,9 +516,11 @@ mod tests {
         assert!(args[6].starts_with("PATH=") && args[6].ends_with(":/home/eu/.local/bin:/usr/bin"), "{}", args[6]);
         assert_eq!(wsl_args(&ubuntu(), None)[2], "--exec");
 
+        // a chat's agents in WSL are not stopped after 10 minutes either: that variable crosses too
         assert_eq!(
             wslenv(None),
-            "MAGOAGENT_BRIDGE:MAGOAGENT_TOKEN:MAGOAGENT_TERMINAL_ID:MAGOAGENT_TERMINAL_NAME:MAGOAGENT_CHAT_ID:MAGOAGENT_OWN:MAGOAGENT_SCENE/p"
+            "MAGOAGENT_BRIDGE:MAGOAGENT_TOKEN:MAGOAGENT_TERMINAL_ID:MAGOAGENT_TERMINAL_NAME:MAGOAGENT_CHAT_ID:MAGOAGENT_OWN:MAGOAGENT_SCENE/p:\
+             CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"
         );
 
         assert!(wslenv(Some("USERPROFILE/p:MAGOAGENT_TOKEN/u")).starts_with("USERPROFILE/p:MAGOAGENT_TOKEN/u:MAGOAGENT_BRIDGE:MAGOAGENT_TERMINAL_ID"));

@@ -298,7 +298,10 @@ impl DrawingApp {
             None
         };
 
-        if said.is_some() {
+        // a run that waited for agents in the background ends with an empty `result` of its own, after the answer
+        let empty = matches!(&said, Some(Ok(words)) if words.is_empty());
+
+        if said.is_some() && !(empty && ask.answer.is_some()) {
             ask.answer = said;
         }
     }
@@ -343,6 +346,23 @@ mod tests {
         let id = app.chat_agent.clone().unwrap();
 
         (app, id)
+    }
+
+    #[test]
+    fn the_empty_result_that_ends_a_run_with_background_agents_does_not_erase_the_answer() {
+        let (mut app, id) = app_with_chat();
+        let (reply, answer) = channel();
+
+        app.ask_chat(&id, "t1", "Sábia", "oi", reply);
+        app.ask_sent(0);
+
+        // what Claude Code prints when the agents it left in the background end: three `result`s, the last one empty
+        for words in ["chamei os agentes", "os agentes terminaram", ""] {
+            app.chat_heard(&id, &json!({ "type": "result", "is_error": false, "result": words }), false);
+        }
+
+        app.chat_asks_tick(&Context::default());
+        assert_eq!(answer.try_recv(), Ok(Ok("os agentes terminaram".to_string())));
     }
 
     #[test]
