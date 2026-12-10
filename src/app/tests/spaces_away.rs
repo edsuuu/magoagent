@@ -65,6 +65,20 @@ fn a_recruit_is_born_in_the_workspace_of_the_chats_folder_even_off_view() {
 
     assert_eq!((key.as_str(), spec.cwd.as_str()), (home.as_str(), folder.as_str()));
     assert_eq!(app.recruit_boss.get(&id), Some(&boss));
+    // a recruit in chat mode is of the space it was born in, not of the one on screen
+    let (reply, said) = std::sync::mpsc::channel();
+
+    app.apply_agent_command(UiCommand::Recruit {
+        from: boss.clone(),
+        name: "Pena".into(),
+        command: "claude \"y\"".into(),
+        worktree: false,
+        mode: Some(AgentMode::Chat),
+        reply,
+    });
+
+    said.recv().unwrap().unwrap();
+    assert_eq!(app.chats.iter().find(|chat| chat.name == "Pena").map(|chat| chat.space.as_str()), Some(home.as_str()));
     // in that space's drawing, under the chat's card there, roped to it
     app.switch_space(&home).unwrap();
     let card = app.chat_node(&boss).expect("the chat's card in INV-163");

@@ -267,6 +267,7 @@ fn a_chat_asks_the_chat_it_is_roped_to_over_tcp_by_a_token_of_its_own() {
     assert_eq!(env["MAGOAGENT_CHAT_ID"], asker);
     assert_eq!((env["MAGOAGENT_TERMINAL_ID"].as_str(), env["MAGOAGENT_TERMINAL_NAME"].as_str()), ("", "Luna (Sábia · projeto)"));
     assert!(token != app.bridge.as_ref().unwrap().token && env.contains_key("PATH"));
+    assert_eq!(env["CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS"], "0", "agents left in the background are not stopped after 10 minutes");
     // the token says which chat speaks: it cannot speak for another, and need not say who it is
     let request = json!({ "cmd": "ask", "name": "Luna (Fantasma · projeto)", "text": "tudo certo?", "timeout": 20 });
     let wait = std::time::Duration::from_secs(20);

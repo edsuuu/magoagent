@@ -97,7 +97,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
 
     // a terminal of a workspace off view sees its own drawing (as it left the screen), and only
     // reads and talks: what changes the drawing or a page waits for its workspace to be open.
-    // A chat belongs to no workspace: it always works on the canvas shown
+    // A chat belongs to no workspace: it builds on the canvas shown, and finds names in its card's space first (`home`)
     // ponytail: those nodes are frozen while off view (a note its MCP writes shows on return); upgrade: re-read the space's file on change
     let (nodes, away, chat) = {
         let shared = locked(shared);
@@ -141,17 +141,26 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
     }
 
     let elsewhere = |name: &str, kind: NodeKind| if roaming { find_away(&locked(shared).away, who, name, kind) } else { None };
+    // a chat that sees the whole canvas shown (its card off view, or roped to nothing here) means its own team first:
+    // what its card is roped to in its space off view, before a namesake of another space on screen
+    // ponytail: names only, so a node on screen with the name of one of its own is out of its reach; upgrade: take a node's id or a space in `name`
+    let sees_all = chat.is_some() && chat::outside(&nodes, from);
+    let home = |name: &str, kind: NodeKind| if sees_all { find_roped(&locked(shared).away, who, name, kind) } else { None };
+
     // what only reads or talks reaches a space off view
-    let reach = |name: &str, kind: NodeKind| find(&nodes, from, name, kind).or_else(|why| elsewhere(name, kind).map(|(_, node)| node).ok_or(why));
+    let reach = |name: &str, kind: NodeKind| match home(name, kind) {
+        Some((_, node)) => Ok(node),
+        None => find(&nodes, from, name, kind).or_else(|why| elsewhere(name, kind).map(|(_, node)| node).ok_or(why)),
+    };
+
+    let off = |(space, node): (String, Node)| {
+        format!("\"{}\" está no espaço \"{space}\", fora da tela: abra-o (workspaces switch) para usar {}.", node.name, cmd.replace('_', " "))
+    };
 
     // what changes the drawing or drives a page needs it on screen: found off view, the answer says where it is
-    let shown = |name: &str, kind: NodeKind| {
-        find(&nodes, from, name, kind).map_err(|why| match elsewhere(name, kind) {
-            Some((space, node)) => {
-                format!("\"{}\" está no espaço \"{space}\", fora da tela: abra-o (workspaces switch) para usar {}.", node.name, cmd.replace('_', " "))
-            }
-            None => why,
-        })
+    let shown = |name: &str, kind: NodeKind| match home(name, kind) {
+        Some(found) => Err(off(found)),
+        None => find(&nodes, from, name, kind).map_err(|why| elsewhere(name, kind).map_or(why, off)),
     };
 
     let handle_of = |node: &Node| locked(shared).terminals.get(&node.id).cloned().ok_or("esse terminal não está rodando");
@@ -175,10 +184,18 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
 
     match request["cmd"].as_str().unwrap_or_default() {
         "list" => {
-            let mut out = describe(&nodes, from, shared);
             let mut spaces: Vec<(String, Vec<Node>)> = if roaming { locked(shared).away.values().cloned().collect() } else { Vec::new() };
 
             spaces.sort_by(|a, b| a.0.cmp(&b.0));
+            // such a chat lists the space of its card first: its team is there, not on screen
+            let home = spaces.iter().position(|(_, nodes)| sees_all && nodes.iter().any(|n| n.id == who)).map(|i| spaces.remove(i));
+
+            let mut out = match home {
+                Some((space, team)) => {
+                    format!("Seu espaço \"{space}\" (fora da tela):\n{}\n\nNa tela:\n{}", describe(&team, who, shared), describe(&nodes, from, shared))
+                }
+                None => describe(&nodes, from, shared),
+            };
 
             for (space, nodes) in spaces {
                 // by the ropes of the chat's card there, when it has one
