@@ -270,11 +270,18 @@ impl DrawingApp {
     /// is by a token of its own (mcp/bridge/mod.rs `authorize`; it lasts while the answer runs) and
     /// `magoagent` on its PATH. It is no terminal (an app started from a canvas terminal would hand
     /// that terminal's id down), and what it draws through the MCP is signed by the Maestro.
+    ///
+    /// A headless Claude Code stops the agents it left in the background after 10 minutes of waiting for them;
+    /// `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` has it wait until they end.
+    // ponytail: the chat shows as working (new messages in line) until its background agents end, with Esc as the only
+    // limit; a ceiling in Ajustes if one that hangs gets in the way.
     pub(crate) fn chat_env(&self, id: &str) -> Vec<(String, String)> {
         let name = self.chats.iter().find(|c| c.id == id).map(|c| self.maestro_name(&c.name)).unwrap_or_default();
 
         let mut env =
             vec![("MAGOAGENT_CHAT_ID".to_string(), id.to_string()), ("MAGOAGENT_TERMINAL_ID".into(), String::new()), ("MAGOAGENT_TERMINAL_NAME".into(), name)];
+
+        env.push(("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS".into(), "0".into()));
 
         // a recruit recruits no one: its MCP leaves recruit_agent out (mcp/mod.rs)
         if self.is_recruit_chat(id) {
