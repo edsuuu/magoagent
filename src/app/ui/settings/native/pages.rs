@@ -149,7 +149,13 @@ impl DrawingApp {
         vec![group(
             "NAVEGAÇÃO E EDITOR",
             vec![
-                choice("wheel", "Dispositivo", "Automático: a roda de um mouse dá zoom e o touchpad move o canvas.", &["Automático", "Trackpad", "Mouse"], wheel),
+                choice(
+                    "wheel",
+                    "Dispositivo",
+                    "Automático: a roda de um mouse dá zoom e o touchpad move o canvas.",
+                    &["Automático", "Trackpad", "Mouse"],
+                    wheel,
+                ),
                 stepper("zoom_step", "Passo do zoom", "O quanto cada passo da roda muda o zoom.", i64::from(prefs.zoom_step), (2, 50), "%"),
                 toggle("ligatures", "Ligaduras no código", "=>, != e :: como um só sinal na Árvore de Arquivos.", prefs.ligatures),
                 text(
@@ -287,7 +293,8 @@ impl DrawingApp {
             ],
         ));
 
-        let hint = format!("Os agentes do app não guardam trabalho em {}, que pode sumir ao reiniciar: usam a pasta do projeto.", settings::agents::temp_names());
+        let hint =
+            format!("Os agentes do app não guardam trabalho em {}, que pode sumir ao reiniciar: usam a pasta do projeto.", settings::agents::temp_names());
 
         groups.push(group(
             "ONDE OS AGENTES TRABALHAM",
