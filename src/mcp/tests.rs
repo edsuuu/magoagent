@@ -641,6 +641,18 @@ fn windows_an_agent_stacks_go_around_it() {
 /// The memory is read when the MCP asks, on the action's own thread (no monitor scanning the processes every 2 s the
 /// whole session, from the interface's frame).
 #[test]
+fn performance_is_measured_when_asked_off_the_interface_thread() {
+    let mut app = crate::app::DrawingApp::default();
+    let job = app.act_later("performance", &json!({})).expect("the processes are read by a job, not the frame");
+    let report = std::thread::spawn(job).join().unwrap().unwrap();
+
+    // the app's own CPU and memory, read twice from the system
+    assert!(report.starts_with("MagoAgent: CPU ") && report.lines().next().is_some_and(|line| line.ends_with(" MiB")), "{report}");
+    assert!(!report.contains("indisponível") && !report.contains("medindo"), "{report}");
+    assert!(report.contains("Quadros: ainda sem leitura"), "no frame was painted: {report}");
+}
+
+#[test]
 fn memory_is_measured_when_asked_off_the_interface_thread() {
     let mut app = crate::app::DrawingApp::default();
     let job = app.act_later("memory", &json!({})).expect("the memory goes by a job, not the frame");

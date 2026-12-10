@@ -74,6 +74,8 @@ pub(crate) enum Icon {
     Diff,
     /// A question mark in a circle: Dúvidas.
     Question,
+    /// A heartbeat's line: Desempenho.
+    Pulse,
 }
 
 /// How far a corner of an icon's stroke curves away from its point (or half the shorter side, when less).
@@ -485,6 +487,7 @@ pub(crate) fn paint_icon(p: &Painter, icon: Icon, c: Pos2, color: Color32) {
             line(&[(-2.5, -7.0), (-2.5, 5.0)]);
             line(&[(2.5, -5.0), (2.5, 7.0)]);
         }
+        Icon::Pulse => line(&[(-7.5, 0.5), (-4.0, 0.5), (-1.5, -6.0), (1.5, 6.0), (4.0, 0.5), (7.5, 0.5)]),
         Icon::Monitor => {
             rect(-7.0, -5.5, 14.0, 9.5, 2);
             line(&[(-3.0, 6.5), (3.0, 6.5)]);

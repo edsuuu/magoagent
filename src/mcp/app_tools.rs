@@ -68,6 +68,11 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({ "name": "memory", "description": "Mostra a memória do MagoAgent e dos processos dos agentes por terminal.", "inputSchema": { "type": "object", "properties": {} } }),
         json!({
+            "name": "performance",
+            "description": "O desempenho agora, o mesmo do painel Desempenho (panel performance o abre): a CPU (em % de um núcleo, medida por meio segundo) e a memória do MagoAgent e dos processos de cada terminal, os quadros pintados por segundo com o tempo médio e o pior de um quadro, e as leituras da cena por segundo. Para saber qual terminal pesa antes de recrutar mais um agente.",
+            "inputSchema": { "type": "object", "properties": {} },
+        }),
+        json!({
             "name": "ide_folder",
             "description": "Abre uma pasta na Árvore de Arquivos do canvas, ampliada, com o painel de código (usa a árvore que já está nela, ou cria uma), e devolve a estrutura de pastas e arquivos (3 níveis).",
             "inputSchema": { "type": "object", "properties": { "path": { "type": "string" } }, "required": ["path"] },
@@ -434,9 +439,9 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "panel",
-            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas, com o diff colorido, a busca por nome ou trecho de código e a revisão) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review worktrees.",
+            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas, com o diff colorido, a busca por nome ou trecho de código e a revisão) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel), ou performance (Desempenho: a CPU e a memória do app e de cada terminal, os quadros por segundo e as leituras da cena, ao vivo; os números em si ficam na ferramenta performance). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review worktrees.",
             "inputSchema": { "type": "object", "properties": {
-                "name": { "type": "string", "enum": ["changes", "commands", "note", "doubts"] },
+                "name": { "type": "string", "enum": ["changes", "commands", "note", "performance", "doubts"] },
                 "open": { "type": "boolean" },
                 "width": { "type": "number", "description": "a largura do painel em pixels (de 300 até deixar 360 ao canvas); 0 volta à padrão" },
                 "worktree": name("Alterações: o worktree a mostrar (nome da pasta, ramo ou caminho); todos: as Árvores do canvas"),

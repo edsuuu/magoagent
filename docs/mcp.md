@@ -541,6 +541,12 @@ Mostra a memória do MagoAgent e dos processos dos agentes por terminal.
 
 Sem parâmetros.
 
+### `performance`
+
+O desempenho agora, o mesmo do painel Desempenho (panel performance o abre): a CPU (em % de um núcleo, medida por meio segundo) e a memória do MagoAgent e dos processos de cada terminal, os quadros pintados por segundo com o tempo médio e o pior de um quadro, e as leituras da cena por segundo. Para saber qual terminal pesa antes de recrutar mais um agente.
+
+Sem parâmetros.
+
 ## Chats
 
 ### `chat_new`
