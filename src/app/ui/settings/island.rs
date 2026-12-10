@@ -46,9 +46,45 @@ impl DrawingApp {
             self.prefs.island_compact_after = COMPACT_AFTER[i];
         }
 
+        self.settings_island_tabs(ui, k);
+
         #[cfg(target_os = "linux")]
         if crate::app::island::gnome::wanted() {
             self.settings_gnome_cursor(ui, k);
+        }
+    }
+
+    /// The order of the buttons at the top of the open island, one row each with ▲ ▼ (the same arrows as the quick
+    /// starts of Ajustes › Terminal).
+    fn settings_island_tabs(&mut self, ui: &mut egui::Ui, k: &K) {
+        title(ui, k, "BOTÕES DO TOPO");
+        note(ui, k, "A ordem dos botões no topo da ilha aberta. GitHub e Spotify só aparecem com a integração ligada.");
+        let mut order = ISLAND_TABS.to_vec();
+        let mut moved = None;
+
+        order.sort_by_key(|tab| self.prefs.island_tabs.iter().position(|name| name == tab).unwrap_or(usize::MAX));
+
+        for (index, tab) in order.iter().enumerate() {
+            let name = ISLAND_TAB_NAMES[ISLAND_TABS.iter().position(|each| each == tab).unwrap_or(0)];
+
+            row(ui, k, name, "", |ui| {
+                if ghost_button(ui, k, Glyph::Chevron(false), &format!("Mover {name} para a direita"), index + 1 < order.len(), false).clicked() {
+                    moved = Some(index + 1);
+                }
+
+                // the two chevrons side by side, as one control
+                ui.add_space(-6.0);
+
+                if ghost_button(ui, k, Glyph::Chevron(true), &format!("Mover {name} para a esquerda"), index > 0, false).clicked() {
+                    moved = Some(index);
+                }
+            });
+        }
+
+        // the tab at `at` trades places with the one before it
+        if let Some(at) = moved {
+            order.swap(at - 1, at);
+            self.prefs.island_tabs = order.into_iter().map(String::from).collect();
         }
     }
 
