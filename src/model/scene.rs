@@ -84,6 +84,10 @@ pub(crate) struct Folders {
 /// nothing changes.
 pub(crate) const FRAME_RATES: [u16; 5] = [30, 60, 120, 144, 240];
 
+/// The open island's tabs in their default order, by name, and what Ajustes › Ilha calls them.
+pub(crate) const ISLAND_TABS: [&str; 6] = ["home", "chat", "chats", "github", "music", "new"];
+pub(crate) const ISLAND_TAB_NAMES: [&str; 6] = ["Início", "Chat atual", "Conversas", "GitHub", "Spotify", "Chat novo (+)"];
+
 /// Main menu → Preferências, remembered between launches.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
@@ -179,6 +183,9 @@ pub(crate) struct Prefs {
     pub(crate) island_sound: bool,
     /// The folders the island's "+" offers, most recent first (app/island/forms.rs).
     pub(crate) island_projects: Vec<String>,
+    /// The order of the open island's tabs (Ajustes › Ilha), by name (`island::native::tab_name`): one missing keeps its
+    /// default place after these, an unknown name is passed over.
+    pub(crate) island_tabs: Vec<String>,
     /// Volume of the island's sounds (0.0 to 0.2; default 0.1).
     pub(crate) island_volume: f32,
     /// Seconds before the open island folds after the pointer leaves.
@@ -343,6 +350,7 @@ impl Default for Prefs {
             note_lift_width: None,
             island_sound: true,
             island_projects: Vec::new(),
+            island_tabs: ISLAND_TABS.map(String::from).to_vec(),
             island_volume: 0.1,
             island_close_after: 15,
             island_compact_after: 60,

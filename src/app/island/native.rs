@@ -486,7 +486,7 @@ impl DrawingApp {
             feed,
             hidden,
             lines: view.lines.iter().map(|line| line_out(line, chips_of(&line.id))).collect(),
-            tabs: header_tabs(&view.lines).into_iter().map(|(tab, _, _, tip)| TabOut { tab: tab_name(tab), tip }).collect(),
+            tabs: header_tabs(&view.lines, &view.tab_order).into_iter().map(|(tab, _, _, tip)| TabOut { tab: tab_name(tab), tip }).collect(),
             tab: tab_name(island.tab),
             settings: island.settings,
             focus: view.focus.clone(),
@@ -976,6 +976,32 @@ mod tests {
         let json = serde_json::to_value(&snapshot).unwrap();
 
         assert!(json["lines"][0]["mago"].is_string() && json["closeAfter"].is_number(), "camelCase for Swift: {json}");
+    }
+
+    /// The header's tabs follow `Prefs.island_tabs`, in egui and in Swift: a tab it leaves out keeps its default
+    /// place after the named ones, an unknown name is passed over, and a file without the key has today's order.
+    #[test]
+    fn the_island_tabs_follow_the_order_in_the_preferences() {
+        let names = |order: &[&str]| {
+            let order: Vec<String> = order.iter().map(|name| name.to_string()).collect();
+
+            header_tabs(&[], &order).into_iter().map(|(tab, ..)| tab_name(tab)).collect::<Vec<_>>()
+        };
+
+        assert_eq!(names(&ISLAND_TABS), ["home", "chat", "chats", "new"], "GitHub and Spotify only with their integration");
+        assert_eq!(names(&["new", "xyz", "chats"]), ["new", "chats", "home", "chat"]);
+        assert_eq!(names(&[]), ["home", "chat", "chats", "new"]);
+        assert_eq!(serde_json::from_str::<Prefs>("{}").unwrap().island_tabs, ISLAND_TABS);
+
+        let mut app = DrawingApp::default();
+
+        app.prefs.island = true;
+        app.prefs.island_tabs = vec!["chats".into(), "home".into()];
+        assert_eq!(app.native_island_snapshot().tabs.iter().map(|tab| tab.tab).collect::<Vec<_>>(), ["chats", "home", "chat", "new"]);
+        let set = |app: &mut DrawingApp, value: &str| app.act("set_setting", &json!({ "name": "island_tabs", "value": value }));
+
+        assert!(set(&mut app, "new, home").is_ok() && set(&mut app, "casa").is_err());
+        assert_eq!(app.prefs.island_tabs, ["new", "home"]);
     }
 
     /// The island's one chat carries the chat's own chips, as the big chat's; a session outside the app has none.
