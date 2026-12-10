@@ -6,6 +6,7 @@ use crate::app::chat::direct::folder;
 use crate::prelude::*;
 use std::path::Path;
 mod chats;
+mod command;
 mod dictionary;
 mod email;
 mod files;

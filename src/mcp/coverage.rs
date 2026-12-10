@@ -38,7 +38,7 @@ fn app_action(action: AppAction) -> Cover {
         AppAction::Redo => Valued("history", "action", "redo"),
         AppAction::SelectAll => Valued("command", "action", "select_all"),
         AppAction::Duplicate => Valued("command", "action", "duplicate"),
-        AppAction::ClearCanvas => Tool("clear_canvas"),
+        AppAction::ClearCanvas => Valued("command", "action", "clear"),
         AppAction::Group => Valued("canvas_group", "action", "create"),
         AppAction::Ungroup => Valued("canvas_group", "action", "ungroup"),
         AppAction::Lock => Valued("command", "action", "lock_selection"),
@@ -63,6 +63,7 @@ fn global_action(action: GlobalAction) -> Cover {
         GlobalAction::OpenChat => Valued("set_setting", "name", "island_page"),
         // the agent that waits for the person, shown on the canvas instead of on the island
         GlobalAction::GoToAlert => Valued("sidebar", "action", "next"),
+        // near it, not the same: the canvas centered on the terminal the agent names, where the keys take the island's
         GlobalAction::JumpToTerminal => Tool("focus_canvas"),
         GlobalAction::NextPill | GlobalAction::PreviousPill => {
             Uncovered("It moves the keyboard's mark along the island's pills; an agent names the one it wants (chat_open, focus_canvas).")
@@ -78,6 +79,7 @@ fn command(command: Command) -> Cover {
         Command::Open => Tool("open_file"),
         Command::Connect => Tool("connect"),
         Command::Disconnect => Tool("disconnect"),
+        Command::Group => Valued("canvas_group", "action", "create"),
         Command::DarkMode
         | Command::Export
         | Command::Undo
@@ -92,7 +94,6 @@ fn command(command: Command) -> Cover {
         | Command::Tool(_)
         | Command::Duplicate
         | Command::Delete
-        | Command::Group
         | Command::Ungroup
         | Command::Layer(_)
         | Command::Grid
@@ -186,8 +187,28 @@ fn the_command_tool_runs_a_palette_line_on_the_elements_it_names() {
     assert_eq!(app.scene.elements.len(), 2);
     app.act("command", &json!({ "action": "lock_all" })).unwrap();
     assert!(app.scene.elements.iter().all(|element| element.locked));
-    // the ones that would open a dialog are not this tool's
+    // elements named twice are one; a command that is not of the selection leaves it alone
+    app.act("command", &json!({ "action": "lock_selection", "elements": ["a", "a"] })).unwrap();
+    app.act("command", &json!({ "action": "unlock_all" })).unwrap();
+    app.selected = vec![1];
+    app.act("command", &json!({ "action": "show_hints", "elements": ["a"] })).unwrap();
+    assert_eq!(app.selected, [1]);
+    // the ones that wait for the person (a dialog, the new group's name) are not this tool's
     assert!(app.act("command", &json!({ "action": "save_as" })).is_err());
+    assert!(app.act("command", &json!({ "action": "group", "elements": ["a"] })).is_err());
+    // no agent installed: no chat, and it says so
+    app.chat_installed = Some((app.now, Vec::new()));
+    assert!(app.act("command", &json!({ "action": "new_chat" })).is_err());
+    // mid-gesture the selection is the gesture's
+    app.moving = true;
+
+    assert_eq!(
+        app.act("command", &json!({ "action": "delete", "elements": ["a"] })).unwrap_err(),
+        "A pessoa está no meio de um gesto no canvas; tente de novo."
+    );
+
+    assert_eq!(app.scene.elements.len(), 2);
+    app.moving = false;
     assert!(app.act("command", &json!({ "action": "nope" })).is_err());
     app.maestro_show("settings");
     app.maestro_show("palette");
