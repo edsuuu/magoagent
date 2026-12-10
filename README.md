@@ -1,82 +1,103 @@
 <p align="center">
-<img src="assets/icon.png" width="120" alt="MagoAgent">
+<img src="assets/icon.png" width="120" alt="MagoAgent logo">
 </p>
 
 <h1 align="center">MagoAgent</h1>
 
 <p align="center">
-Um canvas infinito para orquestrar agentes de IA.<br>
-Nativo em Rust, para Windows, macOS e Linux.
+<b>An infinite canvas to orchestrate AI agents.</b><br>
+Claude Code, Codex and any CLI, side by side. Native, written in Rust, for Windows, macOS and Linux.
 </p>
 
 <p align="center">
-<a href="https://github.com/edsuuu/magoagent/releases/latest"><img src="https://img.shields.io/github/v/release/edsuuu/magoagent?label=release" alt="Última release"></a>
-<a href="https://github.com/edsuuu/magoagent/actions/workflows/ci.yml"><img src="https://github.com/edsuuu/magoagent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-<a href="LICENSE"><img src="https://img.shields.io/badge/licen%C3%A7a-MIT-blue" alt="Licença MIT"></a>
+<b>English</b> · <a href="README.pt-BR.md">Português (Brasil)</a>
 </p>
 
-> **Alpha:** o MagoAgent muda rápido e ainda pode quebrar. Guarde uma cópia do que importa.
+<p align="center">
+<a href="https://github.com/edsuuu/magoagent/releases/latest"><img src="https://img.shields.io/github/v/release/edsuuu/magoagent?label=release" alt="Latest release"></a>
+<a href="https://github.com/edsuuu/magoagent/actions/workflows/ci.yml"><img src="https://github.com/edsuuu/magoagent/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
+</p>
 
-Cada agente (Claude Code, Codex ou qualquer CLI) roda num terminal ou num chat em cima de um quadro sem fim. Uma corda
-entre duas coisas do canvas diz quem fala com quem: os agentes enxergam o que está ligado a eles, conversam entre si,
-recrutam ajudantes e avisam quando precisam de você. A **Luna**, a assistente do app, rege o time pelo chat.
+<p align="center">
+<a href="https://edsuuu.github.io/magoagent/"><b>Website</b></a> ·
+<a href="#install"><b>Install</b></a> ·
+<a href="#use-it-from-other-agents-mcp"><b>MCP</b></a> ·
+<a href="https://edsuuu.github.io/magoagent/changelog.html"><b>Changelog</b></a>
+</p>
 
-![O canvas: um terminal que rege o time, ligado ao plano da sprint e a dois agentes](docs/canvas.png)
+![MagoAgent's infinite canvas: a terminal leading the team, connected to the sprint plan and to two agents](docs/canvas.png)
 
-## Destaques
+> **Alpha:** MagoAgent changes fast and can still break. Keep a copy of anything that matters.
+> The app's interface is currently in Brazilian Portuguese.
 
-- **Canvas:** formas com traço à mão, setas presas às formas, notas em markdown, imagens, minimapa e exportação PNG/SVG.
-- **Agentes:** terminais de verdade (zsh, bash, PowerShell) e chats com Claude Code ou Codex, cada um com nome, cor e
-  pasta.
-- **Conexões:** cordas ligam agentes a notas, navegadores, pastas e outros agentes.
-- **Navegador e Árvore de Arquivos:** páginas e projetos (com git) dentro do canvas, ao alcance dos agentes.
-- **Ilha da Luna:** uma pílula no topo da tela, por cima de tudo, com o estado de cada agente, as perguntas pendentes e
-  o chat.
-- **MCP:** qualquer IA desenha no canvas e controla o app ([todas as ferramentas](docs/mcp.md)).
+## What is MagoAgent?
 
-## Instalar
+Each agent runs in a real terminal or in a chat card on an endless whiteboard. A rope between two things on the canvas
+says who talks to whom: agents see what is connected to them, talk to each other, recruit helpers and tell you when they
+need you. **Luna**, the built-in assistant, runs the team from the chat.
 
-- **Windows:** o `MagoAgent-<versão>.msi` da [última release](https://github.com/edsuuu/magoagent/releases/latest).
-  Depois, Ajustes › Sobre › Atualizar traz as versões novas.
-- **Linux (Debian/Ubuntu):** pelo repositório apt ([detalhes](docs/apt.md)):
+## Features
 
-  ```sh
-  curl -fsSL https://edsuuu.github.io/magoagent/apt/magoagent.gpg | sudo tee /usr/share/keyrings/magoagent.gpg > /dev/null
-  echo "deb [arch=amd64 signed-by=/usr/share/keyrings/magoagent.gpg] https://edsuuu.github.io/magoagent/apt ./" | sudo tee /etc/apt/sources.list.d/magoagent.list
-  sudo apt update && sudo apt install magoagent
-  ```
+| | |
+| --- | --- |
+| **Agents** | Real terminals (zsh, bash, PowerShell) and chats with Claude Code or Codex, each with its own name, color and folder. |
+| **Ropes** | Connect agents to notes, browsers, folders and other agents. |
+| **Infinite canvas** | Hand-drawn shapes, arrows bound to shapes, Markdown notes, images, a minimap and PNG/SVG export. |
+| **Browser and file tree** | Web pages and projects (with git) inside the canvas, within the agents' reach. |
+| **Luna's island** | A pill at the top of the screen, above everything, with each agent's status, pending questions and the chat. |
+| **MCP server** | Any AI can draw on the canvas and control the app ([all the tools](docs/mcp.md), in Portuguese). |
 
-- **macOS:** compile e gere o app com `./build-macos-app.sh` (veja o [CONTRIBUTING](CONTRIBUTING.md)).
+## Install
 
-Na primeira vez, a Luna apresenta o app e pede o primeiro espaço de trabalho (um quadro e uma pasta).
+### Windows
 
-## Usar com outros agentes (MCP)
+Download `MagoAgent-<version>.msi` from the [latest release](https://github.com/edsuuu/magoagent/releases/latest). Newer
+versions arrive through **Ajustes › Sobre › Atualizar** (Settings › About › Update).
 
-`magoagent mcp` é um servidor [MCP](https://modelcontextprotocol.io) (stdio). No Claude Code:
+### Linux (Debian/Ubuntu)
+
+From the apt repository ([details](docs/apt.md), in Portuguese):
 
 ```sh
-claude mcp add magoagent -- /caminho/para/magoagent mcp
+curl -fsSL https://edsuuu.github.io/magoagent/apt/magoagent.gpg | sudo tee /usr/share/keyrings/magoagent.gpg > /dev/null
+echo "deb [arch=amd64 signed-by=/usr/share/keyrings/magoagent.gpg] https://edsuuu.github.io/magoagent/apt ./" | sudo tee /etc/apt/sources.list.d/magoagent.list
+sudo apt update && sudo apt install magoagent
 ```
 
-No Codex, Claude Desktop, Cursor e outros, use o comando `/caminho/para/magoagent` com o argumento `mcp`. Os chats do
-próprio app já recebem o MCP sozinhos.
+### macOS
 
-Dentro dos terminais do canvas, o `magoagent` já está no PATH: `list`, `ask`, `check`, `note`, `portal`, `recruit`,
-`connect` e `notify` falam com os agentes e as coisas ligadas ao terminal.
+Build the app with `./build-macos-app.sh` (see [CONTRIBUTING](CONTRIBUTING.md), in Portuguese).
 
-## Arquitetura
+On the first run, Luna introduces the app and asks for your first workspace (a canvas and a folder).
 
-![Arquitetura do MagoAgent](docs/arquitetura.png)
+## Use it from other agents (MCP)
 
-## Contribuir
+`magoagent mcp` is an [MCP](https://modelcontextprotocol.io) server (stdio). In Claude Code:
 
-Veja o [CONTRIBUTING](CONTRIBUTING.md). As regras completas do código ficam no [AGENTS.md](AGENTS.md).
+```sh
+claude mcp add magoagent -- /path/to/magoagent mcp
+```
 
-## Segurança
+In Codex, Claude Desktop, Cursor and others, use the command `/path/to/magoagent` with the argument `mcp`. The app's own
+chats get it automatically.
 
-Para relatar uma falha, siga o [SECURITY](SECURITY.md). Não abra uma issue pública.
+Inside the canvas terminals, `magoagent` is already on the PATH: `list`, `ask`, `check`, `note`, `portal`, `recruit`,
+`connect` and `notify` talk to the agents and things connected to that terminal.
 
-## Licença
+## Architecture
 
-[MIT](LICENSE). As fontes em `assets/` são OFL (`Excalifont-license.txt`, `Assistant-license.txt`), e os ícones em
-`assets/editor-icons/` são da JetBrains, sob Apache 2.0 (veja o `NOTICE` da pasta).
+![MagoAgent architecture diagram](docs/arquitetura.png)
+
+## Contributing
+
+See [CONTRIBUTING](CONTRIBUTING.md). The full code rules are in [AGENTS.md](AGENTS.md). Both are in Portuguese.
+
+## Security
+
+To report a vulnerability, follow [SECURITY](SECURITY.md). Please don't open a public issue.
+
+## License
+
+[MIT](LICENSE). The fonts in `assets/` are OFL (`Excalifont-license.txt`, `Assistant-license.txt`), and the icons in
+`assets/editor-icons/` are from JetBrains, under Apache 2.0 (see the folder's `NOTICE`).

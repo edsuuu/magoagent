@@ -168,6 +168,9 @@ h3{font-size:1.15rem;margin:0 0 6px}
 .topo{position:sticky;top:0;z-index:10;border-bottom:1px solid var(--borda-fraca);
   background:color-mix(in srgb,var(--fundo) 78%,transparent);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
 .topo .largura{display:flex;align-items:center;justify-content:space-between;gap:16px;height:60px}
+.topo-acoes{display:flex;align-items:center;gap:16px}
+.idioma{color:var(--suave);text-decoration:none;font-size:.95rem;white-space:nowrap}
+.idioma:hover{color:var(--texto);text-decoration:underline}
 .marca{display:flex;align-items:center;gap:8px;text-decoration:none;color:var(--texto);font:1.4rem var(--mao);white-space:nowrap}
 .marca .luna{width:30px;height:30px}
 .rodape{margin-top:var(--e8);border-top:1px solid var(--borda-fraca);padding:var(--e6) 0 var(--e7);color:var(--suave);font-size:.95rem}
