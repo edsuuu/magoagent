@@ -121,6 +121,8 @@ pub(crate) type Costs = HashMap<u32, (u64, f64)>;
 pub(crate) fn costs(pids: &[u32]) -> Costs {
     let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
     // one `ps` for the processes asked about: listing every process of the system costs ten times as much
+    // ponytail: no timeout: a `ps` that hangs stops the panel's numbers (its thread waits), never the app; kill it
+    // after a second if one ever does
     let out = crate::editor::command("ps").args(["-o", "pid=,rss=,time=", "-p", &list]).output();
 
     ps_costs(&out.map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default())

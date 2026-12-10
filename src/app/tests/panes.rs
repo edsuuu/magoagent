@@ -324,6 +324,14 @@ fn desempenho_shows_the_app_the_frames_and_each_terminal() {
     for text in ["0,5", "1,50 ms", "2,5"] {
         assert!(shown.iter().any(|shown| shown == text), "{text} in {shown:?}");
     }
+
+    // a sample the system left the app out of, with no terminal open
+    app.panes.performance.show(Sample::default());
+    let shown = texts(&pane_frame(&mut app, &ctx, vec![]));
+
+    for text in ["indisponível", "Terminais (0)", "Nenhum terminal aberto."] {
+        assert!(shown.iter().any(|shown| shown == text), "{text} in {shown:?}");
+    }
 }
 
 /// The MCP's `quick_note`, as the person uses it.

@@ -1,8 +1,8 @@
 //! Desempenho: what the app and each terminal cost now. The CPU and the memory of the app's process and of each
 //! terminal's processes, the frames painted a second with the time each took (mean and worst) and how often the
 //! scene's file is looked at. The processes are read by a thread that lives only while the panel shows (every
-//! `EVERY` seconds, and which process comes from which every `TABLE_EVERY` readings; it leaves by itself once the
-//! panel stops drawing); the frames are counted as they are painted, which costs nothing. The MCP's `performance` reads the same numbers once, on the action's own thread.
+//! `EVERY` seconds while a terminal works and every `CALM` while none does, and which process comes from which every
+//! `TABLE`; it leaves by itself once the panel stops drawing); the frames are counted as they are painted, which costs nothing. The MCP's `performance` reads the same numbers once, on the action's own thread.
 
 use crate::app::system::memory::{Costs, costs, size, tree_pids, trees};
 use crate::app::system::script::Frames;
@@ -12,14 +12,20 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
-/// The seconds between two readings of the processes, and the least the frames are counted for before they show.
+/// The seconds between two readings of the processes while a terminal works, and the least the frames are counted
+/// for before they show.
 const EVERY: f64 = 2.0;
+/// The time between two readings while no terminal works: the numbers hardly change, and each reading costs a `ps`
+/// and a frame.
+const CALM: Duration = Duration::from_secs(5);
+/// A terminal works when its processes take this much of a core.
+const WORKING: f32 = 1.0;
 /// How long the first reading of the panel and the MCP's `performance` watch the processes to tell their CPU.
 const FIRST: Duration = Duration::from_millis(500);
-/// How many readings use the same table of the system's processes (who comes from whom): listing them all is what
-/// costs (a `ps` of every process on macOS, all of `/proc` on Linux), so it is done every 10 seconds.
+/// How long the same table of the system's processes (who comes from whom) is used: listing them all is what costs
+/// (a `ps` of every process on macOS, all of `/proc` on Linux).
 // ponytail: a command a terminal starts shows up to 10 s late; the table at every reading if `ps` gets cheap
-const TABLE_EVERY: u32 = 5;
+const TABLE: Duration = Duration::from_secs(10);
 
 /// The app or a terminal: its memory, its processes and the CPU they took since the reading before (none yet: the
 /// first reading), in percent of one core.
@@ -68,6 +74,11 @@ impl Meter {
 
         self.last = Some(Pace { seconds, frames: self.frames, reads: self.reads });
         (self.since, self.frames, self.reads) = (now, Frames::default(), 0);
+    }
+
+    /// Counts from `now` on, with nothing to show yet: the panel opening leaves out the frames from before it.
+    fn restart(&mut self, now: f64) {
+        *self = Meter { since: now, ..Default::default() };
     }
 }
 
@@ -173,14 +184,26 @@ fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-/// The panel's thread: reads the processes, hands the sample to the panel and asks for a frame, every `EVERY` seconds
-/// (the second reading comes sooner, so the CPU shows soon). It ends when the panel did not draw since its last
-/// reading: closed, or the window is not painted.
+/// How long the thread waits for its next reading after `sample`: little after the first (the CPU takes two),
+/// `EVERY` seconds while a terminal works, `CALM` while none does.
+fn pause(first: bool, sample: &Sample) -> Duration {
+    if first {
+        FIRST
+    } else if sample.terminals.iter().any(|row| row.cpu.is_some_and(|cpu| cpu >= WORKING)) {
+        Duration::from_secs_f64(EVERY)
+    } else {
+        CALM
+    }
+}
+
+/// The panel's thread: reads the processes, hands the sample to the panel and asks for a frame, then waits (`pause`).
+/// It ends when the panel did not draw since its last reading: closed, or the window is not painted.
 fn watch(shared: &Mutex<Shared>, ctx: &Context) {
     let mut before: Option<Reading> = None;
     let mut table = HashMap::new();
+    let mut listed: Option<Instant> = None;
 
-    for reading in 0.. {
+    loop {
         let terminals = {
             let mut shared = lock(shared);
 
@@ -193,14 +216,15 @@ fn watch(shared: &Mutex<Shared>, ctx: &Context) {
             shared.terminals.clone()
         };
 
-        if reading % TABLE_EVERY == 0 {
-            table = parents();
+        if listed.is_none_or(|at| at.elapsed() >= TABLE) {
+            (table, listed) = (parents(), Some(Instant::now()));
         }
 
         let now = read(&table, &terminals);
-        let wait = if before.is_some() { Duration::from_secs_f64(EVERY) } else { FIRST };
+        let sample = sample_of(before.as_ref(), &table, &now, &terminals);
+        let wait = pause(before.is_none(), &sample);
 
-        lock(shared).sample = Some(sample_of(before.as_ref(), &table, &now, &terminals));
+        lock(shared).sample = Some(sample);
         before = Some(now);
         ctx.request_repaint();
         std::thread::sleep(wait);
@@ -233,7 +257,8 @@ impl DrawingApp {
     pub(crate) fn performance_pane(&mut self, ui: &mut egui::Ui) {
         let (colors, dark) = (self.colors(), self.dark());
         let mut terminals = self.memory_terminals();
-        let pane = &self.panes.performance;
+        let now = ui.input(|input| input.time);
+        let pane = &mut self.panes.performance;
 
         terminals.sort();
 
@@ -245,6 +270,8 @@ impl DrawingApp {
             if !std::mem::replace(&mut shared.running, true) {
                 let (shared, ctx) = (pane.shared.clone(), ui.ctx().clone());
 
+                // the frames of the click that opened it (and of the app starting) are not what it is asked about
+                pane.meter.restart(now);
                 std::thread::spawn(move || watch(&shared, &ctx));
             }
 
@@ -255,10 +282,16 @@ impl DrawingApp {
 
         super::card(ui, dark, |ui| {
             title(ui, "MagoAgent");
-            let app = sample.as_ref().and_then(|sample| sample.app.as_ref());
 
-            line(ui, &colors, "CPU", percent(app.and_then(|app| app.cpu)));
-            line(ui, &colors, "Memória", app.map_or_else(|| "medindo…".into(), |app| size(app.bytes)));
+            // no sample yet, a sample the system left the app out of, or the app (its CPU comes with the second reading)
+            let (cpu, memory) = match sample.as_ref().map(|sample| sample.app.as_ref()) {
+                None => ("medindo…".to_string(), "medindo…".to_string()),
+                Some(None) => ("indisponível".to_string(), "indisponível".to_string()),
+                Some(Some(app)) => (percent(app.cpu), size(app.bytes)),
+            };
+
+            line(ui, &colors, "CPU", cpu);
+            line(ui, &colors, "Memória", memory);
         });
 
         super::card(ui, dark, |ui| {
@@ -274,9 +307,14 @@ impl DrawingApp {
             line(ui, &colors, "Leituras da cena por segundo", number(pace.map(|pace| pace.reads as f64 / pace.seconds), 1, ""));
         });
 
+        let measured = sample.is_some();
         let rows = sample.map(|sample| sample.terminals).unwrap_or_default();
 
         ui.label(egui::RichText::new(format!("Terminais ({})", rows.len())).size(12.0).color(colors.muted));
+
+        if measured && rows.is_empty() {
+            ui.label(egui::RichText::new("Nenhum terminal aberto.").size(12.5).color(colors.muted));
+        }
 
         for row in &rows {
             super::card(ui, dark, |ui| {
@@ -286,14 +324,15 @@ impl DrawingApp {
             });
         }
 
-        let note = "CPU em % de um núcleo: passa de 100% com mais de um em uso. Os processos são lidos a cada 2 segundos, só com este painel aberto.";
+        let note = "CPU em % de um núcleo: passa de 100% com mais de um em uso. Os processos são lidos a cada 2 segundos (a cada 5 com os terminais \
+                    parados), só com este painel aberto.";
 
         ui.add(egui::Label::new(egui::RichText::new(note).size(11.5).color(colors.muted)).wrap());
     }
 
-    /// The MCP's `performance`, measured on the action's thread: the processes read twice, `FIRST` apart, and the
-    /// frames of the last stretch counted.
-    pub(crate) fn performance_job(&self) -> Box<dyn FnOnce() -> Result<String, String> + Send> {
+    /// The MCP's `performance`, measured on the action's thread: the processes read twice, `FIRST` apart (`twice`;
+    /// once and with no CPU when it is the frame that waits), and the frames of the last stretch counted.
+    pub(crate) fn performance_job(&self, twice: bool) -> Box<dyn FnOnce() -> Result<String, String> + Send> {
         let mut terminals = self.memory_terminals();
         let pace = self.panes.performance.meter.last;
 
@@ -301,10 +340,15 @@ impl DrawingApp {
 
         Box::new(move || {
             let table = parents();
-            let before = read(&table, &terminals);
 
-            std::thread::sleep(FIRST);
-            Ok(format(&sample_of(Some(&before), &table, &read(&table, &terminals), &terminals), pace))
+            let before = twice.then(|| {
+                let before = read(&table, &terminals);
+
+                std::thread::sleep(FIRST);
+                before
+            });
+
+            Ok(format(&sample_of(before.as_ref(), &table, &read(&table, &terminals), &terminals), pace))
         })
     }
 }
@@ -356,6 +400,27 @@ mod tests {
     }
 
     #[test]
+    fn the_thread_leaves_when_the_panel_did_not_draw_since_its_last_reading() {
+        let shared = Mutex::new(Shared { running: true, sample: Some(Sample::default()), ..Default::default() });
+
+        // `seen` is false: it returns before reading anything
+        watch(&shared, &Context::default());
+        let shared = lock(&shared);
+
+        assert_eq!((shared.running, &shared.sample), (false, &None), "the next frame of the panel starts another");
+    }
+
+    #[test]
+    fn the_readings_come_slower_while_no_terminal_works() {
+        let terminal = |cpu| Sample { app: None, terminals: vec![Row { cpu, ..Default::default() }] };
+
+        assert_eq!(pause(true, &terminal(None)), FIRST, "the second reading comes soon: the CPU takes two");
+        assert_eq!(pause(false, &terminal(Some(40.0))), Duration::from_secs(2));
+        assert_eq!(pause(false, &terminal(Some(0.2))), CALM);
+        assert_eq!(pause(false, &Sample::default()), CALM, "no terminal");
+    }
+
+    #[test]
     fn the_meter_closes_a_stretch_at_the_first_frame_past_its_seconds() {
         let mut meter = Meter::default();
 
@@ -371,5 +436,11 @@ mod tests {
         assert_eq!(((pace.frames.mean_ms() * 100.0).round(), (pace.frames.worst_ms * 100.0).round()), (200.0, 300.0));
         meter.frame(4.5, None);
         assert_eq!((meter.last, meter.reads), (Some(pace), 0), "the next stretch starts from nothing");
+        // the panel opening: nothing to show until two seconds from then
+        meter.restart(10.0);
+        meter.frame(11.9, None);
+        assert_eq!(meter.last, None);
+        meter.frame(12.0, None);
+        assert_eq!(meter.last.map(|pace| (pace.seconds, pace.frames.count)), Some((2.0, 2)));
     }
 }

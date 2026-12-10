@@ -106,7 +106,7 @@ impl DrawingApp {
 
         // two readings of the processes, half a second apart
         if action == "performance" {
-            return Some(self.performance_job());
+            return Some(self.performance_job(true));
         }
 
         // the agent's CLI takes seconds (system/mcp_register.rs)
