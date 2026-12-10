@@ -1057,15 +1057,20 @@ fn a_skill_is_made_and_turned_on_the_page() {
     window.click_text("nome-da-skill");
     window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
     window.click_text("Criar");
-    wait(&mut window, &|window| window.has("feita-na-tela"));
+    wait(&mut window, &|window| window.has("Descreva quando o agente deve usar esta skill."));
     assert_eq!(on(&folder), Some(true), "made on");
     assert_eq!(window.app.status, "Skill feita-na-tela criada.");
     assert!(window.has("Descreva quando o agente deve usar esta skill."), "{:?}", window.texts);
-    // the same name again: refused, and said why
+    let typed = |window: &Window| window.ctx.data(|data| data.get_temp::<String>(egui::Id::unique("settings_skill_new"))).unwrap_or_default();
+
+    assert_eq!(typed(&window), "", "made: the field is empty again");
+    // the same name again: refused, with the reason on the page (a small window hides the toast) and the name kept
     window.click_text("nome-da-skill");
     window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
     window.click_text("Criar");
-    wait(&mut window, &|window| window.app.status.contains("Já existe"));
+    wait(&mut window, &|window| window.has("Já existe uma skill chamada feita-na-tela."));
+    assert!(window.app.status.contains("Já existe") && !window.has("nome-da-skill"));
+    assert_eq!(typed(&window), "feita-na-tela", "refused: what was typed stays to be fixed");
 
     for turned in [false, true] {
         let switch = window.switch_of("feita-na-tela");

@@ -488,13 +488,13 @@ As tarefas: o que foi pedido a quem, em que estado está e do que depende. creat
 
 ### `skills`
 
-As skills que o Claude Code iniciado pelo app recebe: list (padrão) lista, com as desligadas; open abre a pasta delas no gerenciador de arquivos; show abre o SKILL.md de `name` numa Árvore de Arquivos; enable e disable ligam e desligam `name` (desligada, fica no disco e fora dos próximos agentes); create faz a skill `name` de um modelo, sem nunca trocar uma que existe. Vale para os agentes iniciados depois.
+As skills que o Claude Code iniciado pelo app recebe: list (padrão) lista, com as desligadas; open abre a pasta delas no gerenciador de arquivos; show abre o SKILL.md de `name` numa Árvore de Arquivos; enable e disable ligam e desligam `name` (desligada, fica no disco e fora dos próximos agentes); create faz a skill `name` de um modelo, sem nunca trocar uma que existe, e ela nasce desligada: só a pessoa (em Ajustes › Skills) ou um enable a liga. A pessoa é avisada de todo create, enable e disable. Vale para os agentes iniciados depois.
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
 | `action` | string: `list`, `open`, `show`, `enable`, `disable`, `create` |  |
-| `name` | string | A skill, como na lista; em create, só letras minúsculas, números e hífen, até 48 caracteres |
-| `description` | string | Só em create: para que a skill serve, numa linha de até 160 caracteres; o corpo se escreve no arquivo |
+| `name` | string | A skill, como na lista; em create, só letras minúsculas, números e hífen (não no começo nem no fim), até 48 caracteres |
+| `description` | string | Só em create: para que a skill serve, numa linha de até 160 caracteres visíveis (todo agente novo lê essa linha das skills ligadas); o corpo se escreve no arquivo |
 
 ### `maestro_comment`
 

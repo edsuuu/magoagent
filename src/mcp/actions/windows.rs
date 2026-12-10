@@ -1,14 +1,27 @@
 use super::*;
 
 impl DrawingApp {
-    /// The MCP's `skills`; `show` opens a skill's file in a file tree on the canvas, the rest is the folder's own.
+    /// The MCP's `skills`; `show` opens a skill's file in a file tree on the canvas, the rest is the folder's own, with
+    /// a toast for the person when a skill is made or turned.
     pub(super) fn act_skills(&mut self, action: &str, name: &str, description: &str) -> Result<String, String> {
         use crate::app::maestro::skills;
         let path = skills::skills_path().ok_or("a pasta de dados não está disponível")?;
 
         match action {
             "show" => self.show_in_tree(&skills::file(&path, name)?.to_string_lossy()),
-            _ => skills::act(&path, action, name, description),
+            _ => {
+                let said = skills::act(&path, action, name, description)?;
+
+                // what changes which instructions the next agents get is never done behind the person's back
+                match action {
+                    "create" => self.toast(format!("Um agente criou a skill {name}, desligada: {}", description.trim())),
+                    "enable" => self.toast(format!("Um agente ligou a skill {name}: os próximos agentes a recebem.")),
+                    "disable" => self.toast(format!("Um agente desligou a skill {name}.")),
+                    _ => {}
+                }
+
+                Ok(said)
+            }
         }
     }
 

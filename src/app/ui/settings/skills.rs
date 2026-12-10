@@ -14,6 +14,12 @@ struct Page {
     skills: Option<Vec<Skill>>,
     /// What a change has to tell the person, shown as a toast by the next frame.
     said: Option<String>,
+    /// Why the last "Criar" failed, shown under the field (the toast is behind Ajustes in a small window).
+    refused: Option<String>,
+    /// A skill was made: the next frame empties the field. A refused name stays there to be fixed.
+    made: bool,
+    /// The count of changes started: only the last one's reading of the folder is kept.
+    changes: u64,
 }
 
 type Listed = Arc<Mutex<Page>>;
@@ -37,10 +43,10 @@ impl DrawingApp {
         let page = listed(ui, folder.as_deref());
         let mut ask = None;
 
-        let (skills, said) = {
+        let (skills, said, refused, made) = {
             let mut page = locked(&page);
 
-            (page.skills.clone(), page.said.take())
+            (page.skills.clone(), page.said.take(), page.refused.clone(), std::mem::take(&mut page.made))
         };
 
         if let Some(said) = said {
@@ -70,14 +76,15 @@ impl DrawingApp {
 
         if let Some(folder) = folder {
             let id = egui::Id::unique("settings_skill_new");
-            let mut name: String = ui.data(|data| data.get_temp(id)).unwrap_or_default();
+            let mut name: String = ui.data(|data| data.get_temp(id)).filter(|_| !made).unwrap_or_default();
+            let hint = refused.as_deref().unwrap_or("Feita de um modelo, já ligada. O nome leva só letras minúsculas, números e hífen.");
 
-            row(ui, k, "Nova skill", "Feita de um modelo, já ligada. O nome leva só letras minúsculas, números e hífen.", |ui| {
+            row(ui, k, "Nova skill", hint, |ui| {
                 let clicked = button(ui, k, "Criar").clicked();
                 let typed = input(ui, k, id, "Nome da nova skill", &mut name, "nome-da-skill", 190.0, false);
 
                 if clicked || (typed.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter))) {
-                    ask = Some(Ask::Create(std::mem::take(&mut name).trim().to_string()));
+                    ask = Some(Ask::Create(name.trim().to_string()));
                 }
             });
 
@@ -89,9 +96,9 @@ impl DrawingApp {
                         self.toast(why);
                     }
                 }
-                Some(Ask::Turn(name, on)) => change(ui.ctx(), &page, &folder, move |folder| set_on(folder, &name, on).map(|()| None)),
+                Some(Ask::Turn(name, on)) => change(ui.ctx(), &page, &folder, false, move |folder| set_on(folder, &name, on).map(|()| None)),
                 Some(Ask::Create(name)) => {
-                    change(ui.ctx(), &page, &folder, move |folder| create(folder, &name, "").map(|_| Some(format!("Skill {name} criada."))))
+                    change(ui.ctx(), &page, &folder, true, move |folder| create(folder, &name, "", true).map(|_| Some(format!("Skill {name} criada."))))
                 }
                 None => {}
             }
@@ -136,10 +143,12 @@ fn listed(ui: &egui::Ui, folder: Option<&std::path::Path>) -> Listed {
 
     // drawn the pass before: still open; a gap: it opened now, and the folder is read again
     if before == 0 || pass - before > 1 {
-        locked(&page).skills = None;
+        let changes = locked(&page).changes;
+
+        *locked(&page) = Page { changes, ..Default::default() };
 
         match folder {
-            Some(folder) => change(ui.ctx(), &page, folder, |_| Ok(None)),
+            Some(folder) => change(ui.ctx(), &page, folder, false, |_| Ok(None)),
             None => locked(&page).skills = Some(Vec::new()),
         }
     }
@@ -148,17 +157,38 @@ fn listed(ui: &egui::Ui, folder: Option<&std::path::Path>) -> Listed {
 }
 
 /// Runs `change` on the folder in a thread, then reads the skills again; what it says (or why it failed) is the
-/// page's next toast.
-fn change(ctx: &Context, page: &Listed, folder: &std::path::Path, change: impl FnOnce(&std::path::Path) -> Result<Option<String>, String> + Send + 'static) {
+/// page's next toast. `making` is "Criar": its refusal also stays on the page, and its success empties the field.
+fn change(
+    ctx: &Context,
+    page: &Listed,
+    folder: &std::path::Path,
+    making: bool,
+    change: impl FnOnce(&std::path::Path) -> Result<Option<String>, String> + Send + 'static,
+) {
     let (page, folder, ctx) = (page.clone(), folder.to_path_buf(), ctx.clone());
 
+    let turn = {
+        let mut page = locked(&page);
+
+        page.changes += 1;
+        page.changes
+    };
+
     std::thread::spawn(move || {
-        let said = change(&folder).unwrap_or_else(Some);
+        let done = change(&folder);
         let skills = list(&folder);
         let mut page = locked(&page);
 
-        page.skills = Some(skills);
-        page.said = said.or(page.said.take());
+        // a change started after this one reads the folder later: its list is the one to keep
+        if page.changes == turn {
+            page.skills = Some(skills);
+        }
+
+        if making {
+            (page.refused, page.made) = (done.clone().err(), done.is_ok());
+        }
+
+        page.said = done.unwrap_or_else(Some).or(page.said.take());
         drop(page);
         ctx.request_repaint();
     });
