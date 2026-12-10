@@ -124,7 +124,7 @@ struct CanvasCard: View {
                     .frame(width: frame.width, height: frame.height)
             }
             .menuStyle(.button)
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .menuIndicator(.hidden)
             .help(more.label)
             .frame(width: frame.width, height: frame.height)
@@ -224,7 +224,7 @@ struct NoteButtonView: View {
                 .overlay(shape.strokeBorder(ink.opacity(0.35), lineWidth: scale))
                 .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovering = linkHover($0) }
         .contextMenu {
             Button("Remover botão", systemImage: "trash", role: .destructive, action: remove)

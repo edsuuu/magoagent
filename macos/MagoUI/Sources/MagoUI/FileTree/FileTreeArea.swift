@@ -97,11 +97,11 @@ struct FTLinkBack: View {
                 }
                 .padding(.leading, 14).padding(.trailing, 8).frame(height: 34).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             Button { FT.send("link_dismiss", id) } label: {
                 FTGlyph(name: "x", size: 12, color: FTPalette(dark: dark).muted, stroke: 1.4).frame(width: 24, height: 24).contentShape(Circle())
             }
-            .buttonStyle(.plain).help("Fechar sem voltar").padding(.trailing, 5)
+            .buttonStyle(.hand).help("Fechar sem voltar").padding(.trailing, 5)
         }
         .glass()
     }

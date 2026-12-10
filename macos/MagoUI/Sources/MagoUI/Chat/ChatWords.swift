@@ -225,12 +225,24 @@ struct CodeCard: View {
 struct HoverGround: ButtonStyle {
     let radius: CGFloat
     let color: Color
-    @State private var hovered = false
 
-    func makeBody(configuration: Configuration) -> some View {
+    // the hover lives in a view: a style's own @State is never installed, so it never changed
+    func makeBody(configuration: Configuration) -> some View { HoverGroundLabel(configuration: configuration, radius: radius, color: color) }
+}
+
+private struct HoverGroundLabel: View {
+    let configuration: ButtonStyleConfiguration
+    let radius: CGFloat
+    let color: Color
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
         configuration.label
-            .background(RoundedRectangle(cornerRadius: radius).fill(hovered || configuration.isPressed ? color : .clear))
+            .background(RoundedRectangle(cornerRadius: radius).fill((hovered && enabled) || configuration.isPressed ? color : .clear))
+            .contentShape(RoundedRectangle(cornerRadius: radius))
             .onHover { hovered = $0 }
+            .handCursor(enabled)
     }
 }
 

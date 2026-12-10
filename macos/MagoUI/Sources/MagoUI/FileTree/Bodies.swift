@@ -192,7 +192,7 @@ struct FTCompareView: View {
                 Text(row.foldCount == 1 ? "⋯  1 linha sem alteração" : "⋯  \(row.foldCount ?? 0) linhas sem alteração").font(.app(11)).foregroundStyle(Color(hex: theme.muted))
                     .frame(maxWidth: .infinity).frame(height: 22).background(Color.white.opacity(0.04))
             }
-            .buttonStyle(.plain).help("Mostrar essas linhas")
+            .buttonStyle(.hand).help("Mostrar essas linhas")
         } else if compare.unified {
             let removed = row.left != nil
             let (fill, word) = tone(row.kind, theme)
@@ -275,8 +275,8 @@ struct FTHitList: View {
                         .padding(.horizontal, 14).frame(height: 24)
                         .background(RoundedRectangle(cornerRadius: 6).fill(selected == index ? Color.accentColor.opacity(0.28) : Color.clear).padding(.horizontal, 6))
                         .contentShape(Rectangle())
-                        .onTapGesture(count: 2) { open(hit) }
                         .onTapGesture { (pick ?? { _, hit in open(hit) })(index, hit) }
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { open(hit) })
                         .help(hit.rel)
                         .id(index)
                     }

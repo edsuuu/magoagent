@@ -20,10 +20,10 @@ struct DialogCard<Content: View>: View {
                 content
                 HStack {
                     Spacer()
-                    Button(onConfirm == nil ? "Fechar" : "Cancelar", action: onCancel).keyboardShortcut(.cancelAction)
+                    Button(onConfirm == nil ? "Fechar" : "Cancelar", action: onCancel).keyboardShortcut(.cancelAction).handCursor()
                     if let onConfirm {
                         Button(confirm, action: onConfirm).keyboardShortcut(.defaultAction).buttonStyle(.borderedProminent)
-                            .tint(danger ? .red : .accentColor).disabled(!canConfirm)
+                            .tint(danger ? .red : .accentColor).disabled(!canConfirm).handCursor(canConfirm)
                     }
                 }
             }
@@ -100,7 +100,15 @@ struct DialogsView: View {
                 PaletteView(palette: palette)
             }
         }
-        .animation(.easeOut(duration: 0.15), value: state.dialogs)
+        .animation(.easeOut(duration: 0.15), value: shown)
+        .animation(.easeOut(duration: 0.15), value: sheet)
+    }
+
+    /// Which dialogs are up: the fade runs when one comes or goes, not at every letter typed into one (Rust echoes each).
+    private var shown: [Bool] {
+        let dialogs = state.dialogs
+        return [dialogs.closeAsk != nil, dialogs.wipe != nil, dialogs.changelog != nil, dialogs.tour != nil, dialogs.welcome != nil,
+                dialogs.terminal != nil, dialogs.export != nil, dialogs.rename != nil, dialogs.palette != nil]
     }
 }
 
@@ -139,7 +147,7 @@ private struct TerminalDialogView: View {
                         .background(RoundedRectangle(cornerRadius: 11).fill(Color.accent007aff.opacity(preset.selected ? 0.12 : 0)))
                         .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                 }
             }
             if dialog.chat {
@@ -165,9 +173,9 @@ private struct TerminalDialogView: View {
             }
         }
         .onAppear { (name, command, cwd) = (dialog.name, dialog.command, dialog.cwd) }
-        // a quick start changes the name and the command from Rust's side
-        .onChange(of: dialog.name) { _, next in if next != name { name = next } }
-        .onChange(of: dialog.command) { _, next in if next != command { command = next } }
+        // a quick start changes the name and the command from Rust's side; only then do they come back here (the echo of
+        // each letter typed arrives a frame late and would put the field back a letter while typing fast)
+        .onChange(of: dialog.presets.firstIndex(where: \.selected)) { (name, command) = (dialog.name, dialog.command) }
         .onChange(of: name) { _, next in if next != dialog.name { set("name", next) } }
         .onChange(of: command) { _, next in if next != dialog.command { set("command", next) } }
         .onChange(of: cwd) { _, next in if next != dialog.cwd { set("cwd", next) } }
@@ -392,6 +400,14 @@ private struct SpaceSheetView: View {
                 Field(caption: "Nome do andar") { TextField("", text: $name).textFieldStyle(.roundedBorder) }
                 Toggle("Clonar layout do Térreo", isOn: $cloneGround).font(.app(13))
             }
+        case .removeFloor(let id, let name):
+            DialogCard(title: "Apagar \(name)", confirm: "Apagar", danger: true, onConfirm: {
+                appAction("floors", ["action": "delete", "name": id])
+                close()
+            }, onCancel: close) {
+                Text("Excluir \(name) também exclui tudo o que está nele.").font(.app(13)).fixedSize(horizontal: false, vertical: true)
+                Text("Isso não pode ser desfeito.").font(.app(12)).foregroundStyle(.secondary)
+            }
         case .removeGroup(let id, _):
             DialogCard(title: "Apagar Grupo", confirm: "Apagar", danger: true, onConfirm: {
                 appAction("workspace_groups", ["action": "remove", "name": id])
@@ -444,7 +460,7 @@ private struct PaletteView: View {
                                     .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(index == selected ? 0.08 : 0)))
                                     .contentShape(Rectangle())
                                 }
-                                .buttonStyle(.plain).id(index)
+                                .buttonStyle(.hand).id(index)
                             }
                         }
                     }

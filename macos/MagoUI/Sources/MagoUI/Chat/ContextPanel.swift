@@ -246,7 +246,7 @@ private struct Summary: View {
                     .background(RoundedRectangle(cornerRadius: 7).fill(compactHovered ? look.strong : look.text))
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { compactHovered = $0 }
             .help("Resume a conversa para liberar contexto (/compact)")
         }
@@ -296,7 +296,7 @@ private struct Summary: View {
                 .frame(height: 18)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             if toolsOpen {
                 ForEach(Array(report.tools.enumerated()), id: \.offset) { _, tool in
                     HStack(spacing: 8) {
@@ -357,7 +357,7 @@ private struct Connectors: View {
                                 .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                         .onHover { moreHovered = $0 }
                     }
                 }
@@ -406,6 +406,7 @@ private struct ConnectorRow: View {
             .background(RoundedRectangle(cornerRadius: 9).fill(hovered || open ? look.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovered = $0 }
+            .handCursor(!connector.tools.isEmpty)
             .onTapGesture { if !connector.tools.isEmpty { withAnimation(.smooth(duration: 0.2)) { open.toggle() } } }
             .help(connector.status == "needs_auth" ? "Entre pelo /mcp numa sessão do Claude Code" : "")
             if open {
@@ -444,7 +445,7 @@ private struct TryButton: View {
                 .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(look.raised))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
         .help("Testa a conexão de novo")
     }

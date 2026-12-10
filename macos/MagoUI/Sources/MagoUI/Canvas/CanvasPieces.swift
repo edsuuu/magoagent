@@ -75,7 +75,7 @@ struct LinkMarkView: View {
             .overlay(shape.strokeBorder(ink.opacity(0.6), lineWidth: 1))
             .contentShape(shape)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovering = linkHover($0) }
         .help("Abrir \(mark.link)")
     }
@@ -104,7 +104,7 @@ struct BackPill: View {
                 .background(Capsule().fill(Color.primary.opacity(hovering ? 0.08 : 0)).padding(3))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { hovering = linkHover($0) }
             Button {
                 MagoStore.shared.send("ui.canvas.link_dismiss")
@@ -114,7 +114,7 @@ struct BackPill: View {
                     .background(Circle().fill(Color.primary.opacity(hoveringClose ? 0.1 : 0)).frame(width: 22, height: 22))
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { hoveringClose = $0 }
             .help("Fechar sem voltar")
             .padding(.trailing, 5)
@@ -173,7 +173,7 @@ struct MinimapView: View {
                 .frame(width: 16, height: 16)
                 .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { hoveringClose = linkHover($0) }
             .help("Fechar minimapa")
             .offset(x: width - 24, y: 8)

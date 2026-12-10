@@ -38,7 +38,7 @@ struct ChangesBody: View {
                 ComboLabel(text: worktree, look: look)
             }
             // the button style draws the label as it is (the borderless one keeps only its text and icon)
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .menuStyle(.button).buttonStyle(.hand).menuIndicator(.hidden)
         }
         if let empty = changes.empty {
             Text(empty).font(.app(14)).foregroundStyle(muted)
@@ -101,6 +101,7 @@ struct FoldHeader: View {
         .background(RoundedRectangle(cornerRadius: 5).fill(Color(rgba: look.ink).opacity(hovering ? 0.05 : 0)))
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .handCursor()
         .onTapGesture { paneVerb("fold", ["section": section]) }
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
@@ -161,6 +162,7 @@ private struct ChangeRow: View {
         }
         .contentShape(Rectangle())
         .onHover { hovering = $0 }
+        .handCursor()
         .onTapGesture { paneVerb("select", ["tree": file.tree, "path": file.path]) }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -186,7 +188,7 @@ private struct ReviewSection: View {
                     Text(comment.note).font(.app(14)).fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 4)
-                Button("×") { paneVerb("remove", ["index": index]) }.buttonStyle(.plain).font(.app(14)).help("Tirar o comentário")
+                Button("×") { paneVerb("remove", ["index": index]) }.buttonStyle(.hand).font(.app(14)).help("Tirar o comentário")
             }
             .paneCard(look)
         }
@@ -215,7 +217,7 @@ private struct ReviewSection: View {
             } label: {
                 ComboLabel(text: review.agents.first { $0.id == review.agent }?.name ?? "Nenhum agente", look: look)
             }
-            .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+            .menuStyle(.button).buttonStyle(.hand).menuIndicator(.hidden)
         }
         HStack(spacing: 8) {
             Button("Enviar revisão") { paneVerb("send") }

@@ -134,7 +134,7 @@ private struct BarButton<Label: View>: View {
                 .background(Circle().fill(Color.white.opacity(hovering ? 26 / 255 : 0)))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .help(tip)
         .accessibilityLabel(tip)
         .onHover { hovering = $0 }

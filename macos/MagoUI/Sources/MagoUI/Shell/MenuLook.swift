@@ -31,7 +31,7 @@ struct MenuRow: View {
             .background(RoundedRectangle(cornerRadius: 4).fill(hovering ? MenuLook.hover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovering = $0 }
     }
 }

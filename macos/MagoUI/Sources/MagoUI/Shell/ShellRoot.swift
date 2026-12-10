@@ -57,6 +57,10 @@ struct ShellContent: View {
     private var canvasColumn: some View {
         ZStack(alignment: .top) {
             content.ignoresSafeArea().padding(.trailing, PanesModel.shared.inset)
+            if state.floorsOverview && !chats {
+                // the floors' overview takes the canvas's presses: one puts it away (the chrome stays above)
+                Color.black.opacity(0.12).ignoresSafeArea().onTapGesture { shellVerb("command", ["name": "floors"]) }.transition(.opacity)
+            }
             PaneColumn()
             if !chats {
                 VStack(spacing: 8) {

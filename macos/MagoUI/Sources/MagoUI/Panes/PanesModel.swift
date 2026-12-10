@@ -164,7 +164,7 @@ struct ReviewAgent: Decodable, Identifiable {
 
     private func track() {
         withObservationTracking {
-            let next = MagoStore.shared.topics["panes"]
+            let next = MagoStore.shared.json("panes")
             if next != data {
                 data = next
                 state = MagoStore.shared.decode(PanesState.self, topic: "panes")

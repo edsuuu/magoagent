@@ -44,6 +44,7 @@ private struct RowLabel: View {
             .background(RoundedRectangle(cornerRadius: radius).fill(current ? Tones.active : hovering || configuration.isPressed ? Tones.hover : .clear))
             .contentShape(Rectangle())
             .onHover { hovering = $0 }
+            .handCursor()
     }
 }
 
@@ -103,7 +104,7 @@ private struct NextButton: View {
             .foregroundStyle(ink).padding(.horizontal, 10).frame(height: 28)
             .background(RoundedRectangle(cornerRadius: 7).fill(Color.amber.opacity(hovering ? 0.85 : 1)))
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }.help("Próximo agente que precisa de você")
+        .buttonStyle(.hand).onHover { hovering = $0 }.help("Próximo agente que precisa de você")
     }
 }
 

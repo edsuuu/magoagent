@@ -34,6 +34,7 @@ private struct CommandCard: View {
             }
             .frame(height: 20)
             .contentShape(Rectangle())
+            .handCursor()
             .onTapGesture { act("toggle") }
             .help(row.open ? "Recolher" : "Mostrar a saída")
             Text(row.command).font(.code(11.5)).lineLimit(1).truncationMode(.tail)

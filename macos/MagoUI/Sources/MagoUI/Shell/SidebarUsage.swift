@@ -62,7 +62,7 @@ private struct UsageCard: View {
                 Text("Uso dos agentes").font(.app(13)).foregroundStyle(MenuLook.text)
                 Spacer()
                 Button { appAction("usage_refresh") } label: { Image(systemName: "arrow.clockwise").font(.system(size: 11)) }
-                    .buttonStyle(.plain).foregroundStyle(MenuLook.text).help("Atualizar")
+                    .buttonStyle(.hand).foregroundStyle(MenuLook.text).help("Atualizar")
             }
             .frame(height: 22)
             ForEach(side.usage) { line in
@@ -89,7 +89,7 @@ private struct UsageCard: View {
                 appAction("sidebar", ["action": "usage_close"])
                 shellVerb("settings", ["tab": "Agentes"])
             }
-            .buttonStyle(.plain).font(.app(12)).foregroundStyle(Color.glassAccent)
+            .buttonStyle(.hand).font(.app(12)).foregroundStyle(Color.glassAccent)
         }
         .padding(10).frame(width: 240)
         .background(MenuLook.ground)
