@@ -79,6 +79,48 @@ fn the_button_opens_the_review_over_the_canvas_and_restaurar_or_esc_put_it_back_
     let _ = fs::remove_dir_all(&dir);
 }
 
+/// A press and a release on `at`, in frames that draw what floats over the canvas and the panels.
+fn floating_click(app: &mut DrawingApp, ctx: &Context, at: Pos2) {
+    for events in [vec![], vec![egui::Event::PointerMoved(at), button(at, true)], vec![button(at, false)], vec![egui::Event::PointerGone]] {
+        let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, SCREEN)), events, ..Default::default() };
+
+        let mut output = ctx.run_ui(raw, |_| {
+            app.floating_controls(ctx);
+            app.panes_ui(ctx);
+        });
+
+        output.textures_delta.clear();
+    }
+}
+
+#[test]
+fn nothing_of_the_canvas_floats_over_the_review_that_covers_it() {
+    let (ctx, mut app) = (Context::default(), DrawingApp::default());
+    let id = tree_on(&mut app, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs"));
+    let bar = crate::app::ui::nodes::context_bar_id(app.scene.elements.iter().find(|element| element.id == id).unwrap());
+
+    app.selected = vec![app.scene.elements.iter().position(|element| element.id == id).unwrap()];
+    floating_click(&mut app, &ctx, Pos2::new(5.0, 400.0));
+    // the selection's bar, whose last button is the bin
+    let bin = ctx.memory(|memory| memory.area_rect(bar)).expect("the selection's bar").right_center() - Vec2::new(20.0, 0.0);
+
+    let floating = |ctx: &Context| {
+        ["footer", "history_pill"]
+            .map(|name| ctx.memory(|memory| memory.areas().visible_last_frame(&egui::LayerId::new(egui::Order::Middle, egui::Id::unique(name)))))
+    };
+
+    assert_eq!(floating(&ctx), [true; 2], "the canvas's corners, uncovered");
+    app.show_changes_full(true);
+    assert!(app.changes_is_full());
+    floating_click(&mut app, &ctx, bin);
+    assert!(app.scene.elements.iter().any(|element| element.id == id), "a click where the bin was takes nothing");
+    assert_eq!(floating(&ctx), [false; 2], "no zoom nor undo over the review");
+    // back in the panel the bar is the canvas's again
+    app.panes.changes.full = false;
+    floating_click(&mut app, &ctx, bin);
+    assert!(!app.scene.elements.iter().any(|element| element.id == id), "the bin, uncovered, takes the tree");
+}
+
 #[test]
 fn a_project_no_tree_shows_is_compared_with_a_branch_and_validated_to_an_agent() {
     if !has_git() {
@@ -120,7 +162,9 @@ fn a_project_no_tree_shows_is_compared_with_a_branch_and_validated_to_an_agent()
     // validated: refused with comments to send, then one message to the agent in the folder
     assert!(act(&mut app, json!({ "action": "validate" })).unwrap_err().contains("comentários"));
     act(&mut app, json!({ "action": "clear" })).unwrap();
+    app.panes.changes.review.draft = "rascunho".into();
     assert_eq!(act(&mut app, json!({ "action": "validate" })).unwrap(), "Alterações validadas. Enviado a Revisor.");
+    assert_eq!(app.panes.changes.review.draft, "rascunho", "a comment being written outlives the validation");
     let (to, message) = app.chat_outbox.last().cloned().unwrap();
 
     assert_eq!(to, "rev");

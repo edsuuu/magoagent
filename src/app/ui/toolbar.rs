@@ -61,6 +61,8 @@ impl DrawingApp {
 
     pub(crate) fn floating_controls(&mut self, ctx: &Context) {
         let c = self.colors();
+        // the chat, or Alterações over all of it: nothing of the canvas floats over them
+        let covered = self.chat_open || self.changes_is_full();
 
         // ☰, the chat's button and the space in use: beside the window buttons on macOS; elsewhere
         // they live in the drawn title bar
@@ -150,9 +152,7 @@ impl DrawingApp {
         }
 
         // not even drawn under the chat
-        if let Some(bar) =
-            if self.chat_open { None } else { self.context_bar(ctx, toolbar.bottom() + 8.0).or_else(|| self.notes_bar(ctx, toolbar.bottom() + 8.0)) }
-        {
+        if let Some(bar) = if covered { None } else { self.context_bar(ctx, toolbar.bottom() + 8.0).or_else(|| self.notes_bar(ctx, toolbar.bottom() + 8.0)) } {
             toolbar = bar;
 
             // in the title bar its clicks are its own, not the window's drag
@@ -206,19 +206,21 @@ impl DrawingApp {
             Rect::from_min_max(self.to_screen(bounds.min), self.to_screen(bounds.max)).intersects(hint_at)
         });
 
-        if let Some(hint) = self.hint().filter(|_| !self.chat_open && !over_edit) {
+        if let Some(hint) = self.hint().filter(|_| !covered && !over_edit) {
             egui::Area::new(egui::Id::unique("hint")).anchor(egui::Align2::CENTER_TOP, (middle, toolbar.bottom() + 10.0)).interactable(false).show(ctx, |ui| {
                 ui.add(egui::Label::new(egui::RichText::new(keys_label(hint)).size(13.0).color(c.muted)).wrap_mode(egui::TextWrapMode::Extend));
             });
         }
 
-        self.unlock_popup(ctx);
+        if !covered {
+            self.unlock_popup(ctx);
+        }
 
         self.usage_poll(ctx);
 
         // the corners are the canvas's: a focused window has them out of its way until it lets go, and over the chat
         // there is no canvas to zoom or map
-        if self.focused_window().is_none() && !self.chat_open {
+        if self.focused_window().is_none() && !covered {
             // bottom right: Ver tudo, the zoom and the minimap's toggle in one glass, the floors left of it; the minimap
             // over the row while open
             let toggle = self.footer(ctx);
@@ -270,7 +272,9 @@ impl DrawingApp {
             self.wipe_confirm_ui(ctx);
         }
 
-        self.composer_ui(ctx);
+        if !covered {
+            self.composer_ui(ctx);
+        }
 
         if self.palette_open {
             self.command_palette(ctx);

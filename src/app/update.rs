@@ -249,8 +249,8 @@ impl eframe::App for DrawingApp {
         if !self.floors_ui.fx.engaged {
             self.text_editor(&ctx);
 
-            // the chat screen covers the canvas: nothing of a note floats over it
-            if !self.chat_open {
+            // the chat screen covers the canvas, and so does Alterações over all of it: nothing of a note floats over them
+            if !self.chat_open && !self.changes_is_full() {
                 self.note_buttons_ui(&ctx);
                 self.stack_tabs_ui(&ctx);
             }
@@ -266,10 +266,15 @@ impl eframe::App for DrawingApp {
         }
 
         self.panes_ui(&ctx);
-        self.note_color_ui(&ctx);
-        self.links_popover_ui(&ctx);
-        self.context_ui(&ctx);
-        self.rename_ui(&ctx);
+
+        // the canvas's own popovers, not over Alterações when it covers the canvas
+        if !self.changes_is_full() {
+            self.note_color_ui(&ctx);
+            self.links_popover_ui(&ctx);
+            self.context_ui(&ctx);
+            self.rename_ui(&ctx);
+        }
+
         let time = ctx.input(|i| i.time);
 
         if self.chat_was_open && !self.chat_open {
@@ -298,8 +303,9 @@ impl eframe::App for DrawingApp {
 
         if self.chat_open {
             self.chat_screen(&ctx);
-        } else if self.floors_ui.fx.engaged {
-            // the floors' stage: the canvas is a card in 3D, what floats over its nodes waits
+        } else if self.floors_ui.fx.engaged || self.changes_is_full() {
+            // the floors' stage: the canvas is a card in 3D, what floats over its nodes waits; so it does under Alterações
+            // over all of the canvas
         } else {
             self.lift_backdrop(&ctx);
             self.terminal_overlay(&ctx);
