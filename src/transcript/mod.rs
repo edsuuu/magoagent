@@ -4,6 +4,7 @@
 //! The files are Claude Code's, undocumented: anything unexpected is skipped, never fatal.
 
 pub(crate) mod process;
+pub(crate) mod todos;
 pub(crate) mod watch;
 
 use process::alive;
@@ -372,6 +373,8 @@ pub(crate) struct Transcript {
     /// The tokens the agent wrote since the person's last message, by its messages (each line of a message says the
     /// same usage, or a part of it on its first blocks: the largest counts).
     turn: std::collections::HashMap<String, u64>,
+    /// The steps the agent planned (its todo tools), as they stand; not saved.
+    pub(crate) todos: Vec<todos::Todo>,
 }
 
 impl Transcript {
@@ -387,6 +390,7 @@ impl Transcript {
             first_read: FIRST_READ,
             echoes: 0,
             turn: std::collections::HashMap::new(),
+            todos: Vec::new(),
         }
     }
 
@@ -518,13 +522,21 @@ impl Transcript {
                 for block in blocks {
                     match (block["type"].as_str(), block["id"].as_str()) {
                         (Some("tool_use"), Some(id)) => {
-                            let what = format!("{} {}", block["name"].as_str().unwrap_or_default(), summary(&block["input"]));
+                            let name = block["name"].as_str().unwrap_or_default();
+                            let what = format!("{name} {}", summary(&block["input"]));
 
+                            todos::called(&mut self.todos, name, &block["input"]);
                             self.running.push((id.into(), what.trim_end().into()));
                         }
                         (Some("tool_result"), _) => {
-                            self.running.retain(|(id, _)| block["tool_use_id"] != id.as_str());
                             let result = if answers == 1 { &value["toolUseResult"] } else { &Value::Null };
+
+                            // the tool answered is the call's, by its id ("name input")
+                            if let Some((_, what)) = self.running.iter().find(|(id, _)| block["tool_use_id"] == id.as_str()) {
+                                todos::answered(&mut self.todos, what.split(' ').next().unwrap_or_default(), result);
+                            }
+
+                            self.running.retain(|(id, _)| block["tool_use_id"] != id.as_str());
 
                             if let Some(step) = step_mut(&mut self.items, block["tool_use_id"].as_str().unwrap_or_default()) {
                                 step.finish(result, block["is_error"] == true, block_text(&block["content"]), at);

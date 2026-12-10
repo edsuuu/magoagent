@@ -9,6 +9,7 @@ mod chat_card;
 mod chat_images;
 mod chat_node;
 mod chat_queue;
+mod chat_todos;
 mod chats_view;
 mod commands;
 mod conflicts;
