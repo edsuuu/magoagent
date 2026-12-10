@@ -224,11 +224,15 @@ pub(super) fn display_button(ui: &mut egui::Ui, rect: Rect, display: &mut ListPr
     let before = display.clone();
     let dark = response.ctx.global_style().visuals.dark_mode;
 
-    egui::Popup::menu(&response)
-        .align(egui::RectAlign::BOTTOM_END)
-        .frame(menu_frame(dark))
-        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-        .show(|ui| display_menu(ui, display));
+    egui::Popup::menu(&response).align(egui::RectAlign::BOTTOM_END).frame(menu_frame(dark)).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(
+        |ui| {
+            // a short window scrolls it
+            let room = ui.ctx().content_rect().bottom() - ui.cursor().top() - 2.0 * MENU_PAD;
+
+            ui.set_max_height(room.max(120.0));
+            egui::ScrollArea::vertical().show(ui, |ui| display_menu(ui, display));
+        },
+    );
 
     *display != before
 }

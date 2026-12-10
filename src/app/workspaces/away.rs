@@ -2,7 +2,7 @@
 //! MCP writes there too): closing a terminal that runs in it, moving a chat's card to it. And what an answer says
 //! about the workspace something was made in.
 
-use crate::app::chat::direct::folder;
+use crate::app::chat::direct::{Chat, folder};
 use crate::app::chat::node::CHAT_NODE_SIZE;
 use crate::app::floors::scope_key;
 use crate::app::workspaces::Workspace;
@@ -11,6 +11,16 @@ use crate::prelude::*;
 /// Whether folder `cwd` is `root` or under it; never with either empty.
 fn inside(cwd: &str, root: &str) -> bool {
     !root.trim().is_empty() && !cwd.trim().is_empty() && folder(cwd).zip(folder(root)).is_some_and(|(cwd, root)| cwd.starts_with(root))
+}
+
+/// The one of `spaces` whose root holds folder `cwd` most closely (the deepest); none when two hold it as closely.
+fn closest<'a>(spaces: &'a [Workspace], cwd: &str) -> Option<&'a Workspace> {
+    let depth = |w: &Workspace| folder(&w.root).map_or(0, |root| root.components().count());
+    let holding: Vec<&Workspace> = spaces.iter().filter(|w| inside(cwd, &w.root)).collect();
+    let deepest = holding.iter().map(|w| depth(w)).max()?;
+    let mut closest = holding.into_iter().filter(|w| depth(w) == deepest);
+
+    closest.next().filter(|_| closest.next().is_none())
 }
 
 impl DrawingApp {
@@ -62,16 +72,17 @@ impl DrawingApp {
         self.spaces.list.iter().filter(|w| w.id != here.id && inside(cwd, &w.root)).max_by_key(|w| w.root.len()).cloned()
     }
 
-    /// The chats kept without a workspace (an earlier build's) take one: the only one there is, else the one whose root
-    /// holds the chat's folder most closely. True when any did, and chats.json has to hear of it.
+    /// The chats of no workspace (an earlier build's, or of one that was removed) take one: the only one there is, else
+    /// the one whose root holds the chat's folder most closely. True when any did, and chats.json has to hear of it.
+    /// With the list of workspaces unread (`Workspaces::unread`) none is the only one: the chats keep theirs.
     pub(crate) fn adopt_chats(&mut self) -> bool {
-        let spaces = &self.spaces.list;
+        let spaces = &self.spaces;
         let mut adopted = false;
 
-        for chat in self.chats.iter_mut().filter(|chat| chat.space.is_empty()) {
-            let home = match spaces.as_slice() {
-                [only] => Some(only),
-                spaces => spaces.iter().filter(|w| inside(&chat.cwd, &w.root)).max_by_key(|w| w.root.len()),
+        for chat in self.chats.iter_mut().filter(|chat| !spaces.list.iter().any(|w| w.id == chat.space)) {
+            let home = match spaces.list.as_slice() {
+                [only] if !spaces.unread => Some(only),
+                list => closest(list, &chat.cwd),
             };
 
             if let Some(home) = home {
@@ -81,6 +92,26 @@ impl DrawingApp {
         }
 
         adopted
+    }
+
+    /// A chat of no workspace (as `adopt_chats` says) is of the one whose canvas shows its card, from now on.
+    pub(crate) fn stamp_chats(&mut self) {
+        let (scene, spaces) = (&self.scene, &self.spaces);
+        let carded = |chat: &Chat| scene.elements.iter().any(|e| e.chat.is_some() && e.id == chat.id);
+        let mut stamped = false;
+
+        if spaces.unread || spaces.current.is_empty() {
+            return;
+        }
+
+        for chat in self.chats.iter_mut().filter(|chat| !spaces.list.iter().any(|w| w.id == chat.space)).filter(|chat| carded(chat)) {
+            chat.space = spaces.current.clone();
+            stamped = true;
+        }
+
+        if stamped {
+            self.save_chats();
+        }
     }
 
     /// Where a recruit born on screen was born, for the answer its Maestro reads: nothing with one workspace.

@@ -174,20 +174,7 @@ impl DrawingApp {
             }
         }
 
-        // a chat kept without a workspace is of the one whose canvas shows its card, from now on
-        let (scene, here) = (&self.scene, &self.spaces.current);
-        let mut stamped = false;
-
-        for chat in self.chats.iter_mut().filter(|chat| chat.space.is_empty() && !here.is_empty()) {
-            if scene.elements.iter().any(|e| e.chat.is_some() && e.id == chat.id) {
-                chat.space = here.clone();
-                stamped = true;
-            }
-        }
-
-        if stamped {
-            self.save_chats();
-        }
+        self.stamp_chats();
 
         if !self.chat_open && self.now - self.chat_nodes_read >= 1.0 {
             self.chat_nodes_read = self.now;

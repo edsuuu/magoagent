@@ -48,7 +48,9 @@ impl DrawingApp {
         self.show_chat();
         let entries = self.running_entries();
         let (running, waiting) = running_counts(entries.iter().map(|entry| entry.state));
-        let shown = kept(entries.iter().filter(|entry| self.listed_here(entry, &self.prefs.chat_list)), &self.chat_listing.filter.to_lowercase());
+        let display = &self.prefs.chat_list;
+        let listed = entries.iter().filter(|entry| display.agent.keeps(&entry.program) && self.listed_here(entry, display));
+        let shown = kept(listed, &self.chat_listing.filter.to_lowercase());
         let mut report = format!("{folded}Chats · {running} rodando · {waiting} esperando");
 
         if !self.chat_listing.filter.is_empty() {
@@ -85,7 +87,7 @@ impl DrawingApp {
         }
 
         if shown.is_empty() {
-            report += "\n\nNada com esse filtro.";
+            report += &format!("\n\n{}", self.nothing_listed(&entries, display));
         }
 
         Ok(report)

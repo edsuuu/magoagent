@@ -235,6 +235,14 @@ impl DrawingApp {
         !display.here || entry.space == self.spaces.current
     }
 
+    /// What the list says with no row to show: the space on screen has none (Só este espaço), or the filters keep none.
+    pub(crate) fn nothing_listed(&self, entries: &[Entry], display: &ListPrefs) -> &'static str {
+        match display.here && !entries.iter().any(|entry| self.listed_here(entry, display)) {
+            true => "Nenhuma conversa neste espaço.",
+            false => "Nada com esse filtro.",
+        }
+    }
+
     /// "Chats · N rodando · M esperando" of the title bar, and its button's badge.
     pub(crate) fn chats_counts(&self) -> (usize, usize) {
         let open = self.chat_agent.as_deref();

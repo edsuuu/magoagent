@@ -124,7 +124,7 @@ impl DrawingApp {
                 ui.spacing_mut().item_spacing.y = 2.0;
 
                 if shown.is_empty() {
-                    let words = if entries.is_empty() { "Nada rodando agora." } else { "Nada com esse filtro." };
+                    let words = if entries.is_empty() { "Nada rodando agora." } else { self.nothing_listed(entries, &display) };
 
                     ui.add_space(12.0);
                     ui.label(egui::RichText::new(words).size(13.0).color(look.muted));
