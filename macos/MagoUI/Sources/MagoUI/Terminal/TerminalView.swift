@@ -55,6 +55,7 @@ public struct TerminalView: View {
                     .alignmentGuide(.bottom) { $0[.top] - 14 }
             }
         }
+        .overlay(alignment: .bottomTrailing) { if getenv("TEMP_PROCS") != nil { TerminalProcesses(id: id).padding(.bottom, 26) } }
         .onAppear { MagoStore.shared.send("ui.terminal.visible", ["id": id, "visible": true]) }
         .onDisappear { MagoStore.shared.send("ui.terminal.visible", ["id": id, "visible": false]) }
     }
