@@ -230,6 +230,8 @@ pub(crate) struct Prefs {
     pub(crate) chat_list: crate::app::chat::list::display::ListPrefs,
     /// The right panel's width (app/panes/) as its edge was pulled; none: `PANE_WIDTH` (a double-click on the edge).
     pub(crate) pane_width: Option<f32>,
+    /// Alterações opens over the whole canvas, the files beside the diff (app/panes/changes/full.rs); off: in the panel.
+    pub(crate) changes_full: bool,
     /// Nota rápida's text (app/panes/quick_note.rs), as typed.
     pub(crate) quick_note: String,
     /// Mostrar Tamanho: when a portal's header shows its width × height.
@@ -345,6 +347,7 @@ impl Default for Prefs {
             teams_open: Vec::new(),
             chat_list: Default::default(),
             pane_width: None,
+            changes_full: true,
             quick_note: String::new(),
             portal_size: Default::default(),
             zoom_step: 10,

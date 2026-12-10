@@ -3,6 +3,7 @@ use super::*;
 mod arrange;
 mod arrows;
 mod changelog;
+mod changes_full;
 mod changes_pane;
 mod chat;
 mod chat_card;

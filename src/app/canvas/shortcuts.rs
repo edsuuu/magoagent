@@ -193,6 +193,9 @@ impl DrawingApp {
         } else if plain(Key::Escape) && self.panes.open == Some(crate::app::panes::Pane::Changes) && self.panes.changes.review.picked.is_some() {
             // Alterações' lines picked for a comment let go before the panel closes (its draft stays)
             self.panes.changes.review.picked = None;
+        } else if plain(Key::Escape) && self.changes_is_full() {
+            // Alterações over the whole canvas goes back to its panel first
+            self.panes.changes.full = false;
         } else if plain(Key::Escape) && self.panes.open.is_some() {
             // the panel on the right goes first, as in Claude Code
             self.set_pane(None);
