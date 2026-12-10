@@ -4,6 +4,8 @@ Quadro branco nativo em Rust (eframe/egui 0.37, edition 2024) com terminais, cha
 servidor MCP embutido. Alvo: Windows, macOS e Linux. Nada específico de um sistema sem o equivalente dos outros
 (`cfg!(target_os = ...)`; exemplos: `file/mod.rs::data_dir`, `mcp/calls/mod.rs::show_app`, `render/svg.rs::SYMBOL_FONTS`).
 Tudo voltado ao usuário (textos da interface, mensagens do MCP, perguntas e resumos) é em pt-BR.
+A vitrine é em duas línguas, com o inglês como principal: `README.md` e `README.pt-BR.md`, `site/` e `site/pt-br/`.
+Mudou um texto num, muda no outro.
 
 As referências e o roteiro de validação no Windows ficam no repo privado `edsuuu/magoagent-rea` (comece pelo `CONTINUAR.md`).
 
