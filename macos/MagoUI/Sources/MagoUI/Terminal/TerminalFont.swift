@@ -76,22 +76,26 @@ func terminalBlockParts(_ scalar: UInt32) -> (parts: [[CGFloat]], alpha: CGFloat
     }
 }
 
-/// The arms of a light box-drawing line (─ │, the corners, tees and cross, U+2500–U+257F) from the cell's centre, and
-/// whether its corner is round (╭ ╮ ╯ ╰): drawn as lines through the cell so they join, which the fallback font's glyph
-/// (Hack's copy has none) does not, a ─ run came out dashed.
-func terminalBoxArms(_ scalar: UInt32) -> (left: Bool, up: Bool, right: Bool, down: Bool, round: Bool)? {
-    switch scalar {
-    case 0x2500: (true, false, true, false, false)
-    case 0x2502: (false, true, false, true, false)
-    case 0x250C, 0x256D: (false, false, true, true, scalar == 0x256D)
-    case 0x2510, 0x256E: (true, false, false, true, scalar == 0x256E)
-    case 0x2514, 0x2570: (false, true, true, false, scalar == 0x2570)
-    case 0x2518, 0x256F: (true, true, false, false, scalar == 0x256F)
-    case 0x251C: (false, true, true, true, false)
-    case 0x2524: (true, true, false, true, false)
-    case 0x252C: (true, false, true, true, false)
-    case 0x2534: (true, true, true, false, false)
-    case 0x253C: (true, true, true, true, false)
+/// The arms of a box-drawing line (─ │, the corners, tees and cross; light, heavy ━ or double ═) from the cell's
+/// centre, and whether its corner is round (╭ ╮ ╯ ╰): drawn as lines through the cell so they join, which the fallback
+/// font's glyph (Hack's copy has none) does not, a ─ run came out dashed.
+func terminalBoxArms(_ scalar: UInt32) -> (left: Bool, up: Bool, right: Bool, down: Bool, round: Bool, heavy: Bool, double: Bool)? {
+    let heavy: Set<UInt32> = [0x2501, 0x2503, 0x250F, 0x2513, 0x2517, 0x251B, 0x2523, 0x252B, 0x2533, 0x253B, 0x254B]
+    // each case: light, heavy, double (and the round corner)
+    let arms: (Bool, Bool, Bool, Bool)? = switch scalar {
+    // left, up, right, down
+    case 0x2500, 0x2501, 0x2550: (true, false, true, false)
+    case 0x2502, 0x2503, 0x2551: (false, true, false, true)
+    case 0x250C, 0x250F, 0x2554, 0x256D: (false, false, true, true)
+    case 0x2510, 0x2513, 0x2557, 0x256E: (true, false, false, true)
+    case 0x2514, 0x2517, 0x255A, 0x2570: (false, true, true, false)
+    case 0x2518, 0x251B, 0x255D, 0x256F: (true, true, false, false)
+    case 0x251C, 0x2523, 0x2560: (false, true, true, true)
+    case 0x2524, 0x252B, 0x2563: (true, true, false, true)
+    case 0x252C, 0x2533, 0x2566: (true, false, true, true)
+    case 0x2534, 0x253B, 0x2569: (true, true, true, false)
+    case 0x253C, 0x254B, 0x256C: (true, true, true, true)
     default: nil
     }
+    return arms.map { ($0.0, $0.1, $0.2, $0.3, (0x256D...0x2570).contains(scalar), heavy.contains(scalar), (0x2550...0x256C).contains(scalar)) }
 }

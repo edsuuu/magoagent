@@ -162,17 +162,26 @@ final class TerminalGridView: NSView, @preconcurrency NSTextInputClient {
         if style & 4 != 0 { context.fill(CGRect(x: x, y: top + cellSize.height - 1, width: CGFloat(cells) * width, height: 1)) }
         if style & 8 != 0 { context.fill(CGRect(x: x, y: top + cellSize.height / 2, width: CGFloat(cells) * width, height: 1)) }
         if let scalar = text.unicodeScalars.first, text.unicodeScalars.count == 1, let arms = terminalBoxArms(scalar.value) {
-            // a one-point line from the centre to each side it reaches; a round corner bends through the centre
+            // a line from the centre to each side it reaches (one point, three when heavy); a round corner bends through the centre
             let cell = CGRect(x: x, y: top, width: CGFloat(cells) * width, height: cellSize.height)
             let centre = CGPoint(x: cell.midX, y: cell.midY)
             let ends = [(arms.left, CGPoint(x: cell.minX, y: centre.y)), (arms.up, CGPoint(x: centre.x, y: cell.minY)),
                         (arms.right, CGPoint(x: cell.maxX, y: centre.y)), (arms.down, CGPoint(x: centre.x, y: cell.maxY))]
                 .filter(\.0).map(\.1)
             context.setStrokeColor(color.cgColor)
-            context.setLineWidth(1)
+            context.setLineWidth(arms.heavy ? 3 : 1)
             // square ends: the two arms of a corner cover its centre
             context.setLineCap(.square)
-            if arms.round, ends.count == 2 {
+            if arms.double {
+                // the two lines are the outline of the arms three points wide, so they join as in ╔ ╠ ╬; the arms run
+                // past the cell and the clip cuts their ends off (half a point over, so neighbours leave no seam)
+                let bands = ends.map { end in
+                    CGPath(rect: CGRect(origin: centre, size: .zero).union(CGRect(origin: CGPoint(x: 2 * end.x - centre.x, y: 2 * end.y - centre.y), size: .zero))
+                        .insetBy(dx: -1.5, dy: -1.5), transform: nil)
+                }
+                context.clip(to: cell.insetBy(dx: -0.5, dy: -0.5))
+                context.addPath(bands.dropFirst().reduce(bands[0]) { $0.union($1) })
+            } else if arms.round, ends.count == 2 {
                 context.move(to: ends[0])
                 context.addArc(tangent1End: centre, tangent2End: ends[1], radius: min(cell.width, cell.height) / 2)
                 context.addLine(to: ends[1])
