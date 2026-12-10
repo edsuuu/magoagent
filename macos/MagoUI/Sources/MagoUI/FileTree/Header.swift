@@ -86,7 +86,7 @@ struct FTHeader: View {
             }
             .padding(.leading, 7.5).padding(.trailing, 6.5)
             .frame(height: 19.5)
-            .overlay(Capsule().strokeBorder(Color(pal.edge), lineWidth: 1))
+            .overlay(Capsule(style: .circular).strokeBorder(Color(pal.edge), lineWidth: 1))
             .contentShape(Capsule())
         }
         .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()

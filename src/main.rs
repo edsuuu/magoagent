@@ -346,11 +346,15 @@ pub(crate) fn step_aside_window(aside: bool) -> bool {
 
         if aside {
             if let Some(shell) = SHELL.take() {
+                // where this one was moved or sized to while over it
+                shell.setFrame_display(window.frame(), true);
                 shell.makeKeyAndOrderFront(None);
             }
         } else if let Some(mtm) = objc2::MainThreadMarker::new() {
             let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
-            let shell = app.keyWindow().or_else(|| app.mainWindow()).filter(|shell| shell != window);
+            // the shell's own window: one that can be the main one, never a panel (the island takes the keys too, and its frame is
+            // not the app's); looked up by kind and not as the key window, which there is none of with the app in the background
+            let shell = app.windows().iter().find(|shell| shell != window && shell.isVisible() && shell.canBecomeMainWindow());
 
             if let Some(shell) = &shell {
                 window.setFrame_display(shell.frame(), true);

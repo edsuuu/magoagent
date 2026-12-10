@@ -165,6 +165,17 @@ impl DrawingApp {
         }
     }
 
+    /// On the Mac, how far in from the window's right edge the panel buttons over the chat reach (0 with none): they sit on
+    /// the chat's header row, which ends before them.
+    pub(crate) fn chat_top_buttons(&self) -> f32 {
+        if TITLE_BAR > 0.0 || self.welcome.is_some() {
+            return 0.0;
+        }
+
+        // in a window 0 wide a button's left is minus its distance from the right edge
+        PANES.iter().enumerate().filter(|(_, pane)| pane.0.over_chat()).map(|(k, _)| -self.pane_button(0.0, k).left()).fold(0.0, f32::max)
+    }
+
     /// Where the open panel sits in a window of `screen`.
     pub(crate) fn pane_rect(&self, screen: Rect) -> Rect {
         Rect::from_min_max(Pos2::new(screen.right() - self.panel_width(), PANE_TOP), screen.max)

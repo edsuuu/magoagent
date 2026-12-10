@@ -310,7 +310,7 @@ struct ChipsRow: View {
         .padding(.leading, 10)
         .padding(.trailing, 10)
         .frame(height: 28)
-        .overlay(Capsule().strokeBorder(look.line))
+        .overlay(Capsule(style: .circular).strokeBorder(look.line))
         .contentShape(Capsule())
     }
 
@@ -613,7 +613,7 @@ struct Pill: View {
                 .padding(.horizontal, 12)
                 .frame(height: 30)
                 .background(Capsule().fill(strong ? ChatLook.amber.opacity(hovered ? 0.4 : 0.28) : (hovered ? ChatLook.amber.opacity(0.18) : .clear)))
-                .overlay(Capsule().strokeBorder(look.amberEdge))
+                .overlay(Capsule(style: .circular).strokeBorder(look.amberEdge))
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)

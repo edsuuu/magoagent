@@ -5,6 +5,8 @@ import SwiftUI
 
 struct ChatView: View {
     let id: String
+    /// Room the header leaves at its right, for the window's buttons over it (the Chats screen's).
+    var headerEnd: CGFloat = 0
     private let store = MagoStore.shared
     @Environment(\.chatLook) private var look
 
@@ -15,7 +17,7 @@ struct ChatView: View {
             let column = min(max(geometry.size.width - 64, min(360, geometry.size.width)), 1100)
             VStack(spacing: 0) {
                 if let snapshot {
-                    ChatHeader(snapshot: snapshot)
+                    ChatHeader(snapshot: snapshot).padding(.trailing, headerEnd)
                     Conversation(snapshot: snapshot, width: column)
                     VStack(spacing: 8) {
                         if let band = snapshot.band { WorkBand(id: id, band: band, claude: snapshot.claude) }
@@ -245,7 +247,7 @@ struct Welcome: View {
                             .padding(.horizontal, 14)
                             .frame(height: 32)
                             .background(Capsule().fill(provider.on ? look.raised : .clear))
-                            .overlay(Capsule().strokeBorder(look.line))
+                            .overlay(Capsule(style: .circular).strokeBorder(look.line))
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)

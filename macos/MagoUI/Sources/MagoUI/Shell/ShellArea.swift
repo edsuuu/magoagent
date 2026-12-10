@@ -51,6 +51,13 @@ import SwiftUI
         }
         window.makeKeyAndOrderFront(nil)
         placeButtons()
+        // AppKit also puts the title bar back to its own 32 on layouts of its own (a theme, a new key window) and leaves the
+        // buttons where they were, half over the window's top: they follow every change of it, once AppKit's layout is done
+        if let container = window.standardWindowButton(.closeButton)?.superview?.superview {
+            center.addObserver(forName: NSView.frameDidChangeNotification, object: container, queue: .main) { [weak self] _ in
+                Task { @MainActor in self?.placeButtons() }
+            }
+        }
     }
 
     /// What the snapshot says that AppKit holds: the title, the theme, the menu bar and the tools' keys.
@@ -75,7 +82,8 @@ import SwiftUI
         var bounds = container.frame
         bounds.size.height = buttonsCenter * 2
         bounds.origin.y = window.frame.height - bounds.size.height
-        container.frame = bounds
+        // only when it moved: setting it posts the change this runs on
+        if container.frame != bounds { container.frame = bounds }
         for (index, button) in buttons.enumerated() {
             var origin = button.frame.origin
             origin.x = 18 + CGFloat(index) * 20

@@ -28,6 +28,8 @@ pub(crate) struct ChatsSnapshot {
     pub(super) luna: bool,
     pub(super) order: &'static str,
     pub(super) agent_filter: &'static str,
+    /// How far in from the window's right edge the panel buttons over the chat reach (`chat_top_buttons`).
+    pub(super) buttons: f32,
 }
 
 #[derive(Serialize, PartialEq, Debug)]
@@ -116,6 +118,7 @@ impl DrawingApp {
             luna: display.luna,
             order: display.order.key(),
             agent_filter: display.agent.key(),
+            buttons: self.chat_top_buttons(),
         }
     }
 

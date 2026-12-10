@@ -56,8 +56,6 @@ Commit `1b43c084` (branch `worktree-agent-a919781675b376305`), cerca de 270 linh
   - O nome do cabeçalho da Árvore sai menos encorpado que no egui.
   - As linhas da Árvore ficam 1 pt à direita.
   - O azul do preenchimento da "Caixa" e o do minimapa estão um pouco diferentes.
-- **Marcas nas bordas:** as capturas SwiftUI mostram marcas onde cápsulas e círculos com contorno tocam a moldura.
-  Parece coisa da captura (`cacheDisplay`), mas não foi visto numa tela de verdade.
 - **Outros sistemas:** o `cargo check` dos outros alvos falha nesta máquina por dependências em C (ambiente). Falta
   conferir no CI.
 

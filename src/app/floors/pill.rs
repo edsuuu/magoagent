@@ -130,8 +130,9 @@ impl DrawingApp {
         // the button is 38 wide (more with a name beside the icon, up to 120 of it); the glass a hair around it
         let galley = ctx.layer_painter(egui::LayerId::background()).layout_no_wrap(name.clone(), FontId::proportional(11.0), ink);
         let label = if has { galley.size().x.min(120.0) } else { 0.0 };
-        let button_width = if has { (16.0 + 13.0 + 4.0 + label).max(38.0) } else { 38.0 };
-        let glass_width = button_width + 2.0;
+        // with no name a circle in a round glass, as the other round buttons
+        let button_width = if has { (16.0 + 13.0 + 4.0 + label).max(38.0) } else { 33.0 };
+        let glass_width = if has { button_width + 2.0 } else { CORNER_HEIGHT };
 
         let shown = egui::Area::new(egui::Id::unique("floors_pill")).anchor(egui::Align2::RIGHT_BOTTOM, (right, -CORNER_GAP)).show(ctx, |ui| {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(glass_width, CORNER_HEIGHT), Sense::hover());

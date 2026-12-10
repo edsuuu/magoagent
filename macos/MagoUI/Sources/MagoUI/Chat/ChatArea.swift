@@ -44,7 +44,8 @@ struct ChatsScreen: View {
             }
             Group {
                 if let current = list?.current {
-                    ChatView(id: current)
+                    // the header ends 8 before the panel buttons over it (chat/mod.rs), this screen being 16 in from the edge
+                    ChatView(id: current, headerEnd: max(0, CGFloat(list?.buttons ?? 0) - 8 - PanesModel.shared.inset))
                 } else {
                     Text("Nenhuma conversa").font(.app(14)).foregroundStyle(look.muted).frame(maxWidth: .infinity, maxHeight: .infinity)
                 }

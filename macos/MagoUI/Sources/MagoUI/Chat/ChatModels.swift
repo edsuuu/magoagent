@@ -20,9 +20,11 @@ struct ChatsSnapshot: Decodable, Equatable {
     let luna: Bool
     let order: String
     let agentFilter: String
+    /// How far in from the window's right edge the panel buttons over the chat reach (Dúvidas); 0 with none.
+    let buttons: Double
 
     enum CodingKeys: String, CodingKey {
-        case open, current, filter, running, waiting, looking, groups, compact, grouped, group, luna, order
+        case open, current, filter, running, waiting, looking, groups, compact, grouped, group, luna, order, buttons
         case agentFilter = "agent_filter"
     }
 }

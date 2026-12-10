@@ -170,3 +170,5 @@ Com `MAGOAGENT_SCRIPT` as janelas (a do egui e as SwiftUI) ficam invisíveis e d
 aparece por cima do trabalho da pessoa. O `shot arquivo.png` salva o que o egui desenhou e, ao lado, cada janela
 SwiftUI desenhada por ela mesma, `arquivo-swift-<n>.png` (sem permissão de gravar a tela). Para comparar com o egui,
 rode a mesma cena sem `MAGOAGENT_SWIFTUI`. O desfoque de fundo (materiais) sai liso na captura: confira na tela.
+Um contorno (`stroke`) de cápsula ou de canto `.continuous` com raio de meia altura vira borda de camada, que a captura
+desenha com tracinhos retos onde ela encosta na moldura (na tela não aparecem): use `style: .circular`, como o egui.

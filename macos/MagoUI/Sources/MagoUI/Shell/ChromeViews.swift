@@ -19,8 +19,8 @@ private struct ChatBadge: View {
     var body: some View {
         Text("\(min(count, 99))").font(.app(10)).foregroundStyle(Color(white: 0x1d / 255))
             .frame(minWidth: 8).padding(.horizontal, 4).frame(minWidth: 16, minHeight: 16)
-            .background(Capsule().fill(Color.amber))
-            .overlay(Capsule().stroke(Color.themed(dark: 0x1a1a1a, light: 0xffffff), lineWidth: 1.5).padding(-0.75))
+            .background(Capsule(style: .circular).fill(Color.amber))
+            .overlay(Capsule(style: .circular).stroke(Color.themed(dark: 0x1a1a1a, light: 0xffffff), lineWidth: 1.5).padding(-0.75))
             .alignmentGuide(.top) { $0[VerticalAlignment.center] - 4 }
             .alignmentGuide(.trailing) { $0[HorizontalAlignment.center] + 3 }
             .allowsHitTesting(false)
@@ -164,13 +164,14 @@ struct FloorsPill: View {
                 if has { Text(open ? "Andares" : state.floor).font(.app(11)).foregroundStyle(Color.glassInk).lineLimit(1).frame(maxWidth: 120, alignment: .leading) }
             }
             .foregroundStyle(open ? Color.glassAccent : Color.glassInk.opacity(0.85))
-            .padding(.horizontal, has ? 8 : 0).frame(minWidth: 38).frame(height: 33)
+            // with no name a circle in a round glass (38 across), as the other round buttons
+            .padding(.horizontal, has ? 8 : 0).frame(minWidth: has ? 38 : 33).frame(height: 33)
             .background(Capsule().fill(Color.glassInk.opacity(hovering ? 0.1 : 0)))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .onHover { hovering = $0 }
-        .padding(.horizontal, 1).frame(height: 38).glass()
+        .padding(.horizontal, has ? 1 : 2.5).frame(height: 38).glass()
         .help("Andares")
         .accessibilityLabel("Andares: \(state.floor)")
         .contextMenu {

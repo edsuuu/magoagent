@@ -29,7 +29,9 @@ struct Glass: ViewModifier {
     private static let far = Color.themed(dark: 0x000000, light: 0x000000, darkAlpha: 0, lightAlpha: 0x14 / 255)
 
     func body(content: Content) -> some View {
-        let shape = radius.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .continuous)) } ?? AnyShape(Capsule())
+        // circular corners, as egui's: with .continuous at half the height, the rim turns into a layer border that
+        // cacheDisplay (the script's capture) draws with straight marks where it touches the frame
+        let shape = radius.map { AnyShape(RoundedRectangle(cornerRadius: $0, style: .circular)) } ?? AnyShape(Capsule(style: .circular))
         let fade = strong
             ? Gradient(stops: [.init(color: Self.ground.opacity(0.78), location: 0), .init(color: Self.ground.opacity(0.78), location: 1)])
             : Gradient(stops: [

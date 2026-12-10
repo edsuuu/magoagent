@@ -194,7 +194,7 @@ public struct TerminalView: View {
         .padding(.horizontal, 10)
         .frame(height: 28)
         .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().strokeBorder(ink.opacity(0.12), lineWidth: 0.5))
+        .overlay(Capsule(style: .circular).strokeBorder(ink.opacity(0.12), lineWidth: 0.5))
         .padding(.top, 10)
         .padding(.trailing, 8.125)
     }
