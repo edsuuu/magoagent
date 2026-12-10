@@ -51,7 +51,14 @@ fn each_page_has_the_egui_page_s_groups() {
     assert!(titles(&app, "Agentes").ends_with(&["LIMITES DO MAESTRO".into(), "ONDE OS AGENTES TRABALHAM".into()]));
     assert_eq!(titles(&app, "Chat"), ["CHAT", "CONTEXTO"]);
     assert_eq!(titles(&app, "Skills"), ["SKILL DE ESTILO", "SKILLS DOS AGENTES DO APP"]);
-    assert!(titles(&app, "Integrações").starts_with(&["CLAUDE CODE FORA DO APP".into(), "CODEX FORA DO APP".into(), "MCP EM OUTROS AGENTES".into(), "SERVIÇOS".into()]));
+
+    assert!(titles(&app, "Integrações").starts_with(&[
+        "CLAUDE CODE FORA DO APP".into(),
+        "CODEX FORA DO APP".into(),
+        "MCP EM OUTROS AGENTES".into(),
+        "SERVIÇOS".into()
+    ]));
+
     assert!(titles(&app, "Sobre").ends_with(&["AUTOR".into(), "PRIVACIDADE".into()]));
 }
 
@@ -62,12 +69,8 @@ fn a_row_set_comes_back_in_the_snapshot() {
         let tab = |app: &DrawingApp| app.settings_snapshot(app.settings_tab);
 
         // every switch flips, every choice moves to its last option, a stepper and a field take their value
-        for (id, kind, last, min) in tab(&app)
-            .groups
-            .iter()
-            .flat_map(|group| &group.items)
-            .map(|item| (item.id.clone(), item.kind, item.options.len(), item.min))
-            .collect::<Vec<_>>()
+        for (id, kind, last, min) in
+            tab(&app).groups.iter().flat_map(|group| &group.items).map(|item| (item.id.clone(), item.kind, item.options.len(), item.min)).collect::<Vec<_>>()
         {
             // the login item is the system's and the island's place is the screen's: never touched by a test
             if id.is_empty() || id == "run_at_login" || id == "island_place" {

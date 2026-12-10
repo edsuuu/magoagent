@@ -230,7 +230,12 @@ impl DrawingApp {
 
         groups.push(group(
             "AUTOR",
-            vec![row("author", &format!("Criado por {author}"), "github.com/edsuuu", vec![button("open", "Abrir no GitHub", Some(settings::about::AUTHOR_PAGE))])],
+            vec![row(
+                "author",
+                &format!("Criado por {author}"),
+                "github.com/edsuuu",
+                vec![button("open", "Abrir no GitHub", Some(settings::about::AUTHOR_PAGE))],
+            )],
         ));
 
         let rows = [
