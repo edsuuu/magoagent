@@ -1,7 +1,7 @@
 //! macOS with SwiftUI drawing the island (`native::enabled("island")`): the egui island steps aside and this sends Swift
 //! what it shows (topic "island", built from the same `island_view` the egui one paints; "island.live" for what moves
 //! every frame) and does what Swift asks (`ui.island.*`). Swift keeps the open/compact/closed clock (`fsm.rs` ported);
-//! what the app forces (`force_home`, `force_petit`, `reveal`, from an ask, a turn that ended, the MCP, a shortcut) lands on
+//! what the app forces (`force_home`, `force_petit`, from an ask, a turn that ended, the MCP, a shortcut) lands on
 //! `island.machine`, which nothing steps here: it is read as an inbox each frame and handed to Swift as an event.
 
 use super::paint::header_tabs;
@@ -62,11 +62,20 @@ pub(crate) struct Snapshot {
     /// Where it hangs from, as saved (screen points from the main screen's top left); none: the first place.
     pub(crate) at: Option<[f32; 2]>,
     pub(crate) talk_size: Option<[f32; 2]>,
-    /// What the app forced since (`seq` grows by one each): the stage ("home", "petit", "greeting"; "reveal": peek only if closed) and a place asked
+    /// What the app forced since (`seq` grows by one each): the stage ("home", "petit", "greeting") and a place asked
     /// in Ajustes or by the MCP ("top", "bottom", "left", "right").
     pub(crate) seq: u64,
     pub(crate) forced: Option<&'static str>,
     pub(crate) place: Option<&'static str>,
+    /// The plan's windows of the agent read first (`usage::foot::glance`), for the header.
+    pub(crate) plan: Vec<PlanOut>,
+}
+
+#[derive(Serialize, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PlanOut {
+    pub(crate) name: &'static str,
+    pub(crate) used: f64,
 }
 
 #[derive(Serialize, Debug, Default, PartialEq)]
@@ -85,7 +94,7 @@ pub(crate) struct LineOut {
     pub(crate) kind: String,
     pub(crate) at: i64,
     pub(crate) asleep: bool,
-    /// The page it lives on (`Tab::of`) and whether Claude Code's page shows it too.
+    /// The page it lives on (`Tab::of`).
     pub(crate) tab: &'static str,
     pub(crate) outside: bool,
     pub(crate) tool: bool,
@@ -383,7 +392,6 @@ impl DrawingApp {
 
         self.island.folded.retain(|chat| asks.contains(chat));
         let pinned = asks.iter().any(|chat| !self.island.folded.contains(chat));
-        let mut tones: Vec<crate::voice::Sound> = Vec::new();
 
         if std::mem::take(&mut self.island.chat_asked) {
             (self.island.tab, self.island.settings) = (Tab::Chat, false);
@@ -400,9 +408,8 @@ impl DrawingApp {
             island.tab = Tab::Home;
         }
 
-        // an agent got busy: the island peeks if it was closed (`reveal`), which only Swift knows
+        // work starting no longer peeks the closed island, as `island_ui`
         let busy = matches!(mood, Mood::Needs(_) | Mood::Working(_));
-        let revealed = busy && !island.was_busy;
 
         // the end is celebrated quietly, as `island_ui`: no chime, a check on Luna until the island is opened
         if island.was_busy && mood == Mood::Ready {
@@ -417,14 +424,7 @@ impl DrawingApp {
         }
 
         island.working = rows.iter().filter(|row| matches!(row.state, AgentState::Working(_))).map(|row| row.id.clone()).collect();
-        let asked_before = std::mem::replace(&mut island.asked, asks.len());
-
-        if asks.len() < asked_before {
-            tones.push(sounds::APPROVE);
-        }
-
         let (forced, place) = (stage_name(island.machine.stage()), island.place_ask.take());
-        let forced = forced.or(revealed.then_some("reveal"));
 
         if forced.is_some() {
             // read as an inbox: back to rest, so the next force is seen too
@@ -433,10 +433,6 @@ impl DrawingApp {
 
         let ask = self.native_ask(&asks);
         let view = self.island_view(rows, asks, mood, time);
-
-        for tone in tones {
-            self.island_chime(tone, time);
-        }
 
         let place = place.map(|place| match place {
             super::Place::Top => "top",
@@ -560,6 +556,7 @@ impl DrawingApp {
             seq,
             forced,
             place,
+            plan: view.plan.iter().map(|&(name, used)| PlanOut { name, used }).collect(),
         }
     }
 
@@ -701,7 +698,8 @@ impl DrawingApp {
         let time = self.now;
 
         match verb {
-            // the island became `shape` (Swift's clock): its sound, and closed it goes back to Início
+            // the island became `shape` (Swift's clock): its sound only when the person moved it (`person`: the pointer on
+            // it, a press or typing, as `island_ui`'s `by_person`), and closed it goes back to Início
             "shape" => {
                 let shape = match text("shape").as_str() {
                     "closed" => super::Shape::Closed,
@@ -711,6 +709,7 @@ impl DrawingApp {
                 };
 
                 let tone = match (self.island.last_shape.replace(shape), shape) {
+                    _ if args["person"].as_bool() != Some(true) => None,
                     (Some(super::Shape::Closed), super::Shape::Compact) => Some(sounds::PEEK),
                     (Some(super::Shape::Open), super::Shape::Compact | super::Shape::Closed) => Some(sounds::CLOSE),
                     (Some(super::Shape::Closed | super::Shape::Compact), super::Shape::Open) => Some(sounds::OPEN),
@@ -799,7 +798,7 @@ impl DrawingApp {
 
                 self.island.hidden.insert(id, signature);
             }
-            // a line of an integration with no tab of its own (WhatsApp): its first button; or a card's button
+            // a line of an integration with no tab of its own: its first button; or a card's button
             "press" => {
                 let action = match args["action"].as_str() {
                     Some(action) => action.to_string(),
@@ -821,7 +820,17 @@ impl DrawingApp {
 
                 (self.island.anchor, self.prefs.island_at) = (Some(at), Some(at));
             }
-            "ask" => return self.native_island_ask(args),
+            // answered on the island: the one sound an ask makes, the person's
+            "ask" => {
+                let before = self.person_asks.borrow().len();
+                let reply = self.native_island_ask(args);
+
+                if self.person_asks.borrow().len() < before {
+                    self.island_chime(sounds::APPROVE, time);
+                }
+
+                return reply;
+            }
             "new" => {
                 let form = super::NewForm {
                     name: text("name"),
@@ -1035,5 +1044,21 @@ mod tests {
         assert_eq!(app.prefs.island_at, Some([735.0, 0.0]));
         assert!(app.native_island_act("nada", &json!({})).is_err());
         assert!(app.native_island_act("tab", &json!({ "tab": "nada" })).is_err());
+    }
+
+    /// The island sounds only for what the person does (`by_person`): a shape Swift's clock reached alone (a fold by the
+    /// clock, an ask opening it) is quiet.
+    #[test]
+    fn the_island_sounds_only_for_what_the_person_does() {
+        let mut app = DrawingApp::default();
+
+        app.prefs.island = true;
+        let chimes = app.island.chimes();
+
+        app.native_island_act("shape", &json!({ "shape": "compact" })).unwrap();
+        app.native_island_act("shape", &json!({ "shape": "open", "person": false })).unwrap();
+        assert_eq!(app.island.chimes(), chimes, "the clock or an ask: quiet");
+        app.native_island_act("shape", &json!({ "shape": "compact", "person": true })).unwrap();
+        assert_eq!(app.island.chimes(), chimes + 1, "the person folded it: heard");
     }
 }

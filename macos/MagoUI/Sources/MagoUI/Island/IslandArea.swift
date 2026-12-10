@@ -116,7 +116,6 @@ import SwiftUI
         switch snapshot.forced {
         case "home": machine.forceHome(now)
         case "petit": machine.forcePetit(now)
-        case "reveal": machine.reveal(now)
         case "greeting": machine.launch(); started = now; greeting = true
         default: break
         }
@@ -180,7 +179,8 @@ import SwiftUI
         }
         if shape != sentShape {
             sentShape = shape
-            act("shape", ["shape": shape.rawValue])
+            // its sound only when the person moved it (`by_person`): a fold by the clock or an ask opening it is quiet
+            act("shape", ["shape": shape.rawValue, "person": inside || pressing || typing])
         }
         let countdown = machine.countdown(time)
         if countdown != self.countdown { self.countdown = countdown }
