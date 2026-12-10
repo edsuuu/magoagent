@@ -32,7 +32,7 @@ struct IslandNewPage: View {
                         .padding(.horizontal, 8).frame(height: 22)
                         .background(RoundedRectangle(cornerRadius: 6).fill(worktree ? IslandInk.picked.opacity(0.22) : .clear))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
             }
             IslandPromptBar(text: $prompt, placeholder: "O que o agente deve fazer?", focused: $focused, ready: !folder.isEmpty, send: create)
             Text(failed ?? "Abre um chat novo no projeto, num espaço próprio, com as suas palavras.")
@@ -128,7 +128,7 @@ struct IslandAskCard: View {
                 Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(IslandInk.rgb(0x5f646d))
                     .frame(width: 16, height: 16).background(Circle().fill(Color.white.opacity(18 / 255)))
             }
-            .buttonStyle(.plain).help("Depois — deixar esperando")
+            .buttonStyle(.hand).help("Depois — deixar esperando")
         }
         .frame(width: size.width - 10, height: 16, alignment: .trailing)
         .offset(y: 8)
@@ -245,7 +245,7 @@ struct IslandAskCard: View {
                 Image(systemName: "arrow.up").font(.system(size: 11, weight: .bold)).foregroundStyle(IslandInk.black)
                     .frame(width: 24, height: 24).background(Circle().fill(IslandInk.ink.opacity(empty ? 0.5 : 1)))
             }
-            .buttonStyle(.plain).help("Enviar")
+            .buttonStyle(.hand).help("Enviar")
         }
         .padding(.leading, 12).padding(.trailing, 8).padding(.vertical, 8)
         .frame(minHeight: 40)
@@ -289,7 +289,7 @@ struct IslandAskOption: View {
             .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(on ? IslandInk.cyan.opacity(0.8) : Color.white.opacity(14 / 255)))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }
@@ -320,7 +320,7 @@ struct IslandAskButton: View {
             .opacity(off ? 0.4 : 1)
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .disabled(off)
         .onHover { hovered = $0 }
     }
@@ -338,7 +338,7 @@ struct IslandAskLink: View {
             Text(text).font(.system(size: 11)).foregroundStyle(hovered ? IslandInk.ink : IslandInk.link).underline(hovered)
                 .padding(.horizontal, inset)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }

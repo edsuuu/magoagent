@@ -66,7 +66,7 @@ struct FTHeader: View {
             .frame(width: 32.5, height: 19.5)
             .contentShape(Rectangle())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.hand).menuIndicator(.hidden).fixedSize()
         .help("Opções de Exibição")
     }
 
@@ -89,7 +89,7 @@ struct FTHeader: View {
             .overlay(Capsule(style: .circular).strokeBorder(Color(pal.edge), lineWidth: 1))
             .contentShape(Capsule())
         }
-        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize()
+        .menuStyle(.button).buttonStyle(.hand).menuIndicator(.hidden).fixedSize()
         .help("Branch \(state.git.branch), \(state.git.changes) arquivo\(state.git.changes == 1 ? "" : "s") alterado\(state.git.changes == 1 ? "" : "s"); clique para trocar")
         .onAppear { FT.send("branches", state.id) }
         .onChange(of: state.git.branch) { FT.send("branches", state.id) }
@@ -111,7 +111,7 @@ struct FTHoverButton<Label: View>: View {
                 .background(RoundedRectangle(cornerRadius: radius).fill(hover && enabled ? Color(pal.hover) : Color.clear))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onContinuousHover { phase in
             switch phase {
             case .active: if enabled { NSCursor.pointingHand.set() }; hover = true
@@ -136,7 +136,7 @@ struct FTSearchBar: View {
                     .textFieldStyle(.plain).font(.app(12)).foregroundStyle(Color(pal.fg))
                 if !query.isEmpty {
                     Button { query = "" } label: { FTGlyph(name: "x", size: 13, color: pal.muted) }
-                        .buttonStyle(.plain).help("Limpar filtro")
+                        .buttonStyle(.hand).help("Limpar filtro")
                 }
             }
             .padding(.horizontal, 6.5).frame(height: 19.5)

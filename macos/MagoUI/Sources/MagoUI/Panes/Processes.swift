@@ -122,7 +122,7 @@ private struct ProcessRow: View {
                     .background(Color(rgba: look.hover).opacity(overStop ? 1 : 0), in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { overStop = $0 }
             .help("Parar \(row.name) (PID \(row.pid))")
             .accessibilityLabel("Parar \(row.name)")

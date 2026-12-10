@@ -369,14 +369,14 @@ struct IslandSmall: View {
             if let song, let cover {
                 // a click on the cover opens the island on the music's tab
                 Button { model.open(tab: "music", focus: nil) } label: { IslandCover(song: song, side: cover.width, corner: compact ? 6 : 5) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                     .help(song.title)
                     .offset(x: cover.minX, y: cover.minY)
             }
             // a click on a mini opens the island on it: its page with it in the card
             ForEach(cells, id: \.0.id) { line, cell in
                 Button { model.open(tab: line.tab, focus: line.id) } label: { Color.clear.contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                     .frame(width: cell.width + 2, height: cell.height + 2)
                     .help(line.name)
                     .offset(x: cell.minX - 1, y: cell.minY - 1)
@@ -424,7 +424,7 @@ struct IslandHeaderButton: View {
                 .frame(width: 24, height: 24)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
         .help(tip)
     }
@@ -465,7 +465,7 @@ struct IslandHeader: View {
                     .frame(width: 30, height: 28)
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .onHover { hoveredTab = $0 ? tab.tab : (hoveredTab == tab.tab ? nil : hoveredTab) }
                 .help(tab.tip)
                 .position(x: 14 + 15 + CGFloat(index) * 35, y: IslandSize.headerMid)

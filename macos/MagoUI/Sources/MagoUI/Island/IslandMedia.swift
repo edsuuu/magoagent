@@ -54,7 +54,7 @@ struct IslandGithubPage: View {
                             .padding(.horizontal, 8).frame(height: 22)
                             .background(Capsule().fill(filter == key ? IslandInk.rgb(0x252830) : .clear))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                 }
                 Spacer()
                 if !github.login.isEmpty { Text(github.login).font(.system(size: 11)).foregroundStyle(IslandInk.dim3) }
@@ -114,7 +114,7 @@ struct IslandPullRow: View {
             .background(RoundedRectangle(cornerRadius: 10).fill(hovered ? IslandInk.hover : .clear))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }

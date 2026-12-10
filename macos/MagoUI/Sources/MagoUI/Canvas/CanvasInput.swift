@@ -51,6 +51,8 @@ final class CanvasInputView: NSView {
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
+    // the press that brings the window back lands too, as egui's (Rust's `coming_back` keeps a note or enlarged window as it was)
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()

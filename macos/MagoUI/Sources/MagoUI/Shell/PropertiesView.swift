@@ -195,7 +195,7 @@ private struct ColorDotButton: View {
             .popover(isPresented: $open, arrowEdge: .bottom) {
                 HStack(spacing: 8) {
                     ForEach(picks, id: \.1) { pick, name in
-                        Button { choose(pick); open = false } label: { swatch(pick) }.buttonStyle(.plain).help(name)
+                        Button { choose(pick); open = false } label: { swatch(pick) }.buttonStyle(.hand).help(name)
                     }
                     ColorPicker("", selection: Binding(get: { Color(rgba: color ?? [0, 0, 0, 255]) }, set: { choose(Self.components($0)) }), supportsOpacity: false)
                         .labelsHidden().help("Mais cores")

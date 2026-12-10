@@ -85,7 +85,7 @@ public struct TerminalView: View {
                 Button { MagoStore.shared.send("resize_window", ["target": id, "state": "shrink"]) } label: {
                     TerminalMark(icon: "expand", color: ink).frame(width: 22, height: 22)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .padding(.trailing, 7)
                 .help("Voltar ao canvas")
             }
@@ -112,7 +112,7 @@ public struct TerminalView: View {
             Button { MagoStore.shared.send("terminal_menu", ["name": id, "action": "blur", "value": "off"]) } label: {
                 Image(systemName: "eye.slash").font(.system(size: 22)).foregroundStyle(Color(rgb: look.fg, opacity: 0.25)).frame(width: 44, height: 44)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .help("Remover Desfoque")
         }
     }
@@ -133,7 +133,7 @@ public struct TerminalView: View {
                     // the egui footer's `MenuIcon::Server` (procs.rs)
                     FTGlyph(name: "server", size: 10, color: NSColor(rgb: look.fg).withAlphaComponent(0.6)).frame(width: 18, height: 16)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .help("Processos")
                 .popover(isPresented: $procsOpen, arrowEdge: .top) { TerminalProcesses(id: id) }
             }
@@ -203,7 +203,7 @@ public struct TerminalView: View {
         Button(action: action) {
             Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(ink.opacity(on ? 1 : 0.4)).frame(width: 18, height: 18)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .disabled(!on)
         .help(tip)
     }
@@ -269,7 +269,7 @@ struct TerminalComposer: View {
                         .frame(width: 32, height: 32)
                         .background(Circle().fill(draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? Color(white: 0x55 / 255) : Color(rgb: 0x0a84ff)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .help("Enviar")
             }
             .padding(.leading, 18)

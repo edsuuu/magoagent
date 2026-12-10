@@ -9,6 +9,7 @@ enum SpaceSheet: Identifiable, Equatable {
     case renameGroup(id: String, name: String)
     case removeGroup(id: String, name: String)
     case newFloor
+    case removeFloor(id: String, name: String)
 
     var id: String {
         switch self {
@@ -18,6 +19,7 @@ enum SpaceSheet: Identifiable, Equatable {
         case .renameGroup(let id, _): "rename-group-\(id)"
         case .removeGroup(let id, _): "remove-group-\(id)"
         case .newFloor: "new-floor"
+        case .removeFloor(let id, _): "remove-floor-\(id)"
         }
     }
 }
@@ -100,7 +102,7 @@ private struct PlusButton: View {
             IconView(icon: .plus, scale: 1.05).foregroundStyle(Tones.text.opacity(hovering ? 1 : 0.7))
                 .frame(width: 32, height: 32).background(Circle().fill(Tones.text.opacity(hovering ? 0.1 : 0)))
         }
-        .buttonStyle(.plain).onHover { hovering = $0 }.help("Novo espaço de trabalho")
+        .buttonStyle(.hand).onHover { hovering = $0 }.help("Novo espaço de trabalho")
     }
 }
 
@@ -120,13 +122,13 @@ private struct Foot: View {
                 }
                 .foregroundStyle(overGroup ? Tones.text : Tones.muted)
             }
-            .buttonStyle(.plain).onHover { overGroup = $0 }.help("Novo grupo")
+            .buttonStyle(.hand).onHover { overGroup = $0 }.help("Novo grupo")
             Spacer()
             Button { shellVerb("settings", ["open": !settingsOpen]) } label: {
                 IconView(icon: .gear, scale: 0.75).foregroundStyle(settingsOpen || overGear ? Tones.text : Tones.muted)
                     .frame(width: 20, height: 20).background(RoundedRectangle(cornerRadius: 5).fill(settingsOpen || overGear ? Tones.hover : .clear))
             }
-            .buttonStyle(.plain).onHover { overGear = $0 }.help("Ajustes")
+            .buttonStyle(.hand).onHover { overGear = $0 }.help("Ajustes")
         }
         .padding(.leading, 8).padding(.trailing, 8).frame(height: 30)
     }

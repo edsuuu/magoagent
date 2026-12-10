@@ -87,7 +87,7 @@ struct ChatHeader: View {
                         .onChange(of: query) { _, value in store.send("ui.chat.search", ["chat": snapshot.id, "query": value]) }
                         .onExitCommand { close() }
                     Button(action: close) { Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(look.soft) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                 }
                 .padding(.horizontal, 10)
                 .frame(width: 240, height: 32)
@@ -173,7 +173,7 @@ struct Conversation: View {
                         Button { store.send("ui.chat.earlier", ["chat": snapshot.id]) } label: {
                             Text("Mostrar mensagens anteriores (\(snapshot.earlier) acima)").font(.app(13)).foregroundStyle(look.muted)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                     }
                     if snapshot.items.isEmpty && snapshot.fresh { Welcome(snapshot: snapshot) }
                     ForEach(snapshot.items) { item in
@@ -215,7 +215,7 @@ private struct LoginButton: View {
                 .frame(minWidth: 120, minHeight: 34)
                 .background(Capsule().fill(look.dark ? Color.white : Color.black))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
     }
 }
 
@@ -250,7 +250,7 @@ struct Welcome: View {
                             .overlay(Capsule(style: .circular).strokeBorder(look.line))
                             .contentShape(Capsule())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                 }
             }
         }
@@ -374,7 +374,7 @@ struct ToolRun: View {
                     .background(RoundedRectangle(cornerRadius: 6).fill(hovered ? look.surface.opacity(0.6) : .clear))
                     .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .onHover { hovered = $0 }
             }
             if shown || steps.count < 2 || !item.folded {
@@ -418,7 +418,7 @@ struct StepRow: View {
                 .background(RoundedRectangle(cornerRadius: 4).fill(hovered ? look.surface.opacity(0.6) : .clear).padding(.vertical, -2))
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { hovered = $0 }
             if open { StepCard(chat: chat, step: step).transition(.opacity) }
         }
@@ -534,7 +534,7 @@ struct QueuedBubble: View {
                 Button("Editar") { store.send("ui.chat.queue", ["chat": chat, "action": "edit"]) }
             }
             .font(.app(12))
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .foregroundStyle(look.soft)
             Text(text)
                 .font(.app(14))

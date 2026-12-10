@@ -101,7 +101,7 @@ private struct PaneClose: View {
             .background(Color(rgba: look.ink).opacity(hovering ? 0.1 : 0), in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovering = $0 }
         .help("Fechar")
         .accessibilityLabel("Fechar")
@@ -161,6 +161,7 @@ private struct PaneButtonLabel: View {
             .background(Color(rgba: hovering && enabled ? look.raised : look.field), in: RoundedRectangle(cornerRadius: 6))
             .opacity(configuration.isPressed ? 0.8 : 1)
             .onHover { hovering = $0 }
+            .handCursor(enabled)
     }
 }
 

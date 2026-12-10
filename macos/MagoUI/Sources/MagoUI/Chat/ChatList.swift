@@ -129,7 +129,7 @@ struct ChatList: View {
                 .foregroundStyle(hoveredSection == fold ? look.soft : look.muted)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
             .onHover { hoveredSection = $0 ? fold : nil }
             .disabled(list?.looking ?? false)
             .help(open ? "Recolher a seção" : "Mostrar a seção")
@@ -209,7 +209,7 @@ private struct ListRow: View {
                                 .frame(height: 24)
                                 .background(RoundedRectangle(cornerRadius: 6).fill(answer.main ? ChatLook.amber : look.raised))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                     }
                 }
                 .padding(.top, 5)
@@ -230,6 +230,7 @@ private struct ListRow: View {
         .background(RoundedRectangle(cornerRadius: 10).fill(on ? look.surface : hovered ? look.hover : .clear))
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
+        .handCursor()
         .onTapGesture { store.send("ui.chat.select", ["chat": entry.id]) }
         .contextMenu { menu }
     }

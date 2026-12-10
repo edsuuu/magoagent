@@ -141,6 +141,14 @@ fn changed(sent: &mut std::collections::HashMap<String, String>, topic: &str, js
     Some(json)
 }
 
+/// A `swift …` step of the script (system/script.rs) for the SwiftUI window (`MagoStore.drive`); the count makes each one new,
+/// so a step repeated still goes.
+pub(crate) fn script_step(step: &str) {
+    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    publish("script", &(COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed), step));
+}
+
 /// Asks for a frame: something Swift shows is still moving.
 pub(crate) fn repaint() {
     if let Some(context) = CONTEXT.get() {

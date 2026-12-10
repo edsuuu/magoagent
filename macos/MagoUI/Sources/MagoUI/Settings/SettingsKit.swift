@@ -45,13 +45,6 @@ func rgb(_ value: UInt32, _ opacity: Double = 1) -> Color {
 }
 
 extension View {
-    /// The hand over what answers to a click, as the egui page's.
-    func handCursor() -> some View {
-        onContinuousHover { phase in
-            if case .active = phase { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
-        }
-    }
-
     /// The Assistant at `size` with egui's line height (`galley`'s `line`) in place of its own (1.308 of the size): the
     /// rest of each line goes half over and half under it, as egui centers the glyphs in their line.
     func kitLine(_ size: CGFloat, _ line: CGFloat) -> some View {

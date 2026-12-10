@@ -56,7 +56,7 @@ struct FTTabStrip: View {
                     }
                     .font(.app(11)).labelStyle(.titleAndIcon)
                 }
-                .buttonStyle(.plain).help("Problemas")
+                .buttonStyle(.hand).help("Problemas")
                 .popover(isPresented: $problemsShown, arrowEdge: .bottom) { FTProblemsList(state: state) }
                 .onChange(of: problemsShown) { _, open in if !open { FT.send("problems_panel", state.id, ["open": false]) } }
             }
@@ -66,7 +66,7 @@ struct FTTabStrip: View {
                     Menu {
                         Toggle("Quebrar Linhas", isOn: Binding(get: { state.wrap }, set: { _ in FT.send("wrap", state.id) }))
                     } label: { FTGlyph(name: "settings", size: 11.375, color: pal.muted).frame(width: 19.5, height: 19.5).contentShape(Rectangle()) }
-                        .menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden).fixedSize().help("Configurações do Editor")
+                        .menuStyle(.button).buttonStyle(.hand).menuIndicator(.hidden).fixedSize().help("Configurações do Editor")
                     iconButton("save", tip: "Salvar", on: tab.dirty) { FT.send("save", state.id) }
                 case "media", "external":
                     iconButton("open", tip: "Abrir no App Padrão", on: true) { FT.send("open_default", state.id, ["path": tab.path]) }
@@ -113,6 +113,7 @@ struct FTTabChip: View {
             .frame(width: 14, height: 14)
             .background(RoundedRectangle(cornerRadius: 3).fill(overClose ? Color(pal.fg).opacity(0.15) : Color.clear))
             .onHover { overClose = $0 }
+            .handCursor()
             .onTapGesture { FT.send("tab_close", state.id, ["path": tab.path]) }
         }
         .padding(.leading, 6).padding(.trailing, 4).frame(height: 22)
@@ -123,6 +124,7 @@ struct FTTabChip: View {
         .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(active ? chipEdge : Color.clear))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
+        .handCursor()
         .onTapGesture { FT.send("tab_select", state.id, ["path": tab.path]) }
         .contextMenu {
             if tab.preview { Button("Manter Aberto") { FT.send("tab_pin", state.id, ["path": tab.path]) } }
@@ -164,7 +166,7 @@ struct FTProblemsList: View {
                             }
                             .padding(.horizontal, 10).padding(.vertical, 3).contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                     }
                 }
             }

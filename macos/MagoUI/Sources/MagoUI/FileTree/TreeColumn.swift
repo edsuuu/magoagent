@@ -263,8 +263,8 @@ struct FTRowView: View {
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(Color(pal.ring), lineWidth: 2).opacity(selected && ring ? 1 : 0))
         .contentShape(Rectangle())
         .onHover { hover = $0 }
-        .onTapGesture(count: 2) { act(.activate) }
         .onTapGesture { act(.select) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { act(.activate) })
         .contextMenu { menu }
         .help(row.path)
     }

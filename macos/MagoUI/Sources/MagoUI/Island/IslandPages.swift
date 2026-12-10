@@ -28,7 +28,7 @@ struct IslandChip: View {
                 .background(Capsule().fill(strong ? IslandInk.ink.opacity(hovered ? 1 : 0.92) : Color.white.opacity((hovered ? 34 : 18) / 255)))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }
@@ -44,7 +44,7 @@ struct IslandLink: View {
         Button(action: action) {
             Text(text).font(.system(size: size)).foregroundStyle(hovered ? IslandInk.ink : IslandInk.dim).underline(hovered)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }
@@ -223,7 +223,7 @@ struct IslandFeedRow: View {
                     Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(IslandInk.ink)
                         .frame(width: 20, height: 20).background(Circle().fill(IslandInk.rgb(0x2b2e33)))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.hand)
                 .help("Ocultar")
             } else if !when.isEmpty {
                 Text(when).font(.system(size: 10.5)).foregroundStyle(IslandInk.dim3)
@@ -382,7 +382,7 @@ struct IslandPillButton: View {
             .shadow(color: hovered ? color.opacity(0x59 / 255) : .clear, radius: 5, y: 2)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
         .help(line.name)
     }
@@ -565,7 +565,7 @@ struct IslandSettingsPage: View {
                                 .overlay(Circle().strokeBorder(Color.white.opacity(40 / 255)))
                                 .padding(2.5).overlay(Circle().strokeBorder(chosen ? IslandInk.ink : .clear, lineWidth: 1.2))
                         }
-                        .buttonStyle(.plain).help("Cor da ilha")
+                        .buttonStyle(.hand).help("Cor da ilha")
                     }
                 }
                 .frame(height: 20)
@@ -581,7 +581,7 @@ struct IslandSettingsPage: View {
                                 .padding(.horizontal, 7).frame(height: 19)
                                 .background(Capsule().fill(chosen ? IslandInk.rgb(0x252830) : .clear))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                     }
                 }
                 .frame(height: 24)
@@ -686,7 +686,7 @@ struct IslandPromptBar: View {
                 Image(systemName: "arrow.up").font(.system(size: 12, weight: .bold)).foregroundStyle(IslandInk.black)
                     .frame(width: 28, height: 28).background(Circle().fill(IslandInk.ink.opacity(ready ? 1 : 0.4)))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.hand)
         }
         .padding(.leading, 10).padding(.trailing, 10).padding(.vertical, 6)
         .background(RoundedRectangle(cornerRadius: 12).fill(Color.white.opacity(18 / 255)))

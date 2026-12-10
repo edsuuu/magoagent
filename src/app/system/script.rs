@@ -5,6 +5,8 @@
 //!   type texto · key J cmd shift alt · hold cmd (the clicks after it are Ctrl+clicks; `hold` alone lets go) · paste /imagem.png
 //!   drop x y /arquivo · scroll x y dy dx · pinch x y fator · wait ms · shot /caminho.png · shot-ilha /caminho.png
 //!   size w h · minimize · blur (the window loses the keys, as when another program comes in front) · focus · quit
+//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift type texto · swift key escape|return (macOS: the
+//!   SwiftUI main window's own mouse and keys, `MagoStore.drive`)
 //! They go in through raw input, the same path as a real mouse. `shot` saves what egui drew;
 //! native web pages are not in it (macOS and Linux save each page beside it, `<shot>-<id>.png`; the SwiftUI windows too). `shot-ilha` saves the
 //! island's window, only while it draws itself (`island/replay.rs`: eframe takes no picture of it otherwise). A `wait`
@@ -336,6 +338,8 @@ impl Script {
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             }
             ["quit"] => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            #[cfg(target_os = "macos")]
+            ["swift", ..] => crate::app::native::script_step(step["swift".len()..].trim()),
             _ => eprintln!("roteiro: passo desconhecido: {step}"),
         }
     }

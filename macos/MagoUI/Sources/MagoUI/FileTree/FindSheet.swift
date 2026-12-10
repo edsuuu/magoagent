@@ -101,6 +101,6 @@ struct FTFindSheet: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(on ? Color.accentColor.opacity(0.3) : Color.clear))
                 .overlay(RoundedRectangle(cornerRadius: 5).stroke(Color.primary.opacity(on ? 0.35 : 0.12)))
         }
-        .buttonStyle(.plain).help(tip)
+        .buttonStyle(.hand).help(tip)
     }
 }

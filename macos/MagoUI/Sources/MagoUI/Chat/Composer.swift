@@ -47,7 +47,7 @@ struct Composer: View {
                             .frame(width: 32, height: 32)
                             .background(Circle().fill(ready ? look.text : look.raised))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.hand)
                     .disabled(!ready)
                 }
                 .frame(height: 32)
@@ -148,7 +148,7 @@ struct Composer: View {
                                 .frame(width: 20, height: 20)
                                 .background(Circle().fill(Color(rgb: 0x121212)).overlay(Circle().strokeBorder(look.surfaceLow, lineWidth: 2)))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                         .offset(x: 6, y: -6)
                         .help("Remover")
                     }
@@ -179,7 +179,7 @@ struct Composer: View {
                             .background(RoundedRectangle(cornerRadius: 6).fill(index == selected ? look.hover : .clear))
                             .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.hand)
                     }
                 }
             }
@@ -524,7 +524,7 @@ private struct OptionRow: View {
             .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(on ? ChatLook.amber : look.wellEdge))
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }
@@ -616,7 +616,7 @@ struct Pill: View {
                 .overlay(Capsule(style: .circular).strokeBorder(look.amberEdge))
                 .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovered = $0 }
     }
 }

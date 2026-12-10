@@ -66,7 +66,7 @@ private struct SpacePill: View {
             .glass()
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain).help("Abrir barra lateral").onHover { hovering = $0 }
+        .buttonStyle(.hand).help("Abrir barra lateral").onHover { hovering = $0 }
     }
 }
 
@@ -131,6 +131,7 @@ struct ZoomPill: View {
                 .background(RoundedRectangle(cornerRadius: 10).fill(Color.glassInk.opacity(hovering ? 0.1 : 0)))
                 .contentShape(Rectangle()).help(tip("Redefinir zoom", "zoomReset"))
                 .onHover { hovering = $0 }
+                .handCursor()
                 .onTapGesture { shellVerb("zoom", ["op": "reset"]) }
                 .gesture(DragGesture(minimumDistance: 3).onChanged { drag in
                     let start = scrub ?? (drag.startLocation.x, state.zoom)
@@ -169,7 +170,7 @@ struct FloorsPill: View {
             .background(Capsule().fill(Color.glassInk.opacity(hovering ? 0.1 : 0)))
             .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.hand)
         .onHover { hovering = $0 }
         .padding(.horizontal, has ? 1 : 2.5).frame(height: 38).glass()
         .help("Andares")
@@ -187,6 +188,70 @@ struct FloorsPill: View {
             Divider()
             Button("Novo Andar") { sheet = .newFloor }
         }
+        .overlay(alignment: .bottomTrailing) {
+            if open {
+                // above the pill, as far over it as the chips are apart
+                FloorChips(floors: state.floors, sheet: $sheet).fixedSize().offset(y: -(38 + 4.875))
+                    .transition(.scale(scale: 0.8, anchor: .bottomTrailing).combined(with: .opacity))
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.75), value: open)
+    }
+}
+
+/// The overview's chips over the pill (`floors_overview`): Novo Andar, then the floors from the top down and the ground last. A
+/// click shows the floor, a double click shows it and closes the overview, the X on the one on view deletes it.
+// ponytail: no 3D stage of the floors (floors/fx.rs) and no item count in the delete sheet; port them if the chips fall short
+private struct FloorChips: View {
+    let floors: [FloorRow]
+    @Binding var sheet: SpaceSheet?
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 4.875) {
+            Button { sheet = .newFloor } label: {
+                HStack(spacing: 4.875) {
+                    IconView(icon: .plus, scale: 0.5)
+                    Text("Novo Andar").font(.app(12)).fixedSize()
+                }
+                .foregroundStyle(Color.glassAccent).padding(.horizontal, 11.375).frame(height: 32)
+                .overlay(Capsule().strokeBorder(Color.glassAccent.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [4.5, 3])))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(.hand)
+            ForEach(floors) { floor in
+                chip(floor)
+            }
+            // Esc closes the overview, as egui's (a sheet over it keeps its own Esc)
+            if sheet == nil {
+                Button("") { shellVerb("command", ["name": "floors"]) }.keyboardShortcut(.cancelAction).frame(width: 0, height: 0).opacity(0)
+            }
+        }
+    }
+
+    private func chip(_ floor: FloorRow) -> some View {
+        let ground = floor.id.isEmpty
+        let name = ground ? "Térreo" : floor.id
+        return HStack(spacing: 5) {
+            if ground { IconView(icon: .layers(false), scale: 0.75) }
+            Text(floor.name).font(floor.current ? .system(size: 12, weight: .semibold) : .app(12)).lineLimit(1).fixedSize()
+        }
+        .foregroundStyle(floor.current ? Color.white : Color.glassInk)
+        .padding(.horizontal, 11.375).frame(height: 30)
+        .background { if floor.current { Capsule().fill(Color.glassAccent) } }
+        .glass()
+        .contentShape(Capsule())
+        .handCursor()
+        .onTapGesture { appAction("floors", ["action": "switch", "name": name]) }
+        .simultaneousGesture(TapGesture(count: 2).onEnded { shellVerb("command", ["name": "floors"]) })
+        .overlay(alignment: .topTrailing) {
+            if floor.current && !ground {
+                Button { sheet = .removeFloor(id: floor.id, name: floor.name) } label: {
+                    Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.glassInk.opacity(0.7)).frame(width: 22, height: 22).glass().contentShape(Circle())
+                }
+                .buttonStyle(.hand).help("Apagar").offset(x: 4.9, y: -4.9)
+            }
+        }
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isButton).accessibilityLabel(floor.name)
     }
 }
 

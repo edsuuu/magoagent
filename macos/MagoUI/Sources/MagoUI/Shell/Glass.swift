@@ -49,6 +49,31 @@ struct Glass: ViewModifier {
 
 extension View {
     func glass(radius: CGFloat? = nil, strong: Bool = false) -> some View { modifier(Glass(radius: radius, strong: strong)) }
+
+    /// The pointing hand over what answers to a click, as egui's (`PointingHand`); the arrow while `on` is false. Set on every
+    /// move, not pushed: a push left unpopped (a view gone under the pointer) would stick.
+    func handCursor(_ on: Bool = true) -> some View {
+        onContinuousHover { phase in
+            if case .active = phase, on { NSCursor.pointingHand.set() } else { NSCursor.arrow.set() }
+        }
+    }
+}
+
+/// `.plain` with the pointing hand: every button that draws its own look (`.buttonStyle(.hand)`).
+struct HandButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { HandLabel(configuration: configuration) }
+}
+
+extension ButtonStyle where Self == HandButtonStyle {
+    static var hand: HandButtonStyle { HandButtonStyle() }
+}
+
+private struct HandLabel: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var enabled
+
+    // the whole label answers, not only its ink: an icon on a clear ground took the click only on its strokes
+    var body: some View { configuration.label.contentShape(Rectangle()).opacity(configuration.isPressed ? 0.7 : 1).handCursor(enabled) }
 }
 
 /// A round button on glass (`glass_button_sized`): a faint disc under the pointer, its icon in the accent while `on`, a swell
@@ -79,6 +104,7 @@ private struct GlassLabel: View {
             .opacity(enabled ? 1 : 0.4)
             .animation(.spring(response: 0.25, dampingFraction: 0.6), value: configuration.isPressed)
             .onHover { hovering = $0 }
+            .handCursor(enabled)
     }
 }
 
