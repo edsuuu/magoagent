@@ -201,7 +201,8 @@ struct ChatBand: Decodable, Equatable {
     let what: String
     let counter: [Int]?
     let thinking: String
-    let seconds: Int
+    /// The turn's time, tokens and effort ("4m 22s · 23k tokens · esforço Alto").
+    let stats: String
 }
 
 struct ChatAsk: Decodable, Equatable {

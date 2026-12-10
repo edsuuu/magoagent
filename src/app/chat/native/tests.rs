@@ -87,6 +87,29 @@ fn the_verbs_change_the_draft_queue_and_chips_as_the_egui_chat_does() {
 }
 
 #[test]
+fn a_slash_row_taken_completes_sends_or_starts_the_subagents_request_as_egui() {
+    let mut app = app_with_chat();
+    let slash =
+        |app: &mut DrawingApp, text: &str, name: &str, enter: bool| app.native_chat_act("slash", &json!({ "text": text, "name": name, "enter": enter }));
+
+    // a command: Tab or Enter completes it, and its list opens after the space
+    slash(&mut app, "/perm", "permissions", true).expect("slash");
+    assert_eq!(app.chat_draft, "/permissions ");
+    assert!(app.native_chat_snapshot("c1").is_some_and(|snapshot| snapshot.slash.iter().any(|entry| entry.name == "permissions Auto")));
+    // a row of the list: Enter sends it, and the box empties
+    slash(&mut app, "/permissions au", "permissions Auto", true).expect("slash");
+    assert!(app.chat_draft.is_empty() && NATIVE.with_borrow(|native| native.sends == [("c1".to_string(), "/permissions Auto".to_string())]));
+    // a command already whole goes; a subagent fills the box for the person to finish
+    slash(&mut app, "/status", "status", true).expect("slash");
+    assert_eq!(NATIVE.with_borrow(|native| native.sends.last().cloned()), Some(("c1".to_string(), "/status".to_string())));
+    slash(&mut app, "/agents rev", "agents revisor", true).expect("slash");
+    assert_eq!(app.chat_draft, "Use o subagente revisor para ");
+    // a picture pasted waits for the frame as ours, apart from the ones picked
+    app.native_chat_act("attach", &json!({ "paths": ["/tmp/colado.png"], "pasted": true })).expect("attach");
+    assert!(NATIVE.with_borrow(|native| native.pasted == [PathBuf::from("/tmp/colado.png")] && native.attach.is_empty()));
+}
+
+#[test]
 fn the_words_go_as_markdown_lines_and_runs_with_the_files_they_name() {
     let base = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
 
