@@ -486,3 +486,37 @@ fn the_top_bar_drags_the_tree_and_a_double_click_enlarges_it() {
     assert!(app.terminal_elevated.is_none(), "back on the canvas");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_node_too_narrow_for_the_pane_shows_the_tree_alone() {
+    use crate::app::filetree::pane::{SPLIT_MIN, parts};
+    let spec = FileTreeSpec { editor: true, ..Default::default() };
+    let frame_of = |width: f32, z: f32| Rect::from_min_size(Pos2::new(10.0, 20.0), Vec2::new(width * z, 300.0 * z));
+
+    for z in [0.6, 1.0, 1.5] {
+        // at its narrowest the pane is whole: never a sliver
+        let (tree, pane) = parts(&spec, frame_of(SPLIT_MIN, z), z);
+        let pane = pane.expect("room for both");
+
+        assert!((tree.width() / z - 280.0).abs() < 0.01 && (pane.width() / z - 240.0).abs() < 0.01, "{tree:?} {pane:?}");
+
+        // narrower (300 is the smallest a tree gets): the tree takes the whole node
+        for width in [300.0, SPLIT_MIN - 1.0] {
+            assert_eq!(parts(&spec, frame_of(width, z), z), (frame_of(width, z), None), "{width} at {z}");
+        }
+    }
+
+    // resizing stops where the pane still fits; without the editor, at the tree's own floor
+    let ctx = Context::default();
+    let dir = temp("narrow");
+    let mut app = DrawingApp::default();
+
+    frame(&mut app, &ctx, vec![]);
+    let tree = tree_on(&mut app, &dir);
+    let element = app.scene.elements.iter_mut().find(|e| e.id == tree).unwrap();
+
+    assert_eq!(element.min_size(), Some(FILETREE_MIN));
+    element.filetree.as_mut().unwrap().editor = true;
+    assert_eq!(element.min_size(), Some(Vec2::new(SPLIT_MIN, FILETREE_MIN.y)));
+    let _ = fs::remove_dir_all(&dir);
+}

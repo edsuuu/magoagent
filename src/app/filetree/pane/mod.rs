@@ -27,6 +27,8 @@ pub(crate) const SEAM: f32 = 1.0;
 const TREE_MIN: f32 = 280.0;
 const EDITOR_MIN: f32 = 240.0;
 const CLOSE_MIN: f32 = 300.0;
+/// The narrowest node that shows both: under it the pane has no room, and only the tree is drawn.
+pub(crate) const SPLIT_MIN: f32 = TREE_MIN + SEAM + EDITOR_MIN;
 
 /// The tree's width in a node `node_w` wide: what was dragged, or all but the default pane, kept
 /// between the narrowest the tree and the pane allow.
@@ -36,9 +38,11 @@ pub(crate) fn tree_width(spec: &FileTreeSpec, node_w: f32) -> f32 {
     raw.min((node_w - EDITOR_MIN - SEAM).max(TREE_MIN)).max(TREE_MIN)
 }
 
-/// The node's tree column and, with the editor shown, its pane (on screen, at zoom `z`).
+/// The node's tree column and, with the editor shown, its pane (on screen, at zoom `z`). A node too narrow for both
+/// (resized by a tool, or saved so) keeps the tree alone: the pane would be a sliver with its buttons over the tree's.
 pub(crate) fn parts(spec: &FileTreeSpec, frame: Rect, z: f32) -> (Rect, Option<Rect>) {
-    if !spec.editor {
+    // half a point of slack: the frame's width went through the zoom and back
+    if !spec.editor || frame.width() / z < SPLIT_MIN - 0.5 {
         return (frame, None);
     }
 
