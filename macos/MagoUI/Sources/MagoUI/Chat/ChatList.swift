@@ -15,7 +15,7 @@ struct ChatList: View {
     @State private var newName = ""
     @State private var removing: ChatEntry?
     /// The sections folded, by the grouping and the section's key (kept while the list is up; egui's, while the app runs).
-    @State private var folded: Set<String> = []
+    @State private var foldedSections: Set<String> = []
     @State private var hoveredSection: String?
 
     var body: some View {
@@ -55,23 +55,7 @@ struct ChatList: View {
                             .foregroundStyle(look.muted)
                             .padding(.top, 12)
                     }
-                    ForEach(list?.groups ?? []) { group in
-                        let fold = "\(list?.group ?? "")/\(group.key)"
-                        let sectionOpen = (list?.looking ?? false) || !folded.contains(fold)
-                        groupHead(group, fold: fold, open: sectionOpen) {
-                            withAnimation(.smooth(duration: 0.2)) { if sectionOpen { folded.insert(fold) } else { folded.remove(fold) } }
-                        }
-                        if sectionOpen { ForEach(group.entries) { entry in
-                            row(entry, indent: 0)
-                            if !entry.team.isEmpty {
-                                let open = (list?.looking ?? false) || entry.teamOpen
-                                if !(list?.looking ?? false) { teamFold(entry, open: open) }
-                                if open {
-                                    ForEach(entry.team) { member in row(member, indent: 18) }
-                                }
-                            }
-                        } }
-                    }
+                    ForEach(list?.groups ?? []) { group in section(group) }
                 }
                 .padding(.top, 4)
                 .animation(.smooth(duration: 0.2), value: list?.groups)
@@ -96,6 +80,30 @@ struct ChatList: View {
             Button("Cancelar", role: .cancel) {}
         } message: { entry in
             Text("\"\(entry.name)\" e toda a sua conversa serão excluídos permanentemente." + (entry.state == "working" ? " O agente que está rodando nele será parado." : ""))
+        }
+    }
+
+    /// One section: its head and, open, its rows and the Maestros' teams. Its own function so Swift can type-check it.
+    @ViewBuilder private func section(_ group: ChatGroup) -> some View {
+        let fold = "\(list?.group ?? "")/\(group.key)"
+        let looking = list?.looking ?? false
+        let sectionOpen = looking || !foldedSections.contains(fold)
+        groupHead(group, fold: fold, open: sectionOpen) {
+            withAnimation(.smooth(duration: 0.2)) {
+                if sectionOpen { foldedSections.insert(fold) } else { foldedSections.remove(fold) }
+            }
+        }
+        if sectionOpen {
+            ForEach(group.entries) { entry in
+                row(entry, indent: 0)
+                if !entry.team.isEmpty {
+                    let open = looking || entry.teamOpen
+                    if !looking { teamFold(entry, open: open) }
+                    if open {
+                        ForEach(entry.team) { member in row(member, indent: 18) }
+                    }
+                }
+            }
         }
     }
 

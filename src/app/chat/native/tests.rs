@@ -89,6 +89,7 @@ fn the_verbs_change_the_draft_queue_and_chips_as_the_egui_chat_does() {
 #[test]
 fn a_slash_row_taken_completes_sends_or_starts_the_subagents_request_as_egui() {
     let mut app = app_with_chat();
+
     let slash =
         |app: &mut DrawingApp, text: &str, name: &str, enter: bool| app.native_chat_act("slash", &json!({ "text": text, "name": name, "enter": enter }));
 

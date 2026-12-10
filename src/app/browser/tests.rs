@@ -216,6 +216,7 @@ fn swiftui_draws_the_bar_egui_would_and_runs_its_buttons() {
     assert_eq!(card(&app)["enlarged"], false);
     // a press of Swift's canvas on the page puts it in focus (it takes the pointer then); one beside it takes the focus away
     let on_page = app.portal_page_rect(&app.scene.elements[0]).unwrap().center();
+
     let press = |app: &mut DrawingApp, at: Pos2| {
         app.native_canvas_act("pointer", &json!({ "phase": "down", "px": at.x, "py": at.y })).unwrap();
         app.native_canvas_act("pointer", &json!({ "phase": "up", "px": at.x, "py": at.y })).unwrap();

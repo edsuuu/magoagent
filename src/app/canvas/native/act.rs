@@ -59,6 +59,7 @@ impl DrawingApp {
                     && let Some(Element { kind: ElementKind::Text { value, .. }, .. }) = self.scene.elements.get_mut(index)
                 {
                     let before = std::mem::replace(value, text("value"));
+
                     // where the caret is: a note shows the marks of what it is on (and the bar's marks go there); with
                     // the text changed, where the change ended (`caret_after_edit`, as egui's editor): a selection read
                     // with the change can still be the one before it, past a deleted word, and show the next line's marks
