@@ -2,7 +2,7 @@
 
 O núcleo continua em Rust; no Mac a interface passa para SwiftUI, área por área. Enquanto uma área não fica pronta,
 o egui continua desenhando ela. Windows e Linux não mudam: tudo daqui fica atrás de `cfg(target_os = "macos")` e o
-`build.rs` não faz nada fora do Mac.
+`build.rs` não faz nada fora do Mac. A exceção são os Ajustes: ficam no egui nos três sistemas.
 
 ## Peças
 
@@ -11,7 +11,7 @@ o egui continua desenhando ela. Windows e Linux não mudam: tudo daqui fica atr�
 | `macos/MagoUI/` | pacote SwiftPM (swift-tools 6.0, macOS 14+), produto estático `MagoUI` |
 | `macos/MagoUI/Sources/MagoBridgeC/include/mago_ui.h` | o contrato C (a struct `MagoCallbacks` e as funções) |
 | `macos/MagoUI/Sources/MagoUI/Bridge/` | `Exports.swift` (o `@_cdecl`), `MagoStore`, `MagoWindow`, `Areas.swift` (a ordem das áreas e `MagoViews`) |
-| `macos/MagoUI/Sources/MagoUI/<Área>/` | uma pasta por área: `Island/`, `Chat/`, `Canvas/`, `Terminal/`, `Shell/`, `Settings/`, `FileTree/` |
+| `macos/MagoUI/Sources/MagoUI/<Área>/` | uma pasta por área: `Island/`, `Chat/`, `Canvas/`, `Browser/`, `Terminal/`, `Shell/`, `Panes/`, `FileTree/`, `Probe/` (e `Settings/`, fora de uso) |
 | `src/app/native/mod.rs` | o lado Rust: a chave, a fila de ações, `publish`, as ações `ui.*` |
 | `build.rs` | no Mac roda `swift build -c release --package-path macos/MagoUI` e liga a biblioteca e o runtime do Swift |
 
@@ -84,8 +84,14 @@ Desligada por padrão. `all` liga todas as áreas; uma lista separada por vírgu
 MAGOAGENT_SWIFTUI=island,chat target/release/magoagent
 ```
 
-Áreas: `island`, `chat`, `canvas`, `terminal`, `shell` (a moldura da janela principal), `settings`, `filetree`.
-`probe` (a sonda da ponte) só pelo nome, nunca no `all`. No Rust, `native::enabled("island")` diz se a área é do
+Áreas do `all` (`AREAS` em `src/app/native/mod.rs`): `chat`, `terminal`, `filetree`, `canvas`, `island` e `shell` (a
+moldura da janela principal). `probe` (a sonda da ponte) só pelo nome, nunca no `all`.
+
+**Ajustes são do egui** nos três sistemas: `settings` saiu de `AREAS`. O porte antigo (`Settings/` no Swift e
+`src/app/ui/settings/native/` no Rust) ainda compila e só liga quando pedido pelo nome (`all,settings`), mas ninguém o
+mantém: página ou opção nova entra só no egui.
+
+No Rust, `native::enabled("island")` diz se a área é do
 SwiftUI: a área do egui deixa de desenhar quando ela é.
 
 ## Como uma área entra
