@@ -531,7 +531,7 @@ impl DrawingApp {
                     ui.with_layout(right, |ui| ui.label(egui::RichText::new(format!("{kind} {who}")).size(12.0).color(c.muted)));
                 }
 
-                let (fill, ink) = if from.is_some() { (c.surface_high, c.text) } else { (bubble_fill(self.dark(), true), Color32::WHITE) };
+                let (fill, ink) = if from.is_some() { (c.surface_high, c.text) } else { (bubble_fill(ui.visuals().dark_mode, true), Color32::WHITE) };
                 // a gutter of 48 pt on the other side
                 let words = egui::RichText::new(text).size(crate::app::chat::markdown::PROSE).color(ink);
                 let bubble = bubble::person_bubble(ui, words, width - 48.0, fill, 16, egui::Margin::symmetric(12, 7));
@@ -543,7 +543,7 @@ impl DrawingApp {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
                 let p = ui.painter();
                 let label = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), c.muted);
-                let (half, y, line) = (label.size().x / 2.0 + 10.0, rect.center().y, Stroke::new(1.0, tint(self.dark(), 30)));
+                let (half, y, line) = (label.size().x / 2.0 + 10.0, rect.center().y, Stroke::new(1.0, tint(ui.visuals().dark_mode, 30)));
 
                 p.hline(rect.left()..=rect.center().x - half, y, line);
                 p.hline(rect.center().x + half..=rect.right(), y, line);
