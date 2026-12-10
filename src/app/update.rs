@@ -225,14 +225,25 @@ impl eframe::App for DrawingApp {
             // the workspaces' sidebar keeps the left strip (its clicks and the pages stay off it)
             let rect = ui.available_rect_before_wrap();
             let rect = rect.with_min_x(rect.min.x + self.sidebar_width()).with_max_x(rect.max.x - self.pane_width());
-            let response = ui.allocate_rect(rect, Sense::CLICK | Sense::DRAG);
+            // Alterações over the whole canvas: no press, wheel or pointer reaches it, and the panel's ground covers it
+            // to the window's top
+            let covered = self.changes_is_full();
+            let response = ui.allocate_rect(if covered { Rect::from_min_size(rect.min, Vec2::ZERO) } else { rect }, Sense::CLICK | Sense::DRAG);
             let painter = ui.painter_at(rect);
 
             self.handle_canvas(&response, rect);
-            // the wheel and the pinch: the canvas's, a long note's or a window's (canvas/wheel.rs)
-            self.canvas_wheel(&ctx, &response, rect);
-            self.update_cursor(&ctx, &response);
+
+            if !covered {
+                // the wheel and the pinch: the canvas's, a long note's or a window's (canvas/wheel.rs)
+                self.canvas_wheel(&ctx, &response, rect);
+                self.update_cursor(&ctx, &response);
+            }
+
             self.paint_stage(&ctx, &painter, rect);
+
+            if covered {
+                ui.painter().rect_filled(ui.max_rect(), 0, self.colors().island);
+            }
         });
 
         if !self.floors_ui.fx.engaged {

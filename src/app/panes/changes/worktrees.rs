@@ -216,7 +216,7 @@ impl DrawingApp {
         } else {
             let path = changes.worktree.as_ref().ok_or("Escolha um projeto (project) antes do ramo de comparação.")?;
 
-            Some(merge_base(path, wanted).ok_or_else(|| format!("O ramo {wanted} não existe em {}.", folder_name(path)))?)
+            Some(merge_base(path, wanted).ok_or_else(|| format!("Não achei o ramo, a tag ou o commit {wanted} em {}.", folder_name(path)))?)
         };
 
         let base = rev.is_some().then(|| wanted.to_string());
@@ -260,37 +260,50 @@ impl DrawingApp {
             return Ok("Alterações de todas as Árvores.".into());
         }
 
-        // a folder given by its path counts, on the canvas or not
+        // the ones the panel already read; else a folder given by its path (on the canvas or not), read alone; else
+        // every folder's, read now
         let given = Some(PathBuf::from(wanted.trim())).filter(|folder| folder.is_absolute() && folder.is_dir());
-        let list = read_worktrees(&self.worktree_folders().into_iter().chain(given).collect::<Vec<_>>());
+
+        let list = match (find_worktree(&self.panes.changes.worktrees, wanted), given) {
+            (Some(_), _) => self.panes.changes.worktrees.clone(),
+            (None, Some(folder)) => read_worktrees(&[folder]),
+            (None, None) => read_worktrees(&self.worktree_folders()),
+        };
 
         let Some(found) = find_worktree(&list, wanted).cloned() else {
             let names: Vec<String> = list.iter().map(Worktree::label).collect();
 
             return Err(if names.is_empty() {
-                "Nenhum worktree: as Árvores do canvas não estão num repositório git.".into()
+                "Nenhum projeto: as pastas das Árvores e dos agentes não estão num repositório git.".into()
             } else {
-                format!("Nenhum worktree {wanted}. Há: {}.", names.join("; "))
+                format!("Nenhum projeto {wanted}. Há: {}.", names.join("; "))
             });
         };
 
-        self.panes.changes.worktrees = list;
+        let known = &mut self.panes.changes.worktrees;
+
+        if !known.iter().any(|worktree| key(&worktree.path) == key(&found.path)) {
+            known.push(found.clone());
+        }
+
         self.set_worktree(Some(found.path.clone()));
-        Ok(format!("Worktree {} ({}).", found.label(), found.path.display()))
+        Ok(format!("Projeto {} ({}).", found.label(), found.path.display()))
     }
 
-    /// The MCP's list: each worktree with its folder, the picked one marked.
+    /// The MCP's list: each worktree with its folder, the picked one marked. The ones the panel read, when it did.
     pub(crate) fn describe_worktrees(&mut self) -> String {
-        let list = read_worktrees(&self.worktree_folders());
+        if self.panes.changes.worktrees.is_empty() {
+            self.panes.changes.worktrees = read_worktrees(&self.worktree_folders());
+        }
 
-        self.panes.changes.worktrees = list.clone();
+        let list = self.panes.changes.worktrees.clone();
 
         if list.is_empty() {
-            return "Nenhum worktree: as Árvores do canvas não estão num repositório git.".into();
+            return "Nenhum projeto: as pastas das Árvores e dos agentes não estão num repositório git.".into();
         }
 
         let current = self.panes.changes.worktree.as_deref().map(key);
-        let mut out = format!("Worktrees ({}):", list.len());
+        let mut out = format!("Projetos ({}):", list.len());
 
         out += &format!("\n{} Todos (as Árvores do canvas)", if current.is_none() { "*" } else { " " });
 

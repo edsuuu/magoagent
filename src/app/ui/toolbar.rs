@@ -83,8 +83,8 @@ impl DrawingApp {
         let mut extra_anchor: Option<Rect> = None;
         // an enlarged window keeps the top to its own bar, and the chat has none; one clicked or typed
         // into on the canvas keeps the toolbar, with its bar under it
-        // (and the floors' overview, a stage of its own, has neither)
-        let window_focus = (self.terminal_elevated.is_some() && self.dock.is_none()) || self.chat_open || self.floors_ui.overview;
+        // (and the floors' overview, a stage of its own, has neither; nor has the canvas under Alterações over all of it)
+        let window_focus = (self.terminal_elevated.is_some() && self.dock.is_none()) || self.chat_open || self.floors_ui.overview || self.changes_is_full();
         // the toolbars are centered over the canvas, which starts past the sidebar
         let (dark, middle) = (self.dark(), self.toolbar_middle(ctx));
 
@@ -291,7 +291,11 @@ impl DrawingApp {
         if !self.status.is_empty() && now - self.status_time < toast_seconds(&self.status) {
             let dark = self.dark();
 
-            egui::Area::new(egui::Id::unique("toast")).anchor(egui::Align2::CENTER_BOTTOM, (0.0, -24.0)).interactable(false).show(ctx, |ui| {
+            // over Alterações when it covers the canvas
+            let order = if self.changes_is_full() { egui::Order::Tooltip } else { egui::Order::Middle };
+            let toast = egui::Area::new(egui::Id::unique("toast")).order(order).anchor(egui::Align2::CENTER_BOTTOM, (0.0, -24.0)).interactable(false);
+
+            toast.show(ctx, |ui| {
                 let ink = glass_ink(dark);
                 let galley = ui.painter().layout(self.status.clone(), FontId::proportional(13.5), ink, 480.0);
                 let (rect, _) = ui.allocate_exact_size(galley.size() + Vec2::new(32.0, 20.0), Sense::hover());

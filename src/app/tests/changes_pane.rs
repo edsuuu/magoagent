@@ -240,9 +240,9 @@ fn an_agents_worktree_is_picked_and_shows_its_own_changes() {
     assert_eq!(app.panes.changes.worktree, None);
     let picked = app.act("panel", &json!({ "worktree": branch })).unwrap();
 
-    assert!(picked.contains("Worktree revisor-ab12cd"), "{picked}");
+    assert!(picked.contains("Projeto revisor-ab12cd"), "{picked}");
     assert_eq!(app.panes.changes.worktree.as_deref(), Some(worktree.as_path()));
-    assert!(app.act("panel", &json!({ "worktree": "outro" })).unwrap_err().contains("Nenhum worktree outro"));
+    assert!(app.act("panel", &json!({ "worktree": "outro" })).unwrap_err().contains("Nenhum projeto outro"));
     let _ = crate::editor::run_git(&dir, &["worktree", "remove", "--force", &worktree.to_string_lossy()]);
     let _ = fs::remove_dir_all(&dir);
 }

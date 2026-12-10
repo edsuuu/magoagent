@@ -104,6 +104,7 @@ impl DrawingApp {
         }
 
         self.panes.open = pane;
+        self.changes_take_keys();
     }
 
     /// The title bar's buttons, right to left from `right`, each with its badge; a click
@@ -167,12 +168,20 @@ impl DrawingApp {
         self.panes.open == Some(Pane::Changes) && self.panes.changes.full && !self.chat_open
     }
 
+    /// Alterações over the whole canvas covers the terminal or the tree that had the keys: they let them go.
+    fn changes_take_keys(&mut self) {
+        if self.changes_is_full() {
+            (self.terminal_focus, self.card_focus) = (None, None);
+        }
+    }
+
     /// Alterações over the whole canvas (`on`) or in the panel, kept for the next time it opens; opens it.
     pub(crate) fn show_changes_full(&mut self, on: bool) -> String {
         self.prefs.changes_full = on;
         self.chat_open = false;
         self.set_pane(Some(Pane::Changes));
         self.panes.changes.full = on;
+        self.changes_take_keys();
 
         if on { "Alterações em tela cheia.".into() } else { "Alterações no painel lateral.".into() }
     }
@@ -278,8 +287,8 @@ impl DrawingApp {
             let body = Rect::from_min_max(Pos2::new(rect.left() + 12.0, head.bottom() + 12.0), rect.max - Vec2::new(12.0, bar));
 
             if bar > 0.0 {
-                // over the whole canvas the comment's bar sits under the diff, beside the files
-                let left = if full { body.left() + changes::FILES_WIDTH } else { rect.left() };
+                // over the whole canvas the comment's bar sits under the diff, from the line beside the files
+                let left = if full { body.left() + changes::FILES_WIDTH + changes::FILES_GAP } else { rect.left() };
                 let strip = Rect::from_min_max(Pos2::new(left, rect.bottom() - bar), rect.max);
 
                 p.hline(strip.x_range(), strip.top(), Stroke::new(1.0, line));
@@ -292,7 +301,7 @@ impl DrawingApp {
             }
 
             if full {
-                self.changes_full(ui, body);
+                self.changes_full(ui, body, bar);
 
                 return;
             }
@@ -338,15 +347,16 @@ impl DrawingApp {
         }
 
         if let Some(on) = args["fullscreen"].as_bool() {
-            let shown = self.panes.open == Some(Pane::Changes);
+            if open == Some(false) {
+                // closing: only the choice is kept
+                (self.prefs.changes_full, self.panes.changes.full) = (on, on);
+            } else {
+                said.push(self.show_changes_full(on));
 
-            self.prefs.changes_full = on;
-            self.panes.changes.full = on;
-            said.push(if on { "Alterações em tela cheia.".to_string() } else { "Alterações no painel lateral.".to_string() });
-
-            // it is Alterações': it shows there
-            if name.is_empty() && open != Some(false) && !shown {
-                (name, open) = ("changes".into(), Some(true));
+                // it is Alterações': it shows there, and stays open
+                if name.is_empty() || PANES.iter().any(|p| p.0 == Pane::Changes && (p.1 == name || p.2.to_lowercase() == name)) {
+                    return Ok(said.join(" "));
+                }
             }
         }
 

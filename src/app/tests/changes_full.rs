@@ -56,8 +56,26 @@ fn the_button_opens_the_review_over_the_canvas_and_restaurar_or_esc_put_it_back_
     assert_eq!((app.changes_is_full(), app.prefs.changes_full, app.panes.open), (false, true, Some(Pane::Changes)));
     pane_frame(&mut app, &ctx, vec![key_press(Key::Escape)]);
     assert_eq!(app.panes.open, None);
+    // over the canvas it has the keys: a terminal or a tree lets them go, and Delete takes nothing of the canvas
+    (app.terminal_focus, app.card_focus) = (Some("t".into()), Some(id.clone()));
     press_pane(&mut app, &ctx, 0);
     assert!(app.changes_is_full(), "opened again, over the canvas again");
+    assert_eq!((app.terminal_focus.clone(), app.card_focus.clone(), app.keyboard_taken(&ctx)), (None, None, true));
+    let elements = app.scene.elements.len();
+
+    app.selected = vec![0];
+    pane_frame(&mut app, &ctx, vec![key_press(Key::Delete), key_press(Key::Backspace)]);
+    assert_eq!((app.scene.elements.len(), app.selected.clone()), (elements, vec![0]));
+    // Esc with a menu open closes the menu alone
+    let shown = pane_frame(&mut app, &ctx, vec![]);
+    let picker = shown.iter().find(|(_, text, _)| text.starts_with("Projeto: ")).map(|(.., rect)| *rect).expect("the project's picker");
+
+    pane_click(&mut app, &ctx, picker.center());
+    pane_frame(&mut app, &ctx, vec![]);
+    assert!(egui::Popup::is_any_open(&ctx), "the picker's menu");
+    pane_frame(&mut app, &ctx, vec![key_press(Key::Escape)]);
+    pane_frame(&mut app, &ctx, vec![]);
+    assert!(app.changes_is_full() && !egui::Popup::is_any_open(&ctx), "only the menu closed");
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -96,7 +114,9 @@ fn a_project_no_tree_shows_is_compared_with_a_branch_and_validated_to_an_agent()
     assert_eq!(marks(&mut app), [("a.txt".to_string(), Status::Modified), ("b.txt".to_string(), Status::Untracked)]);
     act(&mut app, json!({ "action": "comment", "path": "a.txt", "from": 2, "note": "por quê?" })).unwrap();
     assert_eq!(app.panes.changes.review.comments[0].excerpt, "+dois");
-    assert!(act(&mut app, json!({ "action": "branches", "base": "nada" })).unwrap_err().contains("O ramo nada não existe"));
+    assert!(act(&mut app, json!({ "action": "branches", "base": "nada" })).unwrap_err().contains("Não achei o ramo, a tag ou o commit nada"));
+    assert!(act(&mut app, json!({ "action": "branches", "base": "--independent" })).unwrap_err().contains("Não achei"), "not an option of git's");
+    assert_eq!(app.panes.changes.base.as_deref(), Some(main.as_str()), "a base refused changes nothing");
     // validated: refused with comments to send, then one message to the agent in the folder
     assert!(act(&mut app, json!({ "action": "validate" })).unwrap_err().contains("comentários"));
     act(&mut app, json!({ "action": "clear" })).unwrap();
@@ -113,9 +133,16 @@ fn a_project_no_tree_shows_is_compared_with_a_branch_and_validated_to_an_agent()
     assert_eq!(act(&mut app, json!({ "action": "fullscreen" })).unwrap(), "Alterações em tela cheia.", "no `on` toggles");
     assert!(app.changes_is_full() && app.prefs.changes_full);
     app.set_pane(None);
-    assert_eq!(app.act("panel", &json!({ "fullscreen": false })).unwrap(), "Painel Alterações aberto. Alterações no painel lateral.");
+    assert_eq!(app.act("panel", &json!({ "fullscreen": false })).unwrap(), "Alterações no painel lateral.");
     assert_eq!((app.panes.open, app.changes_is_full()), (Some(Pane::Changes), false));
-    assert_eq!(app.act("panel", &json!({ "fullscreen": true })).unwrap(), "Alterações em tela cheia.");
-    assert!(app.changes_is_full());
+    assert_eq!(app.act("panel", &json!({ "name": "changes", "fullscreen": true })).unwrap(), "Alterações em tela cheia.");
+    assert!(app.changes_is_full(), "open already, it stays open");
+    // a project the panel already listed is picked without asking git for every folder again
+    let listed = app.panes.changes.worktrees.clone();
+
+    assert!(!listed.is_empty());
+    act(&mut app, json!({ "action": "list", "project": "todos" })).unwrap();
+    act(&mut app, json!({ "action": "list", "project": name })).unwrap();
+    assert_eq!((app.panes.changes.worktrees.clone(), app.panes.changes.worktree.is_some()), (listed, true));
     let _ = fs::remove_dir_all(&dir);
 }

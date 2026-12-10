@@ -22,7 +22,7 @@ use crate::app::filetree::view::TreeGit;
 use crate::editor::{Status, highlight};
 use crate::prelude::*;
 pub(crate) use diff::{DiffLine, diff_lines};
-pub(crate) use full::FILES_WIDTH;
+pub(crate) use full::{FILES_GAP, FILES_WIDTH};
 use list::parse_changed_lines;
 pub(crate) use review::{Review, ReviewComment, comment_on, rows_for, works_in};
 use std::collections::HashMap;
@@ -109,9 +109,13 @@ pub(crate) fn parse_numstat(root: &Path, out: &str) -> Counts {
         .collect()
 }
 
-/// The commit `root`'s checkout left the branch `base` at: what a pull request into `base` is compared with. None
-/// when the branch is not there.
+/// The commit `root`'s checkout left `base` (a branch, a tag or a commit) at: what a pull request into `base` is
+/// compared with. None when git knows no such revision, or for a text git would take as an option.
 pub(crate) fn merge_base(root: &Path, base: &str) -> Option<String> {
+    if base.starts_with('-') {
+        return None;
+    }
+
     let out = crate::editor::run_git(root, &["merge-base", base, "HEAD"]).ok()?;
 
     Some(out.trim().to_string()).filter(|commit| !commit.is_empty())
@@ -308,7 +312,7 @@ impl DrawingApp {
         if groups.iter().all(|g| g.files.is_empty()) {
             let none = match &self.panes.changes.worktree {
                 Some(_) if self.panes.changes.worktree_git.is_none() => "Lendo o projeto…",
-                Some(_) if self.panes.changes.base.is_some() => "Nenhuma diferença com essa branch.",
+                Some(_) if self.panes.changes.base.is_some() => "Nenhuma diferença com esse ramo.",
                 Some(_) => "Nenhuma alteração pendente neste projeto.",
                 None if groups.is_empty() => "Nenhuma Árvore de Arquivos de um repositório git no canvas.",
                 None => "Nenhuma alteração pendente.",
@@ -378,7 +382,6 @@ impl DrawingApp {
     /// Every `RECOUNT` seconds (or on opening, or on another worktree), what the panel shows is read again on a thread
     /// of its own: the counts and changed lines, the worktrees and, for a worktree, its files.
     fn recount_changes(&mut self, now: f64, groups: &[ChangeGroup]) {
-        let folders = self.worktree_folders();
         let changes = &mut self.panes.changes;
 
         match changes.reading.as_ref().map(Receiver::try_recv) {
@@ -389,6 +392,8 @@ impl DrawingApp {
                 if reading.worktree == changes.worktree && reading.base == changes.base {
                     (changes.counts, changes.changed, changes.worktree_git) = (reading.counts, reading.changed, reading.git);
                     (changes.worktrees, changes.branches, changes.rev) = (reading.worktrees, reading.branches, reading.rev);
+                    // the branch compared with is gone: the last commit again
+                    changes.base = changes.base.take().filter(|_| changes.rev.is_some());
                 } else {
                     changes.read_at = None;
                 }
@@ -402,6 +407,8 @@ impl DrawingApp {
         }
 
         changes.read_at = Some(now);
+        let folders = self.worktree_folders();
+        let changes = &mut self.panes.changes;
 
         let roots: Vec<(PathBuf, Vec<PathBuf>)> = groups
             .iter()

@@ -25,6 +25,9 @@ impl DrawingApp {
             Focus::EguiField
         } else if self.editing.is_some() {
             Focus::CanvasText
+        } else if self.changes_is_full() {
+            // Alterações over the whole canvas: no key reaches what it covers
+            Focus::Dialog
         } else if self.card_focus.is_some() {
             Focus::Tree
         } else if self.terminal_focus.is_some() {
@@ -93,6 +96,24 @@ impl DrawingApp {
             && (self.focus(ctx) == Focus::Canvas || (self.floors_ui.overview && self.focus(ctx) == Focus::Dialog))
         {
             self.floors_ui.overview = !self.floors_ui.overview;
+        }
+
+        // Alterações over the whole canvas keeps the keys from it, so its Esc is here: a menu open closes itself, a field
+        // lets its keys go, the lines picked for a comment are let go, and only then it goes back to its panel
+        if self.changes_is_full()
+            && ctx.current_pass_index() == 0
+            && !egui::Popup::is_any_open(ctx)
+            && events.iter().any(|event| matches!(event, egui::Event::Key { key: Key::Escape, pressed: true, .. }))
+        {
+            let changes = &mut self.panes.changes;
+
+            if changes.review.picked.is_some() {
+                changes.review.picked = None;
+            } else if !ctx.egui_wants_keyboard_input() {
+                changes.full = false;
+            }
+
+            return;
         }
 
         if ctx.current_pass_index() > 0 || (self.keyboard_taken(ctx) && !settings_key) {
@@ -193,9 +214,6 @@ impl DrawingApp {
         } else if plain(Key::Escape) && self.panes.open == Some(crate::app::panes::Pane::Changes) && self.panes.changes.review.picked.is_some() {
             // Alterações' lines picked for a comment let go before the panel closes (its draft stays)
             self.panes.changes.review.picked = None;
-        } else if plain(Key::Escape) && self.changes_is_full() {
-            // Alterações over the whole canvas goes back to its panel first
-            self.panes.changes.full = false;
         } else if plain(Key::Escape) && self.panes.open.is_some() {
             // the panel on the right goes first, as in Claude Code
             self.set_pane(None);
