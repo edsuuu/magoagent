@@ -256,7 +256,7 @@ impl DrawingApp {
             "integrations" => self.act_integrations(args),
             "dictionary" => self.act_dictionary(args),
             "email" => self.act_email(args),
-            "demands" => self.act_demands(&text("agent"), &text("answer"), &text("reason")),
+            "demands" => self.act_demands(&text("agent"), &text("answer"), &text("reason"), &text("choice")),
             "outside_message" => self.act_outside_message(&text("session"), &text("text")),
             "connection_history" => self.act_connection_history(&text("a"), &text("b"), args["limit"].as_u64().unwrap_or(10).clamp(1, 50) as usize),
             "usage" => self.act_usage(),

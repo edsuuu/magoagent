@@ -309,7 +309,7 @@ impl DrawingApp {
     }
 
     /// The question or the command an ask of row `id` waits on, or the menu on its terminal's screen.
-    fn waiting_line(&self, id: &str) -> Option<String> {
+    pub(crate) fn waiting_line(&self, id: &str) -> Option<String> {
         if let Some(ask) = self.person_asks.borrow().iter().find(|ask| asks_for(ask, id)) {
             return Some(match ask.questions.get(ask.step) {
                 Some(question) => question.text.clone(),
@@ -342,10 +342,10 @@ impl DrawingApp {
 
     /// The buttons that answer row `id` there: Permitir and Negar a permission, the options of a question (one to pick;
     /// a multiple choice is answered in the conversation), the choices of the menu on a terminal's screen. Each with
-    /// whether it is the main one; and whether they don't take clicks yet (the ask just came, `PersonAsk::guarded`).
-    pub(crate) fn row_answers(&self, id: &str, time: f64) -> (Vec<(String, bool, Answer)>, bool) {
+    /// whether it is the main one; and whether they don't take clicks yet (the ask just came, `PersonAsk::guarded`; no `time`: only listed, nothing is shown).
+    pub(crate) fn row_answers(&self, id: &str, time: Option<f64>) -> (Vec<(String, bool, Answer)>, bool) {
         if let Some(ask) = self.person_asks.borrow_mut().iter_mut().find(|ask| asks_for(ask, id)) {
-            let guarded = ask.guarded(time);
+            let guarded = time.is_some_and(|time| ask.guarded(time));
 
             let Some(question) = ask.questions.get(ask.step) else {
                 return (vec![("Permitir".into(), true, Answer::Allow(true)), ("Negar".into(), false, Answer::Allow(false))], guarded);
