@@ -31,6 +31,8 @@ struct Native {
     sends: Vec<(String, String)>,
     /// Files picked with + (Anexar imagem), for the box in the next frame (`chat_add_files` needs its context).
     attach: Vec<PathBuf>,
+    /// Pictures pasted in the box (Cmd+V), saved by SwiftUI in the temp folder: ours to delete when taken out.
+    pasted: Vec<PathBuf>,
     /// Buscar na conversa: the chat searched and the words.
     search: Option<(String, String)>,
     /// The Contexto panel's Compactar and Tentar, for the next frame (they need its context): the chat and which.
@@ -46,6 +48,18 @@ struct Native {
 thread_local! {
     // ponytail: one bridge state for the UI thread, a field of DrawingApp if the chat ever runs off it
     static NATIVE: RefCell<Native> = RefCell::default();
+}
+
+/// Row `name` of the slash menu taken in a box holding `draft`, as `slash_keys` and `complete_into` take it: the words
+/// the box gets and whether they go. Enter on a row of a command's list sends it ("/model opus") and on a command
+/// already whole sends the box; a subagent of /agents starts the request; else the box takes "/name ".
+fn slash_pick(draft: &str, name: &str, enter: bool) -> (String, bool) {
+    match name.split_once(' ') {
+        Some(("agents", agent)) => (crate::app::chat::commands::subagent_request(agent), false),
+        Some(_) if enter => (format!("/{name}"), true),
+        _ if enter && draft.trim_start_matches('/') == name => (draft.to_string(), true),
+        _ => (format!("/{name} "), false),
+    }
 }
 
 fn state_key(state: &AgentState) -> &'static str {
@@ -131,9 +145,10 @@ impl DrawingApp {
             self.send_from_box(ctx, &id, text);
         }
 
-        let picked = NATIVE.with_borrow_mut(|native| std::mem::take(&mut native.attach));
+        let (picked, pasted) = NATIVE.with_borrow_mut(|native| (std::mem::take(&mut native.attach), std::mem::take(&mut native.pasted)));
 
         self.chat_add_files(ctx, picked, false);
+        self.chat_add_files(ctx, pasted, true);
 
         for (id, action) in NATIVE.with_borrow_mut(|native| std::mem::take(&mut native.context)) {
             match action {
@@ -326,11 +341,29 @@ impl DrawingApp {
                 Ok("Respondido.".into())
             }
             "ask" => self.native_chat_decide(&chat()?, &text("action"), args),
-            // + (Anexar imagem): the files picked in SwiftUI's panel; × on one of them
+            // + (Anexar imagem): the files picked in SwiftUI's panel, or a picture pasted (`pasted`); × on one of them
             "attach" => {
                 let paths = args["paths"].as_array().into_iter().flatten().filter_map(Value::as_str).map(PathBuf::from);
+                let pasted = args["pasted"].as_bool().unwrap_or(false);
 
-                NATIVE.with_borrow_mut(|native| native.attach.extend(paths));
+                NATIVE.with_borrow_mut(|native| if pasted { native.pasted.extend(paths) } else { native.attach.extend(paths) });
+                Ok(String::new())
+            }
+            // a row of the slash menu taken (Tab, Enter or a click), as `slash_keys` takes it: the box's words change,
+            // which SwiftUI takes (`draft_seq`), or they go
+            "slash" => {
+                let (id, words) = (chat()?, text("text"));
+                let (next, send) = slash_pick(&words, &text("name"), args["enter"].as_bool().unwrap_or(false));
+
+                NATIVE.with_borrow_mut(|native| {
+                    native.draft_seen = words;
+
+                    if send {
+                        native.sends.push((id, next.trim_end().to_string()));
+                    }
+                });
+
+                self.chat_draft = if send { String::new() } else { next };
                 Ok(String::new())
             }
             "unattach" => {

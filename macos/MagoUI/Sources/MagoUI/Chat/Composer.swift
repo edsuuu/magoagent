@@ -12,6 +12,7 @@ struct Composer: View {
     @State private var text = ""
     @State private var seq: UInt64 = 0
     @State private var selected = 0
+    @State private var paste = PasteWatch()
     @FocusState private var focused: Bool
 
     var body: some View {
@@ -59,7 +60,11 @@ struct Composer: View {
             text = snapshot.draft
             seq = snapshot.draftSeq
             focused = true
+            paste.focused = true
+            paste.start()
         }
+        .onDisappear { paste.stop() }
+        .onChange(of: focused) { _, on in paste.focused = on }
         // Rust changed the words (Editar, Citar, a refused send): the box takes them
         .onChange(of: snapshot.draftSeq) { _, value in
             if value != seq {
@@ -101,11 +106,11 @@ struct Composer: View {
         case .upArrow where !menu.isEmpty:
             selected = (selected + menu.count - 1) % menu.count
         case .tab where !menu.isEmpty:
-            complete(menu[min(selected, menu.count - 1)])
+            pick(menu[min(selected, menu.count - 1)], enter: false)
         case .return where press.modifiers.contains(.shift):
             return .ignored
         case .return where !menu.isEmpty:
-            complete(menu[min(selected, menu.count - 1)])
+            pick(menu[min(selected, menu.count - 1)], enter: true)
         case .return:
             send()
         case .escape where snapshot.state == "working":
@@ -118,8 +123,11 @@ struct Composer: View {
         return .handled
     }
 
-    private func complete(_ entry: SlashEntry) {
-        text = "/\(entry.name)" + (entry.args.isEmpty ? "" : " ")
+    /// A row of the menu taken as the egui box takes it (Rust's `ui.chat.slash`): Tab or a click completes it ("/model ",
+    /// whose list then opens), Enter on a row of a command's list sends it ("/model opus"), a subagent of /agents starts
+    /// the request; the words come back through `draftSeq`.
+    private func pick(_ entry: SlashEntry, enter: Bool) {
+        store.send("ui.chat.slash", ["chat": snapshot.id, "text": text, "name": entry.name, "enter": enter])
     }
 
     /// The pictures that go with the next message (images.rs `attached_row`): each with where it came from and a × to take
@@ -153,28 +161,71 @@ struct Composer: View {
         .padding(.top, 8)
     }
 
+    /// Every command and skill: never taller than 264 (slash.rs `slash_menu_ui`), and the arrows scroll to the row picked.
     private var slashMenu: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(Array(snapshot.slash.enumerated()), id: \.element.id) { index, entry in
-                Button { complete(entry) } label: {
-                    HStack(spacing: 8) {
-                        Text("/\(entry.name)").font(.mono(13)).foregroundStyle(look.text)
-                        if !entry.args.isEmpty { Text(entry.args).font(.mono(12)).foregroundStyle(look.muted) }
-                        Spacer()
-                        Text(entry.desc).font(.app(12.5)).foregroundStyle(look.muted).lineLimit(1)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(snapshot.slash.enumerated()), id: \.element.id) { index, entry in
+                        Button { pick(entry, enter: false) } label: {
+                            HStack(spacing: 8) {
+                                Text("/\(entry.name)").font(.mono(13)).foregroundStyle(look.text).lineLimit(1)
+                                if !entry.args.isEmpty { Text(entry.args).font(.mono(12)).foregroundStyle(look.muted).lineLimit(1) }
+                                Spacer()
+                                Text(entry.desc).font(.app(12.5)).foregroundStyle(look.muted).lineLimit(1)
+                            }
+                            .padding(.horizontal, 10)
+                            .frame(height: 28)
+                            .background(RoundedRectangle(cornerRadius: 6).fill(index == selected ? look.hover : .clear))
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .padding(.horizontal, 10)
-                    .frame(height: 28)
-                    .background(RoundedRectangle(cornerRadius: 6).fill(index == selected ? look.hover : .clear))
-                    .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
             }
+            .frame(height: min(CGFloat(snapshot.slash.count) * 28, 264))
+            .onChange(of: selected) { _, index in if let row = snapshot.slash[safe: index] { proxy.scrollTo(row.id) } }
+            .onChange(of: snapshot.slash) { _, rows in if let row = rows[safe: selected] { proxy.scrollTo(row.id) } }
         }
         .padding(4)
         .background(RoundedRectangle(cornerRadius: 10).fill(look.panel))
         .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(look.line))
         .transition(.opacity.combined(with: .move(edge: .bottom)))
+    }
+}
+
+/// Cmd+V in the box with a picture on the clipboard and no words (canvas/pointer `save_pasted`, the egui chat's paste):
+/// a png in the temp folder joins the box's pictures. The text view takes only words, so the key is caught before the
+/// Editar menu's Colar.
+@MainActor private final class PasteWatch {
+    var focused = false
+    private var monitor: Any?
+
+    func start() {
+        guard monitor == nil else { return }
+        // events come on the main thread; the monitor's closure is not typed as such
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            let taken = MainActor.assumeIsolated { self?.take(event) ?? false }
+            return taken ? nil : event
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+
+    private func take(_ event: NSEvent) -> Bool {
+        let board = NSPasteboard.general
+        guard focused, event.modifierFlags.intersection([.command, .control, .option, .shift]) == .command,
+              event.charactersIgnoringModifiers?.lowercased() == "v", board.string(forType: .string) == nil,
+              let tiff = NSImage(pasteboard: board)?.tiffRepresentation,
+              let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) else { return false }
+        let name = "magoagent-colado-\(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()).png"
+        let url = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent(name)
+        guard (try? png.write(to: url)) != nil else { return false }
+        MagoStore.shared.send("ui.chat.attach", ["paths": [url.path], "pasted": true])
+        return true
     }
 }
 
@@ -319,7 +370,7 @@ struct WorkBand: View {
                 .frame(width: 120, height: 4)
                 Text("\(counter[0])/\(counter[1])").font(.app(12.5)).foregroundStyle(look.soft)
             }
-            Text(String(format: "%d:%02d", band.seconds / 60, band.seconds % 60)).font(.mono(12)).foregroundStyle(look.muted)
+            Text(band.stats).font(.app(12.5)).foregroundStyle(look.muted).lineLimit(1)
             Button { store.send("ui.chat.stop", ["chat": id]) } label: {
                 HStack(spacing: 7) {
                     RoundedRectangle(cornerRadius: 1.5).fill(look.text).frame(width: 7, height: 7).padding(.leading, 3)

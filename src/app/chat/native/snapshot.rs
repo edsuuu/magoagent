@@ -130,7 +130,8 @@ pub(super) struct Band {
     pub(super) counter: Option<(u32, u32)>,
     /// The thinking line when no tool runs ("Fulano está trabalhando…").
     pub(super) thinking: String,
-    pub(super) seconds: u64,
+    /// The turn as Claude Code's status line says it (thinking.rs `turn_stats`): "4m 22s · 23k tokens · esforço Alto".
+    pub(super) stats: String,
 }
 
 #[derive(Serialize, PartialEq, Debug)]
@@ -369,21 +370,27 @@ impl DrawingApp {
         }
 
         let band = match row.state {
-            AgentState::Working(since) => Some(match transcript.and_then(running_step) {
-                Some((step, more)) => Band {
-                    tool: short_tool(&step.name).to_string(),
-                    what: if more > 0 { format!("{} +{more}", step.what) } else { step.what.clone() },
-                    counter: step.output.as_deref().and_then(counter),
-                    thinking: String::new(),
-                    seconds: step.started.map_or(self.now - since, |started| now_ms() as f64 / 1000.0 - started).max(0.0) as u64,
-                },
-                None => {
-                    let name = row.spec.name.split(" · ").next().filter(|name| !name.is_empty()).unwrap_or("O agente");
-                    let thinking = crate::app::chat::thinking::line(name, since, self.now - since);
+            AgentState::Working(since) => {
+                // the turn at the band's right, as steps.rs `work_band`
+                let effort = chat.as_ref().map(|chat| tuning_names(chat, "").1).unwrap_or_default();
+                let stats = crate::app::chat::thinking::turn_stats(self.now - since, transcript.map_or(0, crate::transcript::Transcript::turn_tokens), &effort);
 
-                    Band { tool: String::new(), what: String::new(), counter: None, thinking, seconds: (self.now - since).max(0.0) as u64 }
-                }
-            }),
+                Some(match transcript.and_then(running_step) {
+                    Some((step, more)) => Band {
+                        tool: short_tool(&step.name).to_string(),
+                        what: if more > 0 { format!("{} +{more}", step.what) } else { step.what.clone() },
+                        counter: step.output.as_deref().and_then(counter),
+                        thinking: String::new(),
+                        stats,
+                    },
+                    None => {
+                        let name = row.spec.name.split(" · ").next().filter(|name| !name.is_empty()).unwrap_or("O agente");
+                        let thinking = crate::app::chat::thinking::line(name, since, self.now - since);
+
+                        Band { tool: String::new(), what: String::new(), counter: None, thinking, stats }
+                    }
+                })
+            }
             _ => None,
         };
 
