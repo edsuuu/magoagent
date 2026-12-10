@@ -138,6 +138,8 @@ MAGOAGENT_SCENE=/tmp/teste.mago MAGOAGENT_SCRIPT="size 1440 900; wait 2000; clic
 - `shot` só tem o que o egui desenha; páginas do navegador (nativas) não aparecem. `shot-ilha arquivo.png` salva a
   janela da ilha, só enquanto ela se desenha sozinha (em repouso, `island/replay.rs`).
 - No Windows as teclas injetadas de fora não chegam ao app (o mouse chega): teclas vão pelo roteiro.
+- `MAGOAGENT_NO_AGENTS` (só junto de `MAGOAGENT_SCENE`) faz o app não achar nenhum agente, para ver o "Configurar um
+  agente" (`ui/setup.rs`): `1` vale a execução toda; o caminho de um arquivo vale enquanto o arquivo existir.
 
 ## Terminais, agentes e conexões
 

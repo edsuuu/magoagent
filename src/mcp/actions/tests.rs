@@ -542,6 +542,7 @@ fn agent_setup_tells_opens_and_types_but_never_runs() {
     assert!(!app.setup.open, "the dialog gives way to the terminal");
     // installed: login types the agent's own sign-in
     app.chat_installed = Some((app.now, vec![Preset::new("Codex", "codex")]));
+    app.setup.found = vec!["codex"];
     assert!(app.act("agent_setup", &json!({})).unwrap().contains("Codex (codex): instalado."));
     app.act("agent_setup", &json!({ "action": "login", "agent": "codex" })).unwrap();
     assert_eq!(app.setup.typing[1].1, "codex login");

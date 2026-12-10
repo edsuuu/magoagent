@@ -208,6 +208,8 @@ impl DrawingApp {
     pub(crate) fn island_new_chat(&mut self, form: &NewForm, installed: &[Preset]) -> Result<String, String> {
         if installed.is_empty() {
             self.open_setup();
+            // the dialog is in the app's window, not in the island's
+            self.raise_window = true;
 
             return Err("Nenhum agente instalado: configure um na janela do MagoAgent.".into());
         }

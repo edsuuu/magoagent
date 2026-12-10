@@ -1,5 +1,5 @@
 use super::*;
-use crate::app::ui::setup::{SETUP_AGENTS, install_command, login_command};
+use crate::app::ui::setup::{SETUP_AGENTS, install_command, login_command, setup_shell};
 
 const SYSTEMS: [&str; 3] = ["windows", "macos", "linux"];
 
@@ -31,9 +31,24 @@ fn the_install_command_is_a_constant_line_per_agent_and_system() {
     }
 }
 
+/// On Windows the setup's terminal is a PowerShell whatever shell Ajustes presets (the commands are PowerShell's);
+/// elsewhere, and with a PowerShell preset, the preset one.
+#[test]
+fn the_setups_terminal_is_a_powershell_on_windows() {
+    for preferred in ["cmd.exe", "C:\\Program Files\\Git\\bin\\bash.exe", "wsl.exe", "nu"] {
+        assert_eq!(setup_shell("windows", preferred), "powershell", "{preferred}");
+    }
+
+    for preferred in ["", "pwsh", "PowerShell.exe", "C:\\Program Files\\PowerShell\\7\\pwsh.exe"] {
+        assert_eq!(setup_shell("windows", preferred), preferred);
+    }
+
+    assert_eq!((setup_shell("macos", "/bin/bash"), setup_shell("linux", "fish"), setup_shell("macos", "")), ("/bin/bash", "fish", ""));
+}
+
 /// With no agent, Nova conversa opens the setup instead of a warning; its button puts a terminal on the canvas with
-/// the command waiting to be typed (not as the terminal's own command, which would run); the agent found, the setup
-/// closes and the chat opens.
+/// the command waiting to be typed (not as the terminal's own command, which would run). The agent found with the
+/// dialog closed is only told: the screen stays on the terminal the person may be typing in.
 #[test]
 fn no_agent_opens_the_setup_and_its_button_types_the_install_in_a_terminal() {
     let ctx = Context::default();
@@ -58,11 +73,53 @@ fn no_agent_opens_the_setup_and_its_button_types_the_install_in_a_terminal() {
     assert_eq!((spec.name.as_str(), spec.command.as_str()), ("Instalar Claude Code", ""), "a plain shell: nothing runs at its start");
     assert_eq!(app.setup.typing, [(id, command)]);
     assert!(!app.setup.open && app.setup.watch.is_some() && !app.chat_open, "the terminal is seen, the setup goes on watching");
+    // asked again, the same terminal is shown: no second one, nothing typed twice
+    app.setup_install("claude").unwrap();
+    assert_eq!((app.scene.elements.len(), app.setup.typing.len()), (1, 1));
     // the agent shows up
     app.chat_installed = Some((app.now, vec![Preset::new("Claude Code", "claude")]));
     setup_frame(&mut app, &ctx, vec![]);
-    assert!(app.setup.watch.is_none() && app.chat_open);
+    assert!(app.setup.watch.is_none() && !app.chat_open && app.chats.is_empty(), "told by a toast, the screen is not taken");
+}
+
+/// With the dialog still open, the agent found closes it and opens the chat; and the open dialog waits for as long as
+/// it is there, while a closed one gives up after a quarter of an hour.
+#[test]
+fn the_open_dialog_waits_and_gives_way_to_the_chat() {
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+
+    app.chat_installed = Some((app.now, vec![]));
+    app.open_setup();
+    assert!(app.dialog_open(), "Esc is the dialog's, not the chat screen's");
+    app.now = 5000.0;
+    app.chat_installed = Some((app.now, vec![]));
+    setup_frame(&mut app, &ctx, vec![]);
+    assert!(app.setup.open && app.setup.watch.is_some(), "still waiting");
+    app.chat_installed = Some((app.now, vec![Preset::new("Claude Code", "claude")]));
+    setup_frame(&mut app, &ctx, vec![]);
+    assert!(!app.setup.open && app.setup.watch.is_none() && app.chat_open);
     assert!(app.chats.iter().any(|chat| chat.draft && chat.agent == "claude"), "the chat is ready for the first message");
+    // closed, the wait ends by itself
+    app.setup.watch = Some(0.0);
+    app.chat_installed = Some((app.now, vec![]));
+    setup_frame(&mut app, &ctx, vec![]);
+    assert!(app.setup.watch.is_none());
+}
+
+/// A row tells of the agent itself, not of Ajustes' quick starts: one on the computer with no quick start is said so,
+/// and gets the login, not the installer.
+#[test]
+fn an_agent_with_no_quick_start_is_installed_all_the_same() {
+    let mut app = DrawingApp::default();
+
+    app.chat_installed = Some((app.now, vec![]));
+    app.setup.found = vec!["codex"];
+    let status = app.setup_status();
+
+    assert!(status.contains("Codex (codex): instalado, mas sem início rápido") && status.contains("Claude Code (claude): não instalado"), "{status}");
+    app.setup_login("codex").unwrap();
+    assert_eq!(app.setup.typing[0].1, "codex login");
 }
 
 #[test]
