@@ -44,9 +44,13 @@ fn every_key_the_code_asks_for_is_in_the_files() {
             found += 1;
             assert!(keys.contains(key), "{}: no {key} in locales/pt-BR/main.ftl", file.display());
 
-            // `t` hands out the text as written: one with a variable goes through `t_args`
-            if &call[1] == "t" {
-                assert!(TEXTS.iter().all(|locale| locale.plain.contains_key(key)), "{}: {key} has a variable, use t_args", file.display());
+            for ((code, source), locale) in LOCALES.iter().zip(TEXTS.iter()) {
+                assert!(message_keys(source).any(|known| known == key), "{}: no {key} in locales/{code}/main.ftl", file.display());
+
+                // `t` hands out the text as written: one with a variable goes through `t_args`
+                if &call[1] == "t" {
+                    assert!(locale.plain.contains_key(key), "{}: {key} has a variable in {code}, use t_args", file.display());
+                }
             }
         }
     }
@@ -56,6 +60,8 @@ fn every_key_the_code_asks_for_is_in_the_files() {
 
 #[test]
 fn a_migrated_file_keeps_no_text_of_its_own() {
+    // ponytail: only a text with a non-ASCII character is caught ("Tema" passes, a symbol like "›" is refused), and
+    // `split("//")` also cuts a line at a URL; walk the string literals with syn, as spacing.rs does, when the list is long
     let accented = regex::Regex::new(r#""[^"]*[^\x00-\x7F][^"]*""#).unwrap();
 
     for file in MIGRATED {

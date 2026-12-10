@@ -4,25 +4,25 @@
 
 ajustes-aparencia = APPEARANCE
 ajustes-tema = Theme
-ajustes-tema-dica = System follows your operating system's.
+ajustes-tema-dica = System follows your operating system's theme.
 ajustes-tema-sistema = System
 ajustes-tema-claro = Light
 ajustes-tema-escuro = Dark
 ajustes-idioma = Language
-ajustes-idioma-dica = Luna speaks the language you speak to her in; here you set one.
+ajustes-idioma-dica = The language of the interface and of Luna. On Automatic, Luna replies in whatever language you speak to her.
 ajustes-quadros = Frames per second
-ajustes-quadros-dica = For the island and the animations. Higher is smoother and uses more CPU; above your screen's refresh rate it changes nothing.
+ajustes-quadros-dica = Applies to the island and animations. Higher is smoother but uses more CPU; going above your screen's refresh rate makes no difference.
 ajustes-inicio = STARTUP
-ajustes-abrir-em = Open the app in
+ajustes-abrir-em = Open the app to
 ajustes-abrir-em-canvas = Canvas
 ajustes-abrir-em-chat = Chat
 ajustes-iniciar-com = Start with { $system }
 ajustes-iniciar-com-dica = Opens MagoAgent when you sign in to your { $system } account.
-ajustes-segundo-plano = Closing keeps it in the background
-ajustes-segundo-plano-dica = Closing the window leaves MagoAgent running, with the terminals and the agents. It comes back from the icon by the clock; Ctrl+Q really quits.
+ajustes-segundo-plano = Keep running in the background when closed
+ajustes-segundo-plano-dica = Closing the window leaves MagoAgent running, with its terminals and agents. Reopen it from the icon near the clock; Ctrl+Q quits for good.
 ajustes-apresentacao = Tour
-ajustes-apresentacao-dica = The walkthrough that shows where each part of the app is.
-ajustes-apresentacao-ver = See the tour again
+ajustes-apresentacao-dica = A walkthrough of where everything is in the app.
+ajustes-apresentacao-ver = Replay the tour
 
 ## The languages (each in its own name)
 

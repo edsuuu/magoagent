@@ -38,6 +38,7 @@ impl DrawingApp {
             ("language", "auto" | "automático" | "automatico") => self.prefs.language = 0,
             ("language", "pt" | "português" | "portugues") => self.prefs.language = 1,
             ("language", "en" | "english" | "inglês" | "ingles") => self.prefs.language = 2,
+            ("language", _) => return Err(format!("valor inválido para language: {value}. Use auto, pt ou en.")),
             ("terminal_history", "1000" | "1.000") => self.prefs.terminal_history = 1_000,
             ("terminal_history", "5000" | "5.000") => self.prefs.terminal_history = 5_000,
             ("terminal_history", "10000" | "10.000") => self.prefs.terminal_history = 10_000,
@@ -161,9 +162,6 @@ impl DrawingApp {
             }
             _ => return Err(format!("ajuste desconhecido: {name} = {value}")),
         }
-
-        // the answer's frame already shows the language
-        set_language(self.prefs.language);
 
         Ok(format!("{name} agora é {value}."))
     }

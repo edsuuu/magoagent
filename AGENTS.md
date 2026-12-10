@@ -7,6 +7,7 @@ Tudo voltado ao usuário (textos da interface, mensagens do MCP, perguntas e res
 A interface está passando para arquivos de tradução (Fluent, `locales/<idioma>/main.ftl`, pt-BR padrão e reserva, inglês):
 num arquivo já migrado (a lista `MIGRATED` de `src/tests/i18n.rs`) texto novo entra como chave no `.ftl` do pt-BR e no do
 inglês e o código usa `t("chave")` (ou `t_args`, com variáveis); o resto segue em pt-BR no código até a vez dele.
+As chaves são em português, sem acento, com o prefixo da página ou do assunto (`ajustes-tema`, `ajustes-tema-dica`).
 A vitrine é em duas línguas, com o inglês como principal: `README.md` e `README.pt-BR.md`, `site/` e `site/pt-br/`.
 Mudou um texto num, muda no outro.
 
