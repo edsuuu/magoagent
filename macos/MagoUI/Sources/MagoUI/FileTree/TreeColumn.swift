@@ -111,13 +111,13 @@ struct FTTreeColumn: View {
                             .frame(maxWidth: .infinity, alignment: state.searching ? .center : .leading)
                             .padding(.horizontal, 9.75).padding(.top, state.searching ? 40 : 6.5)
                     }
-                    // empty space: the menu of the folder shown
-                    Color.clear.frame(height: 40).contentShape(Rectangle())
-                        .contextMenu { folderMenu(dir: state.shown) }
                 }
                 .padding(.horizontal, 4)
             }
             .modifier(FTScroller(pal: pal))
+            // empty space: the menu of the folder shown (a row's own menu wins over it)
+            .contentShape(Rectangle())
+            .contextMenu { folderMenu(dir: state.shown) }
             .focusable()
             .focused($focused)
             .focusEffectDisabled()
