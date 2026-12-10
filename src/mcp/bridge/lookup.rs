@@ -85,17 +85,35 @@ pub(super) fn find(nodes: &[Node], from: &str, name: &str, kind: NodeKind) -> Re
     })
 }
 
+/// The workspaces off view, by name: the same answer every time two spaces have the name.
+fn by_name(away: &HashMap<String, (String, Vec<Node>)>) -> Vec<&(String, Vec<Node>)> {
+    let mut spaces: Vec<&(String, Vec<Node>)> = away.values().collect();
+
+    spaces.sort_by(|a, b| a.0.cmp(&b.0));
+    spaces
+}
+
+/// The node of that name and kind `from` reaches in `space`, with the space's name. Never the caller.
+fn found_in(space: &(String, Vec<Node>), from: &str, who: &str, name: &str, kind: NodeKind) -> Option<(String, Node)> {
+    let (space, nodes) = space;
+
+    Some((space.clone(), find(nodes, from, name, kind).ok().filter(|node| node.id != who)?))
+}
+
+/// The node of that name and kind by the ropes of chat `who`'s card in a workspace off view (all of that space, for a
+/// card roped to nothing), with the workspace's name: its own team, which no other space's namesake stands in for.
+pub(super) fn find_roped(away: &HashMap<String, (String, Vec<Node>)>, who: &str, name: &str, kind: NodeKind) -> Option<(String, Node)> {
+    if who.is_empty() {
+        return None;
+    }
+
+    by_name(away).into_iter().filter(|(_, nodes)| nodes.iter().any(|n| n.id == who)).find_map(|space| found_in(space, who, who, name, kind))
+}
+
 /// The node of that name and kind in a workspace off view, with the workspace's name, for a caller tied to no canvas (a
 /// chat, an MCP outside the app): by the ropes of its card there first, then by name in any of them. Never the caller.
 pub(super) fn find_away(away: &HashMap<String, (String, Vec<Node>)>, who: &str, name: &str, kind: NodeKind) -> Option<(String, Node)> {
-    let mut spaces: Vec<&(String, Vec<Node>)> = away.values().collect();
-
-    // the same answer every time two spaces have the name
-    spaces.sort_by(|a, b| a.0.cmp(&b.0));
-    let found = |from: &str, (space, nodes): &(String, Vec<Node>)| Some((space.clone(), find(nodes, from, name, kind).ok().filter(|node| node.id != who)?));
-    let roped = spaces.iter().filter(|(_, nodes)| !who.is_empty() && nodes.iter().any(|n| n.id == who)).find_map(|space| found(who, space));
-
-    roped.or_else(|| spaces.iter().find_map(|space| found("", space)))
+    find_roped(away, who, name, kind).or_else(|| by_name(away).into_iter().find_map(|space| found_in(space, "", who, name, kind)))
 }
 
 /// An agent's path in a tree: relative to its project folder, or absolute inside it; never above it.
