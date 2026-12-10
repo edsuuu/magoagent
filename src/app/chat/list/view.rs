@@ -235,7 +235,7 @@ impl DrawingApp {
         let (line, x, tall) = if compact { (16.0, indent + 30.0, 32.0) } else { (17.0, indent + 40.0, 54.0) };
         let x = if display.luna { x } else { indent + 12.0 };
         // the answers' buttons, laid out first: the row is as tall as they need
-        let (answers, guarded) = self.row_answers(&entry.id, t);
+        let (answers, guarded) = self.row_answers(&entry.id, Some(t));
         let font = FontId::proportional(12.0);
         let mut buttons: Vec<(Rect, std::sync::Arc<egui::Galley>, bool, Answer)> = Vec::new();
         let (mut bx, mut by) = (x, tall);

@@ -59,6 +59,14 @@ impl DrawingApp {
         self.chats.iter().any(|c| c.id == id && c.recruit)
     }
 
+    /// The cards' ground is dark: they wear the terminals' theme, whatever the app's, and what a card shows of its
+    /// chat is drawn in the ink that reads on it (the app's own would be dark on dark, light on light).
+    pub(crate) fn chat_card_dark(&self) -> bool {
+        let (look, _) = self.terminal_look(&TerminalSpec::default());
+
+        egui::Rgba::from(look.bg).intensity() < egui::Rgba::from(look.fg).intensity()
+    }
+
     /// What the chat named `chat` is called on the canvas, by the agents and in the lists: the
     /// Maestro, with the chat's own name when the canvas shown has more than one.
     pub(crate) fn maestro_name(&self, chat: &str) -> String {
@@ -431,8 +439,11 @@ impl DrawingApp {
             let preview = self.chat_preview(&element.id);
             let ink = if preview.is_some() { light.gamma_multiply(0.85) } else { muted };
             let text = preview.unwrap_or_else(|| "Sem mensagens ainda. Clique duplo para abrir o chat.".into());
+
             // in the chat's Markdown (no ** nor ` painted), in the card's own ink
-            let colors = UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..self.colors() };
+            let colors =
+                UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..UiColors::new(self.chat_card_dark()) };
+
             let galleys = md_galleys(&painter, &text, 10.5 * zoom, ink, width, rows as usize, &colors);
 
             paint_md(&painter, Pos2::new(text_left, body.top() + line + gap), galleys, ink);

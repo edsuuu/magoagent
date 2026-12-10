@@ -258,27 +258,32 @@ fn opened_it_folds_after_the_cursor_left_even_though_egui_never_heard_it_leave()
 }
 
 #[test]
-fn closed_the_wizard_looks_around_by_itself_and_awake_its_eyes_are_on_the_pointer() {
+fn the_wizard_looks_around_by_itself_wherever_the_pointer_is() {
     use crate::app::mascot::mago::mago_gaze;
     let ctx = Context::default();
     let mut app = app_with_island();
-    // closed, the pointer far to the right of it: not followed
+
+    let wanders = |when: &str| {
+        let gaze = mago_gaze("island-main").unwrap();
+
+        assert!(gaze.x.abs() <= 0.5 && gaze.y.abs() <= 0.2, "{when}, its own slow wander: {gaze:?}");
+    };
+
+    // closed, the pointer far to the right of it
     let far = Pos2::new(ISLAND_SCREEN.x - 10.0, 400.0);
 
     run(&mut app, &ctx, 1.0, 2.0, vec![egui::Event::PointerMoved(far)]);
     assert_eq!(app.island.size(), Vec2::new(CLOSED_W, CLOSED_H));
-    let alone = mago_gaze("island-main").unwrap();
-
-    assert!(alone.x.abs() <= 0.5 && alone.y.abs() <= 0.2, "its own slow wander: {alone:?}");
-    // the pointer comes to it and goes away again: awake (compact), the eyes go after the pointer
+    wanders("closed");
+    // the pointer comes to it: awake (compact), and still not looked at
     let on_it = Pos2::new(ISLAND_SCREEN.x / 2.0, CLOSED_H / 2.0);
 
     run(&mut app, &ctx, 2.0, 2.2, vec![egui::Event::PointerMoved(on_it)]);
+    wanders("the pointer on it");
+    // and goes far away again
     run(&mut app, &ctx, 2.2, 4.0, vec![egui::Event::PointerMoved(far)]);
     assert_eq!(app.island.size(), Vec2::new(COMPACT_W, COMPACT_H));
-    let following = mago_gaze("island-main").unwrap();
-
-    assert!(following.x > 0.9, "on the pointer, far to the right: {following:?}");
+    wanders("the pointer far to the right");
 }
 
 #[test]

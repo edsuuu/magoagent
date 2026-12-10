@@ -65,7 +65,7 @@ impl DrawingApp {
             return Err("o desenho salvo mudou ou não pôde ser lido".into());
         }
 
-        let stamp = write_scene_file(&path, &self.scene).map_err(|error| format!("desenho: {error}"))?;
+        let stamp = write_scene_if_unchanged(&path, &self.scene, self.synced_stamp).map_err(|error| format!("desenho: {error}"))?;
 
         self.synced = self.scene.clone();
         self.synced_stamp = stamp;
