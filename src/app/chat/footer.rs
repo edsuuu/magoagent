@@ -530,7 +530,8 @@ impl DrawingApp {
     /// The chips on `row_rect` (the folder and permission from the left, the model and effort at
     /// the right, what fits); what was picked is applied outside the closure (`chat_footer_act`).
     pub(crate) fn chat_footer(&self, ui: &mut egui::Ui, row_rect: Rect, chat: &Chat, look: &Look) -> Option<FooterAct> {
-        let c = UiColors::new(look.dark);
+        // the menus' ink, from where their box takes its look (`chip_menu`): the two never part
+        let c = UiColors::new(ui.visuals().dark_mode);
         let fixed = chat.session.is_some();
         let (default_model, default_effort) = agent_default(&chat.agent);
         // the model its session said it runs comes before what the settings' alias stands for

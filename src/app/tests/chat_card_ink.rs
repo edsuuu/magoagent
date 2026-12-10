@@ -1,5 +1,6 @@
 //! What a chat's card shows of its conversation (chat/node_ui.rs, chat/recruit_card.rs) reads on the card's own ground,
-//! the terminals' theme, whatever the app's; and the / menu of its box stays on the canvas.
+//! the terminals' theme, whatever the app's; the / menu of its box stays on the canvas; and a chip's menu is written in
+//! the ink of its own box wherever the chips are drawn (the island draws them dark in a light app).
 
 use super::*;
 use crate::app::chat::direct::NewChat;
@@ -117,4 +118,70 @@ fn the_slash_menu_of_a_cards_box_stays_on_the_canvas() {
     assert_eq!((at.x + width, width), (1440.0, 400.0));
     // wider than the canvas: the canvas's width
     assert_eq!(slash_menu_spot(Rect::from_min_size(Pos2::new(100.0, 505.0), Vec2::new(2000.0, 90.0)), canvas), (Pos2::new(260.0, 499.0), 1180.0));
+}
+
+/// Every text painted in `output`: its words, its ink, where.
+fn painted(output: egui::FullOutput) -> Vec<(String, egui::Rgba, Pos2)> {
+    let mut texts = Vec::new();
+    let mut shapes: Vec<egui::Shape> = output.shapes.into_iter().map(|clipped| clipped.shape).collect();
+
+    while let Some(shape) = shapes.pop() {
+        match shape {
+            egui::Shape::Vec(inner) => shapes.extend(inner),
+            egui::Shape::Text(text) => {
+                let color = text.galley.job.sections.first().map_or(Color32::PLACEHOLDER, |section| section.format.color);
+                let color = if color == Color32::PLACEHOLDER { text.fallback_color } else { color };
+
+                texts.push((text.galley.text().to_string(), egui::Rgba::from(color), text.pos + text.galley.size() / 2.0));
+            }
+            _ => {}
+        }
+    }
+
+    texts
+}
+
+#[test]
+fn a_chips_menu_is_written_in_the_ink_of_its_own_box_when_the_chips_are_dark_in_a_light_app() {
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+
+    frame(&mut app, &ctx, vec![]);
+    app.prefs.theme = Theme::Light;
+    crate::app::ui::configure_visuals(&ctx, false);
+    app.create_chat(&NewChat { agent: 0, cwd: "~/projeto".into(), mode: 0 }, &[Preset::new("Codex", "codex")]);
+    let chat = app.chats[0].clone();
+    // as the island draws them: its own dark look, the window's visuals light
+    let look = crate::app::chat::list::Look::new(true, &UiColors::new(true));
+    let row = Rect::from_min_size(Pos2::new(100.0, 500.0), Vec2::new(500.0, 28.0));
+
+    let shown = |events: Vec<egui::Event>| {
+        let raw = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))), events, ..Default::default() };
+
+        painted(ctx.run_ui(raw, |ui| {
+            app.chat_footer(ui, row, &chat, &look);
+        }))
+    };
+
+    // the model's chip ends the row, whatever model this computer's agent is set to
+    let chip = Pos2::new(row.right() - 20.0, row.center().y);
+    let button = |pressed| egui::Event::PointerButton { pos: chip, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
+
+    shown(vec![]);
+    shown(vec![egui::Event::PointerMoved(chip)]);
+    shown(vec![button(true)]);
+    shown(vec![button(false)]);
+    shown(vec![]);
+    // the menu opens over the chips: its box light, as the window's visuals are
+    let menu: Vec<_> = shown(vec![]).into_iter().filter(|(_, _, at)| at.y < row.top()).collect();
+    let ground = egui::Rgba::from(crate::app::ui::menu_look::menu_colors(false).bg).intensity();
+
+    assert!(menu.iter().any(|(text, ..)| text == "Modelo"), "the menu: {menu:?}");
+
+    for (text, ink, _) in &menu {
+        // a translucent ink lets the box through
+        let over = ink.intensity() + (1.0 - ink.a()) * ground;
+
+        assert!(ground - over > 0.3, "{text} reads on the menu's light box: {over} on {ground}");
+    }
 }

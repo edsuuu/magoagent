@@ -437,8 +437,11 @@ impl DrawingApp {
             let preview = self.chat_preview(&element.id);
             let ink = if preview.is_some() { light.gamma_multiply(0.85) } else { muted };
             let text = preview.unwrap_or_else(|| "Sem mensagens ainda. Clique duplo para abrir o chat.".into());
+
             // in the chat's Markdown (no ** nor ` painted), in the card's own ink
-            let colors = UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..self.colors() };
+            let colors =
+                UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..UiColors::new(self.chat_card_dark()) };
+
             let galleys = md_galleys(&painter, &text, 10.5 * zoom, ink, width, rows as usize, &colors);
 
             paint_md(&painter, Pos2::new(text_left, body.top() + line + gap), galleys, ink);
