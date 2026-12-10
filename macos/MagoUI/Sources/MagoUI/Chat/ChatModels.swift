@@ -12,24 +12,29 @@ struct ChatsSnapshot: Decodable, Equatable {
     /// A search picks what shows: the teams show open, with no fold.
     let looking: Bool
     let groups: [ChatGroup]
-    /// Exibição (list/display.rs): one line a row, grouped by space, the order (created, recent, name) and whose chats
-    /// (all, claude, codex).
+    /// Exibição (list/display.rs): one line a row, in sections (by space, folder or day), the order (created, recent,
+    /// name), whose chats (all, claude, codex) and Luna on each row.
     let compact: Bool
     let grouped: Bool
+    let group: String
+    let luna: Bool
     let order: String
     let agentFilter: String
 
     enum CodingKeys: String, CodingKey {
-        case open, current, filter, running, waiting, looking, groups, compact, grouped, order
+        case open, current, filter, running, waiting, looking, groups, compact, grouped, group, luna, order
         case agentFilter = "agent_filter"
     }
 }
 
 struct ChatGroup: Decodable, Equatable, Identifiable {
+    /// A space's id, a folder or a day: what its fold is kept by.
+    let key: String
     let name: String
-    let color: [Int]
+    /// A space's dot; nil by folder or by day.
+    let color: [Int]?
     let entries: [ChatEntry]
-    var id: String { name }
+    var id: String { key }
 }
 
 struct ChatEntry: Decodable, Equatable, Identifiable {

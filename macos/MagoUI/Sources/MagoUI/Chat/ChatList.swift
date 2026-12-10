@@ -1,7 +1,7 @@
-// The list of the Chats screen as Conversas draws it (chat/list/view.rs): + (Nova conversa) and « (Recolher lista) on the
-// window buttons' row, the title, the search, everything running grouped by space (its dot
-// and name), each row with its mini wizard, name and state, how long ago and its last line, the answers it takes right
-// there, and a Maestro's agents folded under it (list/team.rs). A chat's ⋯ renames, shows it on the canvas or removes it,
+// The list of the Chats screen as Conversas draws it (chat/list/view.rs): Exibição, + (Nova conversa) and « (Recolher
+// lista) on the window buttons' row, the title, the search, everything running in sections that fold (by space with its
+// dot, by folder or by day), each row with its mini wizard (Luna), name and its state's dot, how long ago and its last
+// line, the answers it takes right there, and a Maestro's agents folded under it (list/team.rs). A chat's ⋯ renames, shows it on the canvas or removes it,
 // after asking.
 import SwiftUI
 
@@ -14,6 +14,9 @@ struct ChatList: View {
     @State private var renaming: ChatEntry?
     @State private var newName = ""
     @State private var removing: ChatEntry?
+    /// The sections folded, by the grouping and the section's key (kept while the list is up; egui's, while the app runs).
+    @State private var folded: Set<String> = []
+    @State private var hoveredSection: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -47,14 +50,18 @@ struct ChatList: View {
                 LazyVStack(alignment: .leading, spacing: 2) {
                     // ungrouped (Exibição), an empty list is one group with no rows
                     if list?.groups.allSatisfy(\.entries.isEmpty) ?? true {
-                        Text((list?.looking ?? false) ? "Nada com essa busca." : "Nada rodando agora.")
+                        Text((list?.looking ?? false) || (list?.agentFilter ?? "all") != "all" ? "Nada com esse filtro." : "Nada rodando agora.")
                             .font(.app(13))
                             .foregroundStyle(look.muted)
                             .padding(.top, 12)
                     }
                     ForEach(list?.groups ?? []) { group in
-                        groupHead(group)
-                        ForEach(group.entries) { entry in
+                        let fold = "\(list?.group ?? "")/\(group.key)"
+                        let sectionOpen = (list?.looking ?? false) || !folded.contains(fold)
+                        groupHead(group, fold: fold, open: sectionOpen) {
+                            withAnimation(.smooth(duration: 0.2)) { if sectionOpen { folded.insert(fold) } else { folded.remove(fold) } }
+                        }
+                        if sectionOpen { ForEach(group.entries) { entry in
                             row(entry, indent: 0)
                             if !entry.team.isEmpty {
                                 let open = (list?.looking ?? false) || entry.teamOpen
@@ -63,7 +70,7 @@ struct ChatList: View {
                                     ForEach(entry.team) { member in row(member, indent: 18) }
                                 }
                             }
-                        }
+                        } }
                     }
                 }
                 .padding(.top, 4)
@@ -96,33 +103,28 @@ struct ChatList: View {
         Image(systemName: name).font(.system(size: 14, weight: .medium)).foregroundStyle(look.soft).frame(width: 28, height: 28).contentShape(Rectangle())
     }
 
-    /// A chip: its word and count, the accent's ground when on.
-    private func chip(_ label: String, count: Int, on: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            HStack(spacing: 6) {
-                Text(label).foregroundStyle(on ? .white : look.text)
-                Text("\(count)").foregroundStyle(on ? Color.white.opacity(180 / 255) : look.muted)
-            }
-            .font(.app(12))
-            .padding(.horizontal, 10)
-            .frame(height: 26)
-            .background(Capsule().fill(on ? ChatLook.blue : .clear))
-            .overlay(Capsule().strokeBorder(on ? ChatLook.blue : look.line))
-            .contentShape(Capsule())
-        }
-        .buttonStyle(HoverGround(radius: 13, color: on ? .clear : look.hover))
-    }
-
-    /// A space's head: its dot and its name in capitals, spaced; none ungrouped (Exibição).
-    @ViewBuilder private func groupHead(_ group: ChatGroup) -> some View {
+    /// A section's head (view.rs `group_label`): a space's dot, its name in capitals, spaced, and the chevron that folds it
+    /// at the right; none ungrouped (Exibição). A search keeps every section open.
+    @ViewBuilder private func groupHead(_ group: ChatGroup, fold: String, open: Bool, toggle: @escaping () -> Void) -> some View {
         if !group.name.isEmpty {
-            HStack(spacing: 5) {
-                Circle().fill(Color(rgba: group.color)).frame(width: 8, height: 8)
-                Text(group.name.uppercased()).font(.app(12)).tracking(0.7).foregroundStyle(look.muted)
+            Button(action: toggle) {
+                HStack(spacing: 5) {
+                    if let color = group.color { Circle().fill(Color(rgba: color)).frame(width: 8, height: 8) }
+                    Text(group.name.uppercased()).font(.app(12)).tracking(0.7).lineLimit(1)
+                    Spacer(minLength: 4)
+                    Image(systemName: "chevron.right").font(.system(size: 10, weight: .bold)).rotationEffect(.degrees(open ? 90 : 0)).frame(width: 14)
+                        .padding(.trailing, 7)
+                }
+                .padding(.leading, group.color == nil ? 8 : 7)
+                .padding(.bottom, 5)
+                .frame(height: 28, alignment: .bottom)
+                .foregroundStyle(hoveredSection == fold ? look.soft : look.muted)
+                .contentShape(Rectangle())
             }
-            .padding(.leading, 7)
-            .padding(.bottom, 5)
-            .frame(height: 28, alignment: .bottom)
+            .buttonStyle(.plain)
+            .onHover { hoveredSection = $0 ? fold : nil }
+            .disabled(list?.looking ?? false)
+            .help(open ? "Recolher a seção" : "Mostrar a seção")
         }
     }
 
@@ -144,7 +146,7 @@ struct ChatList: View {
     }
 
     private func row(_ entry: ChatEntry, indent: CGFloat) -> some View {
-        ListRow(entry: entry, indent: indent, compact: list?.compact ?? false, on: list?.current == entry.id, rename: {
+        ListRow(entry: entry, indent: indent, compact: list?.compact ?? false, luna: list?.luna ?? true, on: list?.current == entry.id, rename: {
             newName = entry.name
             renaming = entry
         }, remove: { removing = entry })
@@ -157,6 +159,8 @@ private struct ListRow: View {
     let indent: CGFloat
     /// Exibição's Compacta: one line, a smaller wizard, a dot for the state; the state and the last line in the tip.
     let compact: Bool
+    /// Exibição's Mostrar a Luna: off, no wizard and the name starts at the left.
+    let luna: Bool
     let on: Bool
     let rename: () -> Void
     let remove: () -> Void
@@ -166,17 +170,12 @@ private struct ListRow: View {
 
     var body: some View {
         let color = ChatLook.chip(entry.state)
-        // on the light look the words go darker, to read on their pale ground
-        let tagInk = look.dark ? color : ChatLook.chipInkLight(entry.state)
         let word = ["working": "Trabalhando", "waiting": "Esperando"][entry.state] ?? "Pronto"
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 6) {
                 Thick(text: entry.name, size: 14, color: entry.ended ? look.soft : look.strong).lineLimit(1)
-                if compact {
-                    Circle().fill(color).frame(width: 7, height: 7).padding(.leading, 0.5)
-                } else {
-                    Text(word).font(.app(12)).foregroundStyle(tagInk).padding(.horizontal, 7).frame(height: 20).background(Capsule().fill(color.opacity(0.16))).fixedSize()
-                }
+                // the state's dot: blue at work, amber waiting, green done; in words in the row's tip
+                Circle().fill(color).frame(width: 7, height: 7).padding(.leading, 0.5)
                 Spacer(minLength: 4)
                 if entry.chat && hovered {
                     Menu { menu } label: {
@@ -209,17 +208,17 @@ private struct ListRow: View {
                 .padding(.bottom, 8)
             }
         }
-        .padding(.leading, indent + (compact ? 30 : 40))
+        .padding(.leading, indent + (luna ? (compact ? 30 : 40) : 12))
         .padding(.trailing, 10)
         .frame(minHeight: compact ? 32 : 54, alignment: .top)
         // the wizard's middle 19 in and 25 down (compact: 15 and 16, smaller)
         .overlay(alignment: .topLeading) {
-            MiniMago(key: "chat-list-\(entry.id)", color: entry.color, mago: entry.mago, size: compact ? 15 : 20)
+            if luna { MiniMago(key: "chat-list-\(entry.id)", color: entry.color, mago: entry.mago, size: compact ? 15 : 20)
                 .frame(width: 30, height: 30)
                 .padding(.leading, indent + (compact ? 0 : 4))
-                .padding(.top, compact ? 1 : 10)
+                .padding(.top, compact ? 1 : 10) }
         }
-        .help(compact ? (entry.last.isEmpty ? word : "\(word) · \(entry.last)") : "")
+        .help(compact && !entry.last.isEmpty ? "\(word) · \(entry.last)" : word)
         .background(RoundedRectangle(cornerRadius: 10).fill(on ? look.surface : hovered ? look.hover : .clear))
         .contentShape(Rectangle())
         .onHover { hovered = $0 }
@@ -234,8 +233,8 @@ private struct ListRow: View {
     }
 }
 
-/// Exibição (list/display.rs): Densidade, Agrupar por espaço, Ordenar and Agente, the current one checked; each choice is
-/// the MCP's `set_setting` (`chat_list_*`). A dot on the button while a filter hides some agents' chats.
+/// Exibição (list/display.rs): Densidade, Agrupar, Ordenar, Agente and Mostrar a Luna, the current one checked; each
+/// choice is the MCP's `set_setting` (`chat_list_*`). A dot on the button while a filter hides some agents' chats.
 private struct DisplayMenu: View {
     let list: ChatsSnapshot
     private let store = MagoStore.shared
@@ -247,7 +246,12 @@ private struct DisplayMenu: View {
                 choice("Confortável", on: !list.compact, "chat_list_density", "comfortable")
                 choice("Compacta", on: list.compact, "chat_list_density", "compact")
             }
-            Section { choice("Agrupar por espaço", on: list.grouped, "chat_list_group", list.grouped ? "off" : "on") }
+            Section("Agrupar") {
+                choice("Sem grupos", on: !list.grouped, "chat_list_group", "off")
+                ForEach([("space", "Por espaço"), ("folder", "Por pasta"), ("day", "Por dia")], id: \.0) { key, label in
+                    choice(label, on: list.grouped && list.group == key, "chat_list_group", key)
+                }
+            }
             Section("Ordenar") {
                 ForEach([("created", "Criação"), ("recent", "Recentes"), ("name", "Nome")], id: \.0) { key, label in
                     choice(label, on: list.order == key, "chat_list_order", key)
@@ -258,6 +262,7 @@ private struct DisplayMenu: View {
                     choice(label, on: list.agentFilter == key, "chat_list_agent", key)
                 }
             }
+            Section { choice("Mostrar a Luna", on: list.luna, "chat_list_luna", list.luna ? "off" : "on") }
         } label: {
             Image(systemName: "slider.horizontal.3").font(.system(size: 14, weight: .medium)).foregroundStyle(look.soft).frame(width: 28, height: 28)
                 .overlay(alignment: .topTrailing) {
