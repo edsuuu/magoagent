@@ -49,12 +49,17 @@ impl DrawingApp {
                 if let Some(index) = self.editing
                     && let Some(Element { kind: ElementKind::Text { value, .. }, .. }) = self.scene.elements.get_mut(index)
                 {
-                    *value = text("value");
-                    recenter_labels(&mut self.scene.elements);
+                    let before = std::mem::replace(value, text("value"));
+                    // where the caret is: a note shows the marks of what it is on (and the bar's marks go there); with
+                    // the text changed, where the change ended (`caret_after_edit`, as egui's editor): a selection read
+                    // with the change can still be the one before it, past a deleted word, and show the next line's marks
+                    let caret = if before != *value {
+                        Some(markdown::caret_after_edit(&before, value))
+                    } else {
+                        args["head"].as_u64().map(|head| markdown::Caret { head: head as usize, anchor: args["anchor"].as_u64().unwrap_or(head) as usize })
+                    };
 
-                    // where the caret is: a note shows the marks of what it is on (and the bar's marks go there)
-                    let caret =
-                        args["head"].as_u64().map(|head| markdown::Caret { head: head as usize, anchor: args["anchor"].as_u64().unwrap_or(head) as usize });
+                    recenter_labels(&mut self.scene.elements);
 
                     if let Some(caret) = caret {
                         self.note_selection = Some((index, caret.head.min(caret.anchor), caret.head.max(caret.anchor)));

@@ -115,7 +115,7 @@ fn notes_and_windows_stack_in_the_drawings_order_over_the_drawings() {
 #[test]
 fn a_note_carries_its_live_text_its_buttons_and_its_piles_tabs() {
     let mut app = DrawingApp::default();
-    let first = add_note(&mut app, Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 300.0)), "# Plano\n- item");
+    let first = add_note(&mut app, Rect::from_min_size(Pos2::ZERO, Vec2::new(300.0, 300.0)), "# Plano\n- `item`");
 
     app.scene.elements[first].note.buttons = vec![NoteButton { label: "Novo chat".into(), action: "chat_new".into(), args: json!({}) }];
     let mut native = Native::default();
@@ -127,6 +127,8 @@ fn a_note_carries_its_live_text_its_buttons_and_its_piles_tabs() {
     assert_eq!((note.runs[0].from, note.runs[0].to, ink(&note.runs[0])), (0, 2, 0.0));
     assert_eq!(note.runs[1].size, markdown::size_of(1, note.size));
     assert_eq!(note.marks, marks(&[markdown::Ornament::Bullet(8)]));
+    // inline code is flagged for its box behind, with no shade of its own (a code block's)
+    assert!(note.runs.iter().any(|run| run.code && run.back == 0.0 && ink(run) == 1.0));
     // the button sits at the foot of the card, inside its padding
     let [x, y, _, height] = note.buttons[0].rect;
 
@@ -167,6 +169,10 @@ fn the_note_typed_in_shows_the_marks_of_the_line_the_caret_is_on() {
 
     assert_eq!((at(0), at(5)), (0.0, 0.4));
     assert_eq!(app.note_selection, Some((note + 1, 7, 7)));
+
+    // a deletion told with the caret from before it: the caret goes where the change ended
+    app.native_canvas_act("text", &json!({ "value": "# Um\n# Dos", "head": 10, "anchor": 10 })).unwrap();
+    assert_eq!(app.note_selection, Some((note + 1, 9, 9)));
 }
 
 #[test]
