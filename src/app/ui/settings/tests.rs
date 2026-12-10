@@ -182,6 +182,27 @@ fn the_sheet_measures_what_the_design_does() {
     assert!(aparencia.top() > names[1].bottom() + 18.0, "under the page's line");
 }
 
+/// Ajustes › Geral is in the language of Ajustes' Idioma, which the MCP sets too; Automático is pt-BR for now.
+#[test]
+fn geral_changes_language_without_restarting() {
+    let mut window = Window::at(0);
+
+    assert!(window.has("APARÊNCIA") && window.has("Iniciar com o macOS") == cfg!(target_os = "macos"), "{:?}", window.texts);
+    assert_eq!(window.app.act("set_setting", &json!({ "name": "language", "value": "en" })).unwrap(), "language agora é en.");
+    window.frame(vec![]);
+    assert!(window.has("APPEARANCE") && window.has("Frames per second") && window.has("See the tour again"), "{:?}", window.texts);
+    assert!(!window.has("APARÊNCIA") && window.has("Start with macOS") == cfg!(target_os = "macos"), "{:?}", window.texts);
+    assert_eq!(window.app.prefs.language, 2, "the one setting Luna's language reads");
+
+    for (value, language) in [("pt", 1), ("auto", 0)] {
+        window.app.act("set_setting", &json!({ "name": "language", "value": value })).unwrap();
+        window.frame(vec![]);
+        assert!(window.has("APARÊNCIA") && window.app.prefs.language == language, "{value}: {:?}", window.texts);
+    }
+
+    assert!(window.app.act("set_setting", &json!({ "name": "language", "value": "xx" })).is_err());
+}
+
 /// What the ☰ menu held lives here now, each part in a page of its own: Geral, Ilha, Canvas, Navegação e editor.
 #[test]
 fn ajustes_holds_what_the_menu_had() {

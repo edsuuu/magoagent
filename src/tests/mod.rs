@@ -4,6 +4,7 @@ mod agents;
 mod drawing;
 mod editing;
 mod files;
+mod i18n;
 mod interface;
 mod scripted;
 mod shells;

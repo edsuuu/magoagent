@@ -4,6 +4,9 @@ Quadro branco nativo em Rust (eframe/egui 0.37, edition 2024) com terminais, cha
 servidor MCP embutido. Alvo: Windows, macOS e Linux. Nada específico de um sistema sem o equivalente dos outros
 (`cfg!(target_os = ...)`; exemplos: `file/mod.rs::data_dir`, `mcp/calls/mod.rs::show_app`, `render/svg.rs::SYMBOL_FONTS`).
 Tudo voltado ao usuário (textos da interface, mensagens do MCP, perguntas e resumos) é em pt-BR.
+A interface está passando para arquivos de tradução (Fluent, `locales/<idioma>/main.ftl`, pt-BR padrão e reserva, inglês):
+num arquivo já migrado (a lista `MIGRATED` de `src/tests/i18n.rs`) texto novo entra como chave no `.ftl` do pt-BR e no do
+inglês e o código usa `t("chave")` (ou `t_args`, com variáveis); o resto segue em pt-BR no código até a vez dele.
 A vitrine é em duas línguas, com o inglês como principal: `README.md` e `README.pt-BR.md`, `site/` e `site/pt-br/`.
 Mudou um texto num, muda no outro.
 
@@ -37,6 +40,7 @@ src/
                  arquivos, janelas, chats, ajustes), bridge/ (a ponte local com token entre app, terminais e o MCP;
                  `magoagent list|ask|check|note|portal|recruit|terminal|connect|notify`)
   model/         Element, ElementKind, Style, specs (TerminalSpec, PortalSpec, NoteSpec), Scene, Prefs
+  i18n/          os textos da interface pelo Fluent: `t("chave")`, `t_args`, o idioma atual (`Prefs.language`)
   geometry/      limites, contornos e hit-test (mod), setas presas (binding), rótulos (labels), desenhar para criar forma
                  (recognize), cordas de Verlet (rope); `HAND_FACE` e `ASSISTANT_FONT`
   render/        pintura dos elementos, traço à mão (rough), IA desenhando ao vivo (replay), exportação SVG/PNG, markdown
@@ -47,6 +51,7 @@ src/
   voice/         microfone (cpal), voz pelo VoiceStudio (servidor do usuário) e pela OpenAI, e pelo Codex (realtime); nada de voz é baixado
   install/       o instalador (`MagoAgent-Instalador` / `magoagent instalar`); no Windows é o MSI de installer/
   tests/         testes gerais: formatos, exportação, desenho, transcrições, shells
+locales/         os textos da interface, um `main.ftl` por idioma (pt-BR e en), embutidos no executável
 assets/          fontes (mão = Excalifont do Excalidraw, interface = Assistant; licenças OFL; o negrito das notas = Hack
                  Bold, MIT), editor-icons/ (JetBrains, Apache 2.0, com NOTICE), mascot/, ícones do app
 installer/       MSI do Windows (WiX 3: build-msi.sh, magoagent.wxs)

@@ -42,6 +42,8 @@ cpal = "0.16"
 # portals (web pages on the canvas) use the system's own webview: WebKit on macOS, WebView2 on Windows, WebKitGTK on
 # Linux (X11 only, on GTK's thread: app/browser/webkit.rs); the .deb depends on libwebkit2gtk-4.1-0
 wry = "0.57"
+# the interface's texts (src/i18n, locales/*.ftl): Project Fluent without a loader, the files are built in by include_str!
+fluent-bundle = "0.16"
 
 # the spacing test (src/tests/spacing.rs) reads the code with the lines of its statements
 [dev-dependencies]
