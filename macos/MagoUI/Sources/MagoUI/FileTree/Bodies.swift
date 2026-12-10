@@ -132,8 +132,8 @@ func ftWords(_ text: String, _ words: [[Int]], _ color: Color) -> AttributedStri
     return attributed
 }
 
-/// A file against the last commit, side by side or in one column: removed lines a soft red, added ones a soft green, the changed words
-/// stronger; long unchanged stretches fold into a row that opens when pressed.
+/// A file against the last commit, side by side or in one column, each change colored by its kind (`compare::tone`): modified blue,
+/// inserted green, deleted gray, the changed words a tone lighter; long unchanged stretches fold into a row that opens when pressed.
 struct FTCompareView: View {
     let state: FTState
     let tab: String
@@ -165,16 +165,19 @@ struct FTCompareView: View {
     }
 
     private func toolbar(_ theme: FTTheme) -> some View {
-        HStack(spacing: 8) {
+        let count = compare.blocks.count
+        return HStack(spacing: 8) {
             Button { FT.send("compare", state.id, ["path": tab, "go": -1]) } label: { Image(systemName: "chevron.up") }
-                .disabled(compare.current <= 0).help("Mudança anterior")
+                .disabled(compare.current <= 0).help("Diferença anterior")
             Button { FT.send("compare", state.id, ["path": tab, "go": 1]) } label: { Image(systemName: "chevron.down") }
-                .disabled(compare.current + 1 >= compare.blocks.count).help("Próxima mudança")
-            Text(compare.blocks.isEmpty ? "Sem diferenças" : "\(min(compare.current + 1, compare.blocks.count)) de \(compare.blocks.count)").foregroundStyle(.secondary)
-            Text("−\(compare.removed) +\(compare.added)").foregroundStyle(.secondary)
-            Spacer()
+                .disabled(compare.current + 1 >= count).help("Próxima diferença")
             Toggle("Unificado", isOn: Binding(get: { compare.unified }, set: { FT.send("compare", state.id, ["path": tab, "unified": $0]) }))
-            Toggle("Recolher trechos sem mudança", isOn: Binding(get: { compare.collapse }, set: { FT.send("compare", state.id, ["path": tab, "collapse": $0]) }))
+                .help("As duas versões numa coluna só")
+            Toggle("Recolher iguais", isOn: Binding(get: { compare.collapse }, set: { FT.send("compare", state.id, ["path": tab, "collapse": $0]) }))
+                .help("Esconde os trechos iguais longos, deixando 4 linhas de contexto em volta de cada mudança")
+            Spacer()
+            Text(count == 0 ? "Sem diferenças" : count == 1 ? "1 diferença" : "\(count) diferenças").foregroundStyle(.secondary)
+                .help("Diferença \(compare.current + 1) de \(count): \(compare.added) linha(s) a mais e \(compare.removed) a menos que o HEAD")
         }
         .toggleStyle(.checkbox).controlSize(.small).font(.app(11))
         .padding(.horizontal, 8).frame(height: 28)
@@ -186,31 +189,39 @@ struct FTCompareView: View {
             Button {
                 FT.send("compare", state.id, ["path": tab, "fold": row.foldKey ?? 0])
             } label: {
-                Text("\(row.foldCount ?? 0) linhas sem mudança").font(.app(11)).foregroundStyle(Color(hex: theme.muted))
+                Text(row.foldCount == 1 ? "⋯  1 linha sem alteração" : "⋯  \(row.foldCount ?? 0) linhas sem alteração").font(.app(11)).foregroundStyle(Color(hex: theme.muted))
                     .frame(maxWidth: .infinity).frame(height: 22).background(Color.white.opacity(0.04))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.plain).help("Mostrar essas linhas")
         } else if compare.unified {
             let removed = row.left != nil
+            let (fill, word) = tone(row.kind, theme)
             line(
                 number: removed ? row.leftNumber : row.rightNumber, text: row.left ?? row.right ?? "", words: removed ? row.leftWords : row.rightWords,
-                fill: row.kind == "same" ? nil : Color(hex: removed ? theme.removedLine : theme.addedLine), word: Color(hex: removed ? theme.removedWord : theme.addedWord), theme)
+                fill: fill, word: word, theme)
         } else {
+            let (fill, word) = tone(row.kind, theme)
             HStack(spacing: 0) {
-                line(
-                    number: row.leftNumber, text: row.left ?? "", words: row.leftWords,
-                    fill: row.kind == "same" ? nil : (row.left == nil ? Color.white.opacity(0.03) : Color(hex: theme.removedLine)), word: Color(hex: theme.removedWord), theme)
+                line(number: row.leftNumber, text: row.left ?? "", words: row.leftWords, fill: row.left == nil ? Color.white.opacity(0.03) : fill, word: word, theme)
                 Rectangle().fill(Color.white.opacity(0.1)).frame(width: 1)
-                line(
-                    number: row.rightNumber, text: row.right ?? "", words: row.rightWords,
-                    fill: row.kind == "same" ? nil : (row.right == nil ? Color.white.opacity(0.03) : Color(hex: theme.addedLine)), word: Color(hex: theme.addedWord), theme)
+                line(number: row.rightNumber, text: row.right ?? "", words: row.rightWords, fill: row.right == nil ? Color.white.opacity(0.03) : fill, word: word, theme)
             }
+        }
+    }
+
+    /// The line's and the changed word's color of a row of `kind` (no line color for an unchanged one).
+    private func tone(_ kind: String, _ theme: FTTheme) -> (Color?, Color) {
+        switch kind {
+        case "insert": (Color(hex: theme.addedLine), Color(hex: theme.addedWord))
+        case "delete": (Color(hex: theme.removedLine), Color(hex: theme.removedWord))
+        case "change": (Color(hex: theme.modifiedLine), Color(hex: theme.modifiedWord))
+        default: (nil, .clear)
         }
     }
 
     private func line(number: Int?, text: String, words: [[Int]], fill: Color?, word: Color, _ theme: FTTheme) -> some View {
         HStack(spacing: 0) {
-            Text(number.map(String.init) ?? "").font(.custom("Hack", size: 12)).foregroundStyle(Color(hex: theme.lineNumber))
+            Text(number.map(String.init) ?? "").font(.custom("Hack", size: 12)).foregroundStyle(Color(hex: fill == nil ? theme.lineNumber : theme.muted))
                 .frame(width: 44, alignment: .trailing).padding(.trailing, 8)
             // ponytail: a long line is cut at the column's edge; scroll sideways when it matters
             Text(ftWords(text.isEmpty ? " " : text, words, word)).font(.custom("Hack", size: 13)).foregroundStyle(Color(hex: theme.text))

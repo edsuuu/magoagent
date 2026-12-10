@@ -161,6 +161,14 @@ fn the_compare_rows_pair_the_lines_and_mark_the_changed_words() {
 }
 
 #[test]
+fn the_theme_colors_each_kind_of_change_of_the_compare() {
+    let theme = serde_json::to_value(super::snapshot::theme()).unwrap();
+    let colors = ["modifiedLine", "addedLine", "removedLine", "oldLine"].map(|key| theme[key].as_str().unwrap().to_string());
+
+    assert_eq!(colors, ["#385570", "#294436", "#484A4A", "#2B2D2E"]);
+}
+
+#[test]
 fn the_link_back_button_is_published_on_its_tree_and_both_verbs_take_it_away() {
     let dir = temp("link-back");
 

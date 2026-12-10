@@ -257,6 +257,9 @@ struct FTTheme: Codable {
     var addedLine: String
     var removedWord: String
     var addedWord: String
+    var modifiedLine: String
+    var modifiedWord: String
+    var oldLine: String
     var tabSelected: String
     var tabBorder: String
     var rightMargin: String
