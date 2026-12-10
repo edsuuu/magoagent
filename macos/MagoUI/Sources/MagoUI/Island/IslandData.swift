@@ -43,6 +43,13 @@ struct IslandSnapshot: Decodable, Equatable {
     var seq: UInt64 = 0
     var forced: String?
     var place: String?
+    var plan: [IslandPlan] = []
+}
+
+/// A window of the plan in the header (`usage::foot::glance`): "5 h", "7 dias" or "30 dias", and how much is used (0–1).
+struct IslandPlan: Decodable, Equatable, Hashable {
+    var name: String
+    var used: Double
 }
 
 struct IslandLine: Decodable, Equatable, Identifiable {

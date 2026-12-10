@@ -301,7 +301,6 @@ struct IslandMachine {
         if stage == .greeting, due == nil { due = time + Self.greetingStays }
     }
 
-    mutating func reveal(_ time: Double) { if stage == .hidden { enter(.petit, time) } }
     mutating func forceHome(_ time: Double) { byHover = false; enter(.home, time) }
     mutating func forcePetit(_ time: Double) { byHover = false; enter(.petit, time) }
 

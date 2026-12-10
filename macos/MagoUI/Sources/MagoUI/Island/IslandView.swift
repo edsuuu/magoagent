@@ -477,6 +477,20 @@ struct IslandHeader: View {
                 Text(snapshot.voiceNote).font(.system(size: 11)).foregroundStyle(IslandInk.dim3).lineLimit(1)
                     .frame(width: max(end - left, 0), alignment: .leading)
                     .position(x: left + max(end - left, 0) / 2, y: IslandSize.headerMid)
+            } else if !snapshot.plan.isEmpty {
+                // the plan's use between the tabs (past the camera, around a notch) and the buttons: the windows that fit,
+                // the session first (`plan::paint_plan`)
+                let tabsEnd = 14 + CGFloat(snapshot.tabs.count) * 35 + 10
+                let left = model.notch.map { max(tabsEnd, width / 2 + $0.width / 2 + 8) } ?? tabsEnd
+                let room = max(width - 13 - widthOfButtons(snapshot, pinned: pinned) - 10 - left, 0)
+                ViewThatFits(in: .horizontal) {
+                    planRow(snapshot.plan)
+                    planRow(Array(snapshot.plan.prefix(2)))
+                    planRow(Array(snapshot.plan.prefix(1)))
+                    Color.clear.frame(width: 0)
+                }
+                .frame(width: room, alignment: .trailing)
+                .position(x: left + room / 2, y: IslandSize.headerMid)
             }
             HStack(spacing: 8) {
                 // the call on hold (`voice::CALL_ON`): no Chat por voz; one still on can be ended
@@ -501,5 +515,25 @@ struct IslandHeader: View {
     private func widthOfButtons(_ snapshot: IslandSnapshot, pinned: Bool) -> CGFloat {
         let count = 2 + (snapshot.callOn || snapshot.voice ? 1 : 0) + (pinned ? 0 : 1)
         return CGFloat(count) * 24 + CGFloat(count - 1) * 8
+    }
+
+    /// Each window: its name, a bar (amber from 80%, `usage::foot::HOT`) and how much is used.
+    private func planRow(_ plan: [IslandPlan]) -> some View {
+        HStack(spacing: 12) {
+            ForEach(plan, id: \.name) { window in
+                HStack(spacing: 5) {
+                    Text(window.name).foregroundStyle(IslandInk.dim3)
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(Color.white.opacity(28 / 255))
+                        Capsule().fill(window.used >= 0.8 ? IslandInk.amber : IslandInk.ink.opacity(0.75))
+                            .frame(width: 26 * min(max(window.used, 0), 1))
+                    }
+                    .frame(width: 26, height: 4)
+                    Text("\(Int((window.used * 100).rounded()))%").foregroundStyle(IslandInk.dim)
+                }
+            }
+        }
+        .font(.system(size: 11))
+        .fixedSize()
     }
 }

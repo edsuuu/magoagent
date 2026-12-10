@@ -1,4 +1,4 @@
-// The open island's pages: Início (feed.rs), Conversas and Claude Code (home.rs), the conversation (prompt.rs,
+// The open island's pages: Início (feed.rs), Conversas (home.rs), the conversation (prompt.rs,
 // session.rs), the new chat (forms.rs), the island's settings (paint.rs) and the card of a question or a permission
 // (ask.rs). What they do goes to Rust as `ui.island.*` or as the app's own actions (`set_setting`, `chat_send`…).
 
@@ -243,7 +243,7 @@ struct IslandFeedRow: View {
     }
 }
 
-// MARK: Conversas and Claude Code
+// MARK: Conversas
 
 struct IslandHome: View {
     let model: IslandModel
@@ -252,6 +252,8 @@ struct IslandHome: View {
     /// What an empty page says (`home::empty_words`).
     static func emptyWords(_ tab: String, hooks: Bool) -> (String, String) {
         switch tab {
+        case "chats" where hooks: ("Nenhum agente ainda", "Crie um chat em  +: o Claude Code de fora também aparece aqui")
+        case "chats": ("Nenhum agente ainda", "Crie um chat em  +, ou instale os hooks em Ajustes › Integrações")
         case "github": ("O GitHub está desligado", "Ligue em Ajustes › Integrações")
         case "music": ("Nada tocando agora", "Ligue o Spotify em Ajustes › Integrações")
         default: ("Nenhum agente ainda", "Crie um chat em  +")
