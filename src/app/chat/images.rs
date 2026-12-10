@@ -269,6 +269,7 @@ impl DrawingApp {
     }
 
     /// The pictures that go with the next message: what each is called (`Attached::name`) and its path.
+    #[cfg(target_os = "macos")]
     pub(crate) fn attached_list(&self) -> Vec<(String, PathBuf)> {
         self.chat_pics.borrow().attached.iter().map(|a| (a.name(), a.path.clone())).collect()
     }

@@ -851,6 +851,17 @@ impl DrawingApp {
 pub(super) const PILL_H: f32 = 28.0;
 const PILL_MINI: f32 = 24.0;
 
+pub(crate) fn tab_name(tab: Tab) -> &'static str {
+    match tab {
+        Tab::Home => "home",
+        Tab::Chats => "chats",
+        Tab::Chat => "chat",
+        Tab::New => "new",
+        Tab::GitHub => "github",
+        Tab::Music => "music",
+    }
+}
+
 /// One pill of the grid: its mini wizard and its name. The pointer over it only lights it in its
 /// colour; a click puts its agent in the card at the left, where Abrir and Conversar are.
 /// The tabs of the header in the person's `order` (Ajustes › Ilha, `Prefs.island_tabs`; one it does not name keeps its
@@ -873,7 +884,7 @@ pub(super) fn header_tabs(lines: &[Line], order: &[String]) -> Vec<(Tab, crate::
     }
 
     tabs.push((Tab::New, icons::PLUS, 16.0, "Chat novo num espaço novo"));
-    tabs.sort_by_key(|(tab, ..)| order.iter().position(|name| name == super::native::tab_name(*tab)).unwrap_or(usize::MAX));
+    tabs.sort_by_key(|(tab, ..)| order.iter().position(|name| name == tab_name(*tab)).unwrap_or(usize::MAX));
     tabs
 }
 

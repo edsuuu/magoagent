@@ -4,7 +4,7 @@
 //! what the app forces (`force_home`, `force_petit`, from an ask, a turn that ended, the MCP, a shortcut) lands on
 //! `island.machine`, which nothing steps here: it is read as an inbox each frame and handed to Swift as an event.
 
-use super::paint::header_tabs;
+use super::paint::{header_tabs, tab_name};
 use super::{Line, Mood, Tab, done, feed, fsm, main_state, mood, sounds};
 use crate::app::chat::decide::Question;
 use crate::app::integrations::ITEM_PREFIX;
@@ -265,17 +265,6 @@ struct Inbox {
 
 thread_local! {
     static INBOX: RefCell<Inbox> = RefCell::new(Inbox::default());
-}
-
-pub(crate) fn tab_name(tab: Tab) -> &'static str {
-    match tab {
-        Tab::Home => "home",
-        Tab::Chats => "chats",
-        Tab::Chat => "chat",
-        Tab::New => "new",
-        Tab::GitHub => "github",
-        Tab::Music => "music",
-    }
 }
 
 fn state_name(state: AgentState) -> &'static str {

@@ -615,6 +615,7 @@ struct Shown {
     ink: f32,
     strike: bool,
     underline: bool,
+    #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
     back: f32,
 }
 

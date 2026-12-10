@@ -151,6 +151,7 @@ impl TerminalSession {
     }
 
     /// Whether it has the keys: only then may a program (OSC 52) replace the clipboard (`paint` says it too).
+    #[cfg(target_os = "macos")]
     pub(crate) fn set_focused(&self, focused: bool) {
         self.focused.store(focused, Ordering::Relaxed);
     }

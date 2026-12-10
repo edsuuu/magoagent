@@ -15,7 +15,9 @@ use std::sync::{Arc, Mutex};
 
 mod select;
 mod theme;
-pub(crate) use select::{Found, GridCell, Pick, cell_at};
+#[cfg(target_os = "macos")]
+pub(crate) use select::GridCell;
+pub(crate) use select::{Found, Pick, cell_at};
 pub(crate) use theme::{FONT_SIZES, GridView, Look, TermLook, TermPrefs, cell, font_size, grid_size_at, theme_choices};
 use theme::{MATCH, MATCH_CURRENT};
 mod glyphs;

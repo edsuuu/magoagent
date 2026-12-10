@@ -183,7 +183,7 @@ pub(crate) struct Prefs {
     pub(crate) island_sound: bool,
     /// The folders the island's "+" offers, most recent first (app/island/forms.rs).
     pub(crate) island_projects: Vec<String>,
-    /// The order of the open island's tabs (Ajustes › Ilha), by name (`island::native::tab_name`): one missing keeps its
+    /// The order of the open island's tabs (Ajustes › Ilha), by name (`island::paint::tab_name`): one missing keeps its
     /// default place after these, an unknown name is passed over.
     pub(crate) island_tabs: Vec<String>,
     /// Volume of the island's sounds (0.0 to 0.2; default 0.1).
