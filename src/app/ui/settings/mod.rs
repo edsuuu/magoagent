@@ -64,7 +64,7 @@ const MAIN_SIDE: f32 = 32.0;
 /// What each page says under its name.
 const SUBTITLES: [&str; 14] = [
     "Aparência e como o app abre.",
-    "A pílula no topo da tela: onde fica, quando fecha e os olhos da Luna.",
+    "A pílula no topo da tela: onde fica e quando fecha.",
     "O fundo, a seleção e as dicas do canvas.",
     "A roda do mouse, o zoom e a Árvore de Arquivos.",
     "Os atalhos de início, a aparência e o shell dos terminais.",
