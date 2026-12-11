@@ -182,6 +182,8 @@ impl DrawingApp {
             }
         }
 
+        self.stamp_chats();
+
         if !self.chat_open && self.now - self.chat_nodes_read >= 1.0 {
             self.chat_nodes_read = self.now;
             let view = self.canvas_rect;

@@ -449,6 +449,8 @@ fn exibicao_makes_the_list_compact_one_line_a_chat_from_its_menu() {
         "Agente",
         "Claude Code",
         "Codex",
+        "Todos os espaços",
+        "Só este espaço",
         "Mostrar a Luna",
     ] {
         assert!(at(&texts, words).is_some(), "the menu's {words}: {texts:?}");

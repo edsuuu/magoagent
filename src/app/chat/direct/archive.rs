@@ -95,8 +95,10 @@ mod tests {
         let (mut app, id, dir) = talked(("Codex", "codex"), "Arrumar o login");
         let ctx = Context::default();
 
+        app.chats[0].space = "loja".into();
         assert!(app.chat_submit(&ctx, &id, "/clear", "/clear"));
         assert_eq!(app.chats.len(), 2);
+        assert_eq!(app.chats[1].space, "loja", "the conversation so far stays in its workspace's history");
         // the chat cleared: the same id and card, no session, named again by its next first message
         let (cleared, earlier) = (&app.chats[0], &app.chats[1]);
 

@@ -1,19 +1,27 @@
 use super::*;
 
 impl DrawingApp {
-    pub(super) fn act_chat_list(&self) -> String {
-        if self.chats.is_empty() {
-            return "Não há chats.".into();
-        }
+    /// The MCP's `chat_list`: every chat with the workspace it is of, or only the ones of `space` (by name).
+    pub(super) fn act_chat_list(&self, space: &str) -> Result<String, String> {
+        let only = if space.trim().is_empty() { None } else { Some(self.space_named(space)?) };
+        let rows: Vec<_> = self.chat_rows().into_iter().chain(self.draft_rows()).map(|row| (self.row_space(&row), row.id)).collect();
+        let home = |id: &str| rows.iter().find(|(_, row)| row == id).map(|(space, _)| space.clone()).unwrap_or_default();
 
         let line = |c: &crate::app::chat::direct::Chat| {
             let open = if self.chat_agent.as_deref() == Some(c.id.as_str()) { " (aberto)" } else { "" };
             let busy = if self.chat_runs.contains_key(&c.id) { ", respondendo" } else { "" };
+            let space = Some(self.space_name(&home(&c.id))).filter(|name| !name.is_empty()).map(|name| format!(", espaço {name}")).unwrap_or_default();
 
-            format!("{}{open}: {} em {}{busy}", c.name, c.agent, c.cwd)
+            format!("{}{open}: {} em {}{space}{busy}", c.name, c.agent, c.cwd)
         };
 
-        self.chats.iter().map(line).collect::<Vec<_>>().join("\n")
+        let lines: Vec<String> = self.chats.iter().filter(|c| only.as_ref().is_none_or(|only| home(&c.id) == *only)).map(line).collect();
+
+        Ok(match (lines.is_empty(), &only) {
+            (true, Some(only)) => format!("Não há chats no espaço {}.", self.space_name(only)),
+            (true, None) => "Não há chats.".into(),
+            _ => lines.join("\n"),
+        })
     }
 
     /// The Chats area (`chats_view`): open on the search `query` (None keeps it), with what it lists, each Maestro's
@@ -40,7 +48,9 @@ impl DrawingApp {
         self.show_chat();
         let entries = self.running_entries();
         let (running, waiting) = running_counts(entries.iter().map(|entry| entry.state));
-        let shown = kept(&entries, &self.chat_listing.filter.to_lowercase());
+        let display = &self.prefs.chat_list;
+        let listed = entries.iter().filter(|entry| display.agent.keeps(&entry.program) && self.listed_here(entry, display));
+        let shown = kept(listed, &self.chat_listing.filter.to_lowercase());
         let mut report = format!("{folded}Chats · {running} rodando · {waiting} esperando");
 
         if !self.chat_listing.filter.is_empty() {
@@ -77,7 +87,7 @@ impl DrawingApp {
         }
 
         if shown.is_empty() {
-            report += "\n\nNada com esse filtro.";
+            report += &format!("\n\n{}", self.nothing_listed(&entries, display));
         }
 
         Ok(report)

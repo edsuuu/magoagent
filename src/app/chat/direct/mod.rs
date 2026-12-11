@@ -44,8 +44,8 @@ pub(crate) struct Chat {
     /// Renamed by the person (Renomear on its row): `name` is its title, not the conversation's own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) named: bool,
-    /// The workspace a recruit was born in (its recruiter's, the one on screen): the lists group it there with its card
-    /// off view. Empty: the space whose canvas shows its card.
+    /// The workspace it was made in or moved to (a recruit's: its recruiter's): the lists group it there, whatever canvas
+    /// shows its card. Empty (kept by an earlier build, in a folder of no space's): the space whose canvas shows its card.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) space: String,
     /// Opened by the chat screen and not talked to yet: only that screen shows it, with no card on the canvas and
@@ -345,7 +345,7 @@ impl DrawingApp {
     /// or what is typed would go to another's: the one left open there (`pick_space`), else a chat of it, Claude's first.
     pub(crate) fn default_chat(&self) -> Option<String> {
         let one = self.spaces.list.len() <= 1;
-        let here = |row: &AgentRow| one || self.home_space(row) == self.spaces.current;
+        let here = |row: &AgentRow| one || self.row_space(row) == self.spaces.current;
         let left = self.space_chats.get(&self.spaces.current);
 
         if let Some(row) = self.agent_rows().into_iter().find(|row| Some(&row.id) == left && here(row)) {
@@ -355,17 +355,6 @@ impl DrawingApp {
         let chats: Vec<AgentRow> = self.chat_rows().into_iter().filter(|row| here(row)).collect();
 
         chats.iter().find(|row| row.spec.command.contains("claude")).or(chats.first()).map(|row| row.id.clone())
-    }
-
-    /// The workspace a row is at home in: a chat's is the one it was made in or moved to, even with a card that what it
-    /// built put on another's canvas; one from before that was kept, and a terminal, where it is (`row_space`).
-    fn home_space(&self, row: &AgentRow) -> String {
-        let kept = self.chats.iter().find(|chat| chat.id == row.id).map(|chat| chat.space.as_str());
-
-        match kept.filter(|space| self.spaces.list.iter().any(|w| w.id == *space)) {
-            Some(space) => space.to_string(),
-            None => self.row_space(row),
-        }
     }
 
     fn chat_row(&self, chat: &Chat) -> AgentRow {

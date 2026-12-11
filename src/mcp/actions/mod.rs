@@ -137,7 +137,7 @@ impl DrawingApp {
             "chat_node" => self.act_chat_node(args),
             "chat_decide" => self.act_chat_decide(args),
             "disconnect" => self.act_disconnect(&text("a"), &text("b")),
-            "chat_list" => Ok(self.act_chat_list()),
+            "chat_list" => self.act_chat_list(&text("space")),
             "chats_view" => {
                 let team = Some(text("team")).filter(|team| !team.is_empty());
 
