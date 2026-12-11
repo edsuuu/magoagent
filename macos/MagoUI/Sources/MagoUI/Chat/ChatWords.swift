@@ -250,21 +250,21 @@ private struct HoverGroundLabel: View {
 struct Picture: View {
     let path: String
     @Environment(\.chatLook) private var look
-    @State private var zoomed = false
+    @Environment(PictureZoom.self) private var zoom: PictureZoom?
 
     var body: some View {
         if let image = Picture.load(path) {
             let scale = min(420 / image.size.width, 320 / image.size.height, 1)
-            Image(nsImage: image)
-                .resizable()
-                .frame(width: max(image.size.width * scale, 24), height: max(image.size.height * scale, 24))
-                .clipShape(RoundedRectangle(cornerRadius: 10))
-                .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(look.edge))
-                .help("Clique para ampliar")
-                .onTapGesture { zoomed = true }
-                .sheet(isPresented: $zoomed) {
-                    Image(nsImage: image).resizable().scaledToFit().frame(maxWidth: 1000, maxHeight: 760).onTapGesture { zoomed = false }
-                }
+            Button { zoom?.path = path } label: {
+                Image(nsImage: image)
+                    .resizable()
+                    .frame(width: max(image.size.width * scale, 24), height: max(image.size.height * scale, 24))
+                    .clipShape(RoundedRectangle(cornerRadius: 10))
+                    .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(look.edge))
+            }
+            .buttonStyle(.hand)
+            .help("Clique para ampliar")
+            .accessibilityLabel("Ampliar imagem")
         } else {
             Text("Imagem ilegível").font(.app(13)).foregroundStyle(look.muted)
         }

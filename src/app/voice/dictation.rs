@@ -43,6 +43,20 @@ impl Dictation {
         }
     }
 
+    /// Dictation as it starts, with no microphone behind it: for the tests of what shows it.
+    #[cfg(test)]
+    pub(crate) fn idle() -> Self {
+        let events = std::sync::mpsc::channel().1;
+
+        Self { shared: VoiceShared::default(), events, ready: false, hearing: false, status: String::new(), shown: String::new(), tone: None }
+    }
+
+    /// The level the microphone thread would have measured.
+    #[cfg(test)]
+    pub(crate) fn set_level(&self, level: f32) {
+        self.shared.level.store(level.to_bits(), Ordering::Relaxed);
+    }
+
     /// The microphone's level now, 0 to 1.
     pub(crate) fn level(&self) -> f32 {
         f32::from_bits(self.shared.level.load(Ordering::Relaxed)).clamp(0.0, 1.0)

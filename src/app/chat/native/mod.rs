@@ -41,6 +41,8 @@ struct Native {
     /// SwiftUI takes them.
     draft_seen: String,
     draft_seq: u64,
+    /// The conversation's pictures written to files for SwiftUI (`picture_file`), by `image_key`.
+    pictures: std::collections::HashMap<(usize, String), String>,
     published: f64,
     polled: f64,
 }
@@ -62,6 +64,25 @@ fn slash_pick(draft: &str, name: &str, enter: bool) -> (String, bool) {
     }
 }
 
+/// The topic "dictation" while Ditar is on (null when off), for the box's microphone (composer.rs): blue once it
+/// listens, what the empty box says (`Dictation::hint`) and the level its bars show, in twentieths so the topic doesn't
+/// change every frame.
+#[derive(Serialize, PartialEq, Debug)]
+struct DictationTopic {
+    ready: bool,
+    hint: String,
+    level: f32,
+}
+
+impl DictationTopic {
+    fn of(dictation: &crate::app::voice::dictation::Dictation) -> Self {
+        // as the egui bars: four times the level, at most full
+        let level = ((dictation.level() * 4.0).min(1.0) * 20.0).round() / 20.0;
+
+        Self { ready: dictation.ready, hint: dictation.hint(), level }
+    }
+}
+
 fn state_key(state: &AgentState) -> &'static str {
     match chip(state).0 {
         "Trabalhando" => "working",
@@ -74,6 +95,7 @@ impl DrawingApp {
     /// Called every frame by the coordinator while the chat runs in SwiftUI: the transcripts read, the snapshots out.
     pub(crate) fn native_chat(&mut self) {
         self.installed_agents();
+        crate::app::native::publish("dictation", &self.dictation.as_ref().map(DictationTopic::of));
         let shown = self.chat_agent.clone();
 
         self.chats.retain(|chat| !chat.draft || shown.as_deref() == Some(chat.id.as_str()));
