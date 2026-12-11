@@ -216,9 +216,6 @@ pub(crate) struct Prefs {
     /// `codex_voice`; not on Linux, which has no page for its sound.
     pub(crate) voice_codex: bool,
     pub(crate) codex_voice: String,
-    /// GNOME on Wayland: the extension that tells the island's eyes where the pointer is (island/gnome.rs), put in at
-    /// the start while this is on; Ajustes › Ilha turns it off (and takes it out).
-    pub(crate) gnome_cursor: bool,
     /// The workspaces' sidebar folded away (ui/sidebar.rs).
     pub(crate) sidebar_hidden: bool,
     /// The sidebar's "Agentes deste espaço" folded to its heading (ui/attention.rs).
@@ -341,7 +338,6 @@ impl Default for Prefs {
             voice_studio_voice: crate::voice::studio::STUDIO_VOICE.into(),
             voice_codex: true,
             codex_voice: "juniper".into(),
-            gnome_cursor: true,
             sidebar_hidden: false,
             sidebar_agents_closed: false,
             teams_open: Vec::new(),

@@ -37,6 +37,7 @@ pub(crate) mod segments;
 pub(crate) mod steps;
 pub(crate) mod stop;
 pub(crate) mod thinking;
+pub(crate) mod todos;
 pub(crate) mod tools;
 pub(crate) mod viewer;
 
@@ -45,6 +46,7 @@ use crate::app::chat::follow::{follow_scroll, talk_mark};
 use crate::app::chat::list::{CHAT_SEARCH, COLUMN, LIST, ListAction, Look, NARROW, message_menu};
 use crate::app::chat::mini::ConvOut;
 use crate::app::chat::steps::CardClick;
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::maestro::outside::PILL_PREFIX;
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
@@ -278,7 +280,16 @@ impl DrawingApp {
 
                 ui.add_space(8.0);
 
-                if matches!(row.state, AgentState::Working(_)) {
+                let working = matches!(row.state, AgentState::Working(_));
+
+                // the agent's plan, step by step (chat/todos.rs), in what the header, the work band and the box leave
+                let rows = todo_rows(main.height() - if working { 250.0 } else { 190.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, rows, &look, time) {
+                    ui.add_space(8.0);
+                }
+
+                if working {
                     interrupt |= self.work_band(ui, row, transcript, &look, narrow, time);
                     ui.add_space(8.0);
                 }
@@ -520,7 +531,7 @@ impl DrawingApp {
                     ui.with_layout(right, |ui| ui.label(egui::RichText::new(format!("{kind} {who}")).size(12.0).color(c.muted)));
                 }
 
-                let (fill, ink) = if from.is_some() { (c.surface_high, c.text) } else { (bubble_fill(self.dark(), true), Color32::WHITE) };
+                let (fill, ink) = if from.is_some() { (c.surface_high, c.text) } else { (bubble_fill(ui.visuals().dark_mode, true), Color32::WHITE) };
                 // a gutter of 48 pt on the other side
                 let words = egui::RichText::new(text).size(crate::app::chat::markdown::PROSE).color(ink);
                 let bubble = bubble::person_bubble(ui, words, width - 48.0, fill, 16, egui::Margin::symmetric(12, 7));
@@ -532,7 +543,7 @@ impl DrawingApp {
                 let (rect, _) = ui.allocate_exact_size(Vec2::new(ui.available_width(), 20.0), Sense::hover());
                 let p = ui.painter();
                 let label = p.layout_no_wrap(text.clone(), FontId::proportional(12.0), c.muted);
-                let (half, y, line) = (label.size().x / 2.0 + 10.0, rect.center().y, Stroke::new(1.0, tint(self.dark(), 30)));
+                let (half, y, line) = (label.size().x / 2.0 + 10.0, rect.center().y, Stroke::new(1.0, tint(ui.visuals().dark_mode, 30)));
 
                 p.hline(rect.left()..=rect.center().x - half, y, line);
                 p.hline(rect.center().x + half..=rect.right(), y, line);
