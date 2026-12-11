@@ -683,7 +683,7 @@ fn the_island_and_the_chat_have_no_voice_nor_dictation_while_they_are_on_hold() 
 
     click(&mut app, &ctx, &mut time, voice);
     assert!(!app.voice.on, "no call from where its button was");
-    app.dictate_toggle();
+    app.dictate_toggle(None);
     assert!(app.dictation.is_none(), "Ditar starts nothing");
     assert_eq!(app.act("voice_call", &json!({ "state": "dictate_on" })), Err("O ditado está desligado por enquanto.".into()));
     assert_eq!(app.act("voice_call", &json!({ "state": "on" })), Err("O chat por voz está desligado por enquanto.".into()));

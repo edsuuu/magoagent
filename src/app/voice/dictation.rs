@@ -8,6 +8,10 @@ use std::sync::atomic::Ordering;
 
 /// Dictation on: its microphone thread and where it stands.
 pub(crate) struct Dictation {
+    /// The chat whose card on the canvas it writes into; None, the box the chat screen and the mini chat share.
+    pub(crate) card: Option<String>,
+    /// Its box was drawn since the last tick: a card's dictation ends with the card out of sight.
+    pub(crate) seen: std::cell::Cell<bool>,
     shared: VoiceShared,
     events: std::sync::mpsc::Receiver<VoiceEvent>,
     pub(crate) ready: bool,
@@ -43,9 +47,25 @@ impl Dictation {
         }
     }
 
+    /// The id of the box it writes into: only that box shows it on (chat/composer.rs).
+    pub(crate) fn box_id(&self) -> egui::Id {
+        self.card.as_deref().map_or_else(|| egui::Id::unique("chat_draft"), crate::app::chat::node_ui::card_box_id)
+    }
+
     /// The microphone's level now, 0 to 1.
     pub(crate) fn level(&self) -> f32 {
         f32::from_bits(self.shared.level.load(Ordering::Relaxed)).clamp(0.0, 1.0)
+    }
+}
+
+#[cfg(test)]
+impl Dictation {
+    /// What the microphone hears, said by the test.
+    pub(crate) fn fed(&mut self) -> std::sync::mpsc::Sender<VoiceEvent> {
+        let (say, events) = std::sync::mpsc::channel();
+
+        self.events = events;
+        say
     }
 }
 
@@ -91,16 +111,17 @@ pub(crate) fn dictated_live(draft: &mut String, shown: &mut String, text: &str) 
 }
 
 impl DrawingApp {
-    /// Ditar / Parar de ditar.
-    pub(crate) fn dictate_toggle(&mut self) {
-        if !super::DICTATION_ON && self.dictation.is_none() {
-            return;
-        }
-
-        if self.dictation.take().is_some() {
+    /// Ditar / Parar de ditar, in the box of chat `card`'s card (None: the chat screen's and the mini chat's). The
+    /// microphone of another box takes the dictation over.
+    pub(crate) fn dictate_toggle(&mut self, card: Option<&str>) {
+        if self.dictation.take().is_some_and(|on| on.card.as_deref() == card) {
             // off: a lower tick, as the call's mute
             self.dictation_tone = if cfg!(test) { None } else { crate::voice::chime(crate::voice::CALL_MUTE) };
 
+            return;
+        }
+
+        if !super::DICTATION_ON {
             return;
         }
 
@@ -129,9 +150,12 @@ impl DrawingApp {
         };
 
         let shared = VoiceShared::default();
-        let events = crate::voice::start(shared.clone(), setup);
+        // a test feeds what is heard itself (`Dictation::fed`): no microphone is opened
+        let events = if cfg!(test) { std::sync::mpsc::channel().1 } else { crate::voice::start(shared.clone(), setup) };
 
-        self.dictation = Some(Dictation { shared, events, ready: false, hearing: false, status: String::new(), shown: String::new(), tone: None });
+        let (card, seen) = (card.map(str::to_string), std::cell::Cell::new(true));
+
+        self.dictation = Some(Dictation { card, seen, shared, events, ready: false, hearing: false, status: String::new(), shown: String::new(), tone: None });
     }
 
     /// Every frame while dictating: what was heard goes into the box; an error ends it, said in a toast.
@@ -158,13 +182,25 @@ impl DrawingApp {
         }
 
         let mut shown = std::mem::take(&mut dictation.shown);
+        let card = dictation.card.clone();
+        // no microphone stays on with nothing on screen saying so
+        let hidden = !dictation.seen.replace(false) && card.is_some();
 
-        for (text, done) in heard {
-            dictated_live(&mut self.chat_draft, &mut shown, &text);
+        let mut write = |app: &mut Self| {
+            for (text, done) in &heard {
+                dictated_live(&mut app.chat_draft, &mut shown, text);
 
-            if done {
-                shown.clear();
+                if *done {
+                    shown.clear();
+                }
             }
+        };
+
+        match &card {
+            // its chat was removed: nowhere left to write
+            Some(id) if !self.is_chat(id) => return self.dictation = None,
+            Some(id) => self.with_card_box(ctx, id, write),
+            None => write(self),
         }
 
         if let Some(dictation) = self.dictation.as_mut() {
@@ -174,6 +210,10 @@ impl DrawingApp {
         if let Some(why) = failed {
             self.dictation = None;
             self.toast(format!("Ditado parado: {why}"));
+        }
+
+        if hidden {
+            self.dictate_toggle(card.as_deref());
         }
     }
 }

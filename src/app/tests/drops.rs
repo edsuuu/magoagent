@@ -135,7 +135,7 @@ fn an_image_pasted_in_a_chat_cards_box_goes_into_it() {
     let elements = app.scene.elements.len();
 
     with_cards(&mut app, vec![egui::Event::PasteImage(std::sync::Arc::new(egui::ColorImage::new([3, 2], vec![egui::Color32::RED; 6])))]);
-    assert!(app.has_attached(), "the picture waits in the card's box");
+    assert_eq!(app.chat_pics.borrow().cards.get(&id).map(Vec::len), Some(1), "the picture waits in the card's box");
     assert_eq!(app.scene.elements.len(), elements, "not on the canvas");
     assert_eq!(app.focused_chat_card(&ctx).as_deref(), Some(id.as_str()), "the box keeps the keys");
 }
