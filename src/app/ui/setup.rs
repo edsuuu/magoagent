@@ -38,16 +38,20 @@ pub(crate) fn install_command(agent: &str, os: &str) -> Option<&'static str> {
     match (agent, os) {
         ("claude", "windows") => Some("irm https://claude.ai/install.ps1 | iex"),
         ("claude", "macos" | "linux") => Some("curl -fsSL https://claude.ai/install.sh | bash"),
-        ("codex", "windows" | "macos" | "linux") => Some("npm install -g @openai/codex"),
+        // `npm` alone is npm.ps1 in a PowerShell, which Windows PowerShell refuses to run out of the box
+        ("codex", "windows") => Some("npm.cmd install -g @openai/codex"),
+        ("codex", "macos" | "linux") => Some("npm install -g @openai/codex"),
         _ => None,
     }
 }
 
-/// What signs `agent` in, typed the same way once it is installed.
-pub(crate) fn login_command(agent: &str) -> Option<&'static str> {
-    match agent {
-        "claude" => Some("claude"),
-        "codex" => Some("codex login"),
+/// What signs `agent` in on `os`, typed the same way once it is installed.
+pub(crate) fn login_command(agent: &str, os: &str) -> Option<&'static str> {
+    match (agent, os) {
+        ("claude", _) => Some("claude"),
+        // through cmd: npm's codex.ps1 is refused as npm.ps1 is, and cmd finds a codex.cmd or a codex.exe alike
+        ("codex", "windows") => Some("cmd /c codex login"),
+        ("codex", _) => Some("codex login"),
         _ => None,
     }
 }
@@ -119,7 +123,7 @@ impl DrawingApp {
     /// The same for the login of an installed `agent`.
     pub(crate) fn setup_login(&mut self, agent: &str) -> Result<String, String> {
         let (agent, name, _) = *SETUP_AGENTS.iter().find(|(program, ..)| *program == agent).ok_or("agent: claude ou codex.")?;
-        let command = login_command(agent).ok_or("agent: claude ou codex.")?;
+        let command = login_command(agent, std::env::consts::OS).ok_or("agent: claude ou codex.")?;
 
         if !self.setup_found(agent).0 {
             return Err(format!("{name} não está instalado: use install antes."));
@@ -259,7 +263,7 @@ impl DrawingApp {
 
         let (again, cancel) = dialog_ui(ctx, &c, "Configurar um agente", "Verificar", |ui| {
             for (agent, name, hint, (found, preset)) in &rows {
-                let command = if *found { login_command(agent) } else { install_command(agent, std::env::consts::OS) };
+                let command = if *found { login_command(agent, std::env::consts::OS) } else { install_command(agent, std::env::consts::OS) };
 
                 let state = match (found, preset) {
                     (true, true) => "Instalado",

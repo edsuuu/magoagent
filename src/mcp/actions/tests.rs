@@ -521,7 +521,7 @@ fn a_terminal_an_agent_opens_is_roped_to_it() {
 /// in a terminal of the canvas and never run it.
 #[test]
 fn agent_setup_tells_opens_and_types_but_never_runs() {
-    use crate::app::ui::setup::install_command;
+    use crate::app::ui::setup::{install_command, login_command};
     let mut app = DrawingApp::default();
     let claude = install_command("claude", std::env::consts::OS).unwrap();
 
@@ -545,6 +545,6 @@ fn agent_setup_tells_opens_and_types_but_never_runs() {
     app.setup.found = vec!["codex"];
     assert!(app.act("agent_setup", &json!({})).unwrap().contains("Codex (codex): instalado."));
     app.act("agent_setup", &json!({ "action": "login", "agent": "codex" })).unwrap();
-    assert_eq!(app.setup.typing[1].1, "codex login");
+    assert_eq!(Some(app.setup.typing[1].1), login_command("codex", std::env::consts::OS));
     assert!(app.scene.elements.iter().filter_map(|e| e.terminal.as_ref()).all(|t| t.command.is_empty()));
 }

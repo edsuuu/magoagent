@@ -18,12 +18,17 @@ fn the_install_command_is_a_constant_line_per_agent_and_system() {
     assert_eq!(install_command("claude", "macos"), Some("curl -fsSL https://claude.ai/install.sh | bash"));
     assert_eq!(install_command("claude", "linux"), install_command("claude", "macos"));
     assert_eq!(install_command("claude", "windows"), Some("irm https://claude.ai/install.ps1 | iex"));
-    assert_eq!(install_command("codex", "windows"), Some("npm install -g @openai/codex"));
+    // on Windows neither command goes through a .ps1, which the PowerShell Windows ships refuses to run
+    assert_eq!(install_command("codex", "windows"), Some("npm.cmd install -g @openai/codex"));
+    assert_eq!(install_command("codex", "linux"), Some("npm install -g @openai/codex"));
+    assert_eq!(login_command("codex", "windows"), Some("cmd /c codex login"));
+    assert_eq!(login_command("codex", "macos"), Some("codex login"));
     assert_eq!(install_command("claude; rm -rf ~", "macos"), None);
     assert_eq!(install_command("claude", "freebsd"), None);
 
     for (agent, ..) in SETUP_AGENTS {
-        let typed = SYSTEMS.iter().map(|os| install_command(agent, os).expect("a command on each system")).chain(login_command(agent));
+        let installs = SYSTEMS.iter().map(|os| install_command(agent, os).expect("a command on each system"));
+        let typed = installs.chain(SYSTEMS.iter().map(|os| login_command(agent, os).expect("a login on each system")));
 
         for command in typed {
             assert!(!command.is_empty() && !command.chars().any(char::is_control), "{command:?} would run by itself");
@@ -119,7 +124,7 @@ fn an_agent_with_no_quick_start_is_installed_all_the_same() {
 
     assert!(status.contains("Codex (codex): instalado, mas sem início rápido") && status.contains("Claude Code (claude): não instalado"), "{status}");
     app.setup_login("codex").unwrap();
-    assert_eq!(app.setup.typing[0].1, "codex login");
+    assert_eq!(Some(app.setup.typing[0].1), login_command("codex", std::env::consts::OS));
 }
 
 #[test]
