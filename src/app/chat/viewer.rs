@@ -12,6 +12,10 @@ use crate::transcript::ChatItem;
 const STEPS: [f32; 12] = [0.1, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0, 3.0, 4.0, 6.0, 8.0];
 
 pub(crate) struct Viewer {
+    /// The chat whose conversation it walks: a card's picture is not the current chat's.
+    pub(crate) chat: Option<String>,
+    /// The window it was clicked in, which shows it: the app's, or the mini chat's own.
+    viewport: egui::ViewportId,
     pub(crate) source: PictureSource,
     pub(crate) full: Decoding,
     /// Screen pixels per picture pixel; None fits it in the view (never past 1:1).
@@ -68,10 +72,10 @@ impl Page<'_> {
     }
 
     /// The viewer on it, reading the whole picture in a thread.
-    fn open(&self, ctx: &Context) -> Viewer {
+    fn open(&self, ctx: &Context, chat: Option<String>) -> Viewer {
         match &self.source {
-            PictureSource::Message(key) => Viewer::open(ctx, key.clone(), self.data.map_or("", |(data, _)| data)),
-            PictureSource::Attached(path) => Viewer::attached(ctx, path),
+            PictureSource::Message(key) => Viewer::open(ctx, chat, key.clone(), self.data.map_or("", |(data, _)| data)),
+            PictureSource::Attached(path) => Viewer::attached(ctx, chat, path),
         }
     }
 }
@@ -126,14 +130,27 @@ fn look(c: &UiColors, dark: bool) -> Look {
 }
 
 impl DrawingApp {
-    /// The picture open over the whole chat, drawn instead of it; false when none is open.
-    /// `agent` names who sent the agent's pictures.
-    pub(crate) fn image_viewer(&mut self, ctx: &Context, agent: &str) -> bool {
-        if self.chat_pics.get_mut().viewer.is_none() {
-            return false;
-        }
+    /// A picture big over the app's window (the viewer, or one the agent sent): the keys are its, not the canvas's.
+    pub(crate) fn picture_over_window(&self) -> bool {
+        let pics = self.chat_pics.borrow();
 
-        match self.viewer_ui(ctx, agent) {
+        pics.zoom.is_some() || pics.viewer.as_ref().is_some_and(|viewer| viewer.viewport == egui::ViewportId::ROOT)
+    }
+
+    /// The picture open over the whole of this window (the chat screen, the canvas, the mini chat's); false when none
+    /// was clicked in it.
+    pub(crate) fn image_viewer(&mut self, ctx: &Context) -> bool {
+        let Some(viewer) = self.chat_pics.get_mut().viewer.as_ref().filter(|viewer| viewer.viewport == ctx.viewport_id()) else { return false };
+        let chat = viewer.chat.clone();
+
+        // who sent the agent's pictures
+        let agent = chat.as_ref().map_or(String::new(), |id| {
+            let rows = self.agent_rows().into_iter().chain(self.draft_rows()).chain(self.outside_row(id));
+
+            rows.into_iter().find(|row| &row.id == id).map_or(String::new(), |row| row.spec.label().to_string())
+        });
+
+        match self.viewer_ui(ctx, chat, &agent) {
             None => {}
             Some(Act::Copy(data)) => {
                 // ponytail: decoded again on the UI thread at the click, a hitch for a large one
@@ -164,15 +181,20 @@ impl DrawingApp {
         true
     }
 
-    fn viewer_ui(&self, ctx: &Context, agent: &str) -> Option<Act> {
-        let names = self.chat_image_names();
+    fn viewer_ui(&self, ctx: &Context, chat: Option<String>, agent: &str) -> Option<Act> {
+        let names = self.chat_image_names(chat.as_ref());
         let mut guard = self.chat_pics.borrow_mut();
         let pics = &mut *guard;
         let viewer = pics.viewer.as_mut()?;
 
         let list = match viewer.source {
             PictureSource::Message(_) => Page::said(&names, agent),
-            PictureSource::Attached(_) => Page::attached(&pics.attached),
+            // the box it was clicked in: the chat screen's, or a card's
+            PictureSource::Attached(ref path) => {
+                let mut boxes = std::iter::once(&pics.attached).chain(pics.cards.values());
+
+                boxes.find(|pictures| pictures.iter().any(|picture| &picture.path == path)).map_or_else(Vec::new, |pictures| Page::attached(pictures))
+            }
         };
 
         // its message left the memory, another agent's chat shows, or it left the box
@@ -184,12 +206,16 @@ impl DrawingApp {
 
         let Page { name, about, data, .. } = &list[at];
         let l = look(&self.colors(), self.dark());
-        let area = Rect::from_min_max(Pos2::new(0.0, TOOLBAR_BOTTOM + 4.0), ctx.content_rect().max);
+        // under the app's toolbar; the mini chat's window has none
+        let top = if ctx.viewport_id() == egui::ViewportId::ROOT { TOOLBAR_BOTTOM + 4.0 } else { 0.0 };
+        let area = Rect::from_min_max(Pos2::new(0.0, top), ctx.content_rect().max);
 
         // the full picture once read, the thumbnail meanwhile
         let thumb = match &viewer.source {
             PictureSource::Message(key) => self.chat_images.borrow().get(key).cloned(),
-            PictureSource::Attached(path) => pics.attached.iter().find(|picture| &picture.path == path).map(|picture| picture.pic.clone()),
+            PictureSource::Attached(path) => {
+                pics.attached.iter().chain(pics.cards.values().flatten()).find(|picture| &picture.path == path).map(|picture| picture.pic.clone())
+            }
         };
 
         let pic = viewer.full.get().and_then(Option::as_ref).or(thumb.as_ref().and_then(|t| t.get()).and_then(Option::as_ref));
@@ -205,7 +231,7 @@ impl DrawingApp {
             go = Some(at + 1);
         }
 
-        egui::Area::new(egui::Id::unique("chat_viewer")).fixed_pos(area.min).order(egui::Order::Middle).show(ctx, |ui| {
+        let shown = egui::Area::new(egui::Id::unique("chat_viewer")).fixed_pos(area.min).order(egui::Order::Foreground).show(ctx, |ui| {
             ui.set_min_size(area.size());
             let p = ui.painter().clone();
 
@@ -412,8 +438,11 @@ impl DrawingApp {
             }
         });
 
+        // over the mini chat's panel and anything else in the window
+        ctx.move_to_top(shown.response.layer_id);
+
         if let Some(page) = go.and_then(|k| list.get(k)) {
-            pics.viewer = Some(page.open(ctx));
+            pics.viewer = Some(page.open(ctx, chat));
         }
 
         if close {
@@ -426,17 +455,20 @@ impl DrawingApp {
 
 impl Viewer {
     /// A picture of the conversation, `data` its base64.
-    pub(crate) fn open(ctx: &Context, key: (usize, String), data: &str) -> Viewer {
+    pub(crate) fn open(ctx: &Context, chat: Option<String>, key: (usize, String), data: &str) -> Viewer {
         let data = data.to_string();
+        let full = decode(ctx, u32::MAX, move || crate::render::base64_decode(&data));
 
-        Viewer { source: PictureSource::Message(key), full: decode(ctx, u32::MAX, move || crate::render::base64_decode(&data)), zoom: None, pan: Vec2::ZERO }
+        Viewer { chat, viewport: ctx.viewport_id(), source: PictureSource::Message(key), full, zoom: None, pan: Vec2::ZERO }
     }
 
     /// A picture waiting in the box, read off its file.
-    pub(crate) fn attached(ctx: &Context, path: &std::path::Path) -> Viewer {
+    pub(crate) fn attached(ctx: &Context, chat: Option<String>, path: &std::path::Path) -> Viewer {
         let file = path.to_path_buf();
+        let source = PictureSource::Attached(file.clone());
+        let full = decode(ctx, u32::MAX, move || fs::read(file).ok());
 
-        Viewer { source: PictureSource::Attached(file.clone()), full: decode(ctx, u32::MAX, move || fs::read(file).ok()), zoom: None, pan: Vec2::ZERO }
+        Viewer { chat, viewport: ctx.viewport_id(), source, full, zoom: None, pan: Vec2::ZERO }
     }
 }
 

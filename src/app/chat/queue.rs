@@ -106,8 +106,7 @@ impl DrawingApp {
 
         let (id, typed) = match card {
             Some(id) => {
-                let key = egui::Id::unique(("chat_card_draft", id.as_str()));
-                let typed = ctx.data(|d| d.get_temp::<String>(key)).unwrap_or_default();
+                let typed = self.with_card_box(ctx, &id, |app| app.chat_draft.clone());
 
                 (id, typed)
             }
@@ -129,14 +128,17 @@ impl DrawingApp {
         self.take_app_key(ctx, AppAction::SendNow);
 
         if !typed.trim().is_empty() {
-            if on_card {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::unique(("chat_card_draft", id.as_str())), String::new()));
-            } else {
-                self.chat_draft.clear();
-            }
-
             // busy, it joins the queue (a chat answering, a terminal on a menu); free, it simply goes
-            self.send_from_box(ctx, &id, typed);
+            let send = |app: &mut Self| {
+                app.chat_draft.clear();
+                app.send_from_box(ctx, &id, typed);
+            };
+
+            if on_card {
+                self.with_card_box(ctx, &id, send);
+            } else {
+                send(self);
+            }
         }
 
         if self.has_queued(&id)

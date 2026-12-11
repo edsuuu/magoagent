@@ -211,7 +211,12 @@ impl DrawingApp {
         match state {
             "dictate_on" | "dictate_off" if self.dictation.is_some() == (state == "dictate_on") => {}
             "dictate_on" if !crate::app::voice::DICTATION_ON => return Err("O ditado está desligado por enquanto.".into()),
-            "dictate_on" | "dictate_off" => self.dictate_toggle(),
+            "dictate_on" | "dictate_off" => {
+                // off stops it wherever it is: a card's box or the chat's
+                let card = self.dictation.as_ref().and_then(|dictation| dictation.card.clone());
+
+                self.dictate_toggle(card.as_deref());
+            }
             "on" if !crate::app::voice::CALL_ON => return Err("O chat por voz está desligado por enquanto.".into()),
             "on" | "off" if self.voice.on == (state == "on") => {}
             "on" | "off" => self.voice_toggle(),

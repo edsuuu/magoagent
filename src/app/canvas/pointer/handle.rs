@@ -46,7 +46,7 @@ impl DrawingApp {
                 let pasted = pasted();
 
                 if !pasted.is_empty() {
-                    self.chat_add_files(&ctx, pasted, true);
+                    self.with_card_box(&ctx, &card, |app| app.chat_add_files(&ctx, pasted, true));
                     ctx.memory_mut(|m| m.request_focus(crate::app::chat::node_ui::card_box_id(&card)));
                 }
             }
@@ -54,7 +54,11 @@ impl DrawingApp {
             if !dropped.is_empty() {
                 let at = ctx.input(|input| input.pointer.hover_pos()).unwrap_or(self.canvas_rect.center());
 
-                if let Err(error) = self.drop_on_canvas(&dropped, self.to_world(at)) {
+                // over a chat card's conversation or box it is that chat's, as on the chat screen
+                if let Some(card) = self.chat_card_at(&ctx, at) {
+                    self.with_card_box(&ctx, &card, |app| app.chat_add_files(&ctx, dropped, false));
+                    ctx.memory_mut(|m| m.request_focus(crate::app::chat::node_ui::card_box_id(&card)));
+                } else if let Err(error) = self.drop_on_canvas(&dropped, self.to_world(at)) {
                     self.toast(error);
                 }
             }
