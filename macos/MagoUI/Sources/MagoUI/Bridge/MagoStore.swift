@@ -57,7 +57,8 @@ public final class MagoStore {
         func mouse(_ type: NSEvent.EventType, _ at: NSPoint, clicks: Int = 1, after: Double = 0) {
             DispatchQueue.main.asyncAfter(deadline: .now() + after) {
                 guard let event = NSEvent.mouseEvent(with: type, location: at, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
-                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1) else { return }
+                                                     windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: clicks, pressure: 1),
+                      CanvasInputView.base?.monitored(event) != true else { return }
                 window.sendEvent(event)
             }
         }
@@ -91,7 +92,8 @@ public final class MagoStore {
             let momentum = words.contains("embalo")
             let phase: Int64 = words.contains("inicio") ? 1 : words.contains("fim") ? (momentum ? 3 : 4) : 2
             wheel.setIntegerValueField(momentum ? .scrollWheelEventMomentumPhase : .scrollWheelEventScrollPhase, value: phase)
-            guard let event = NSEvent(cgEvent: wheel) else { return }
+            // what the window's monitor would take first (a sendEvent skips it)
+            guard let event = NSEvent(cgEvent: wheel), CanvasInputView.base?.monitored(event) != true else { return }
             // AppKit hands a momentum only to the view a real swipe began on: a made-up one goes straight to the canvas
             if momentum, let canvas = CanvasInputView.base { canvas.scrollWheel(with: event) } else { window.sendEvent(event) }
         case "type":

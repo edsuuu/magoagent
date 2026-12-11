@@ -43,6 +43,10 @@ final class CanvasInputView: NSView {
     static var liftedTree: CGRect?
     /// The wheel's gesture, shared by every piece: a swipe's momentum goes on where the swipe began.
     private static var wheel = CanvasWheel()
+    /// The windows on the canvas in paint order (none while one is enlarged: it keeps everything), and the one last
+    /// clicked: over the others the wheel, the pinch and a pan are the canvas's (`takeOverCard`).
+    static var cards: [CanvasWheelCard] = []
+    private static var owner: String?
     private var monitor: Any?
     var onEvent: ((CanvasInputEvent) -> Void)?
     var onWheel: ((CGFloat) -> Bool)?
@@ -72,10 +76,54 @@ final class CanvasInputView: NSView {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         guard Self.base === self, window != nil else { return }
-        monitor = NSEvent.addLocalMonitorForEvents(matching: [.scrollWheel, .magnify]) { [weak self] event in
-            let taken = MainActor.assumeIsolated { self?.zoomTree(event) ?? false }
+        let kinds: NSEvent.EventTypeMask = [.scrollWheel, .magnify, .leftMouseDown, .leftMouseDragged, .leftMouseUp, .otherMouseDown, .otherMouseDragged,
+                                            .otherMouseUp]
+        monitor = NSEvent.addLocalMonitorForEvents(matching: kinds) { [weak self] event in
+            let taken = MainActor.assumeIsolated { self?.monitored(event) ?? false }
             return taken ? nil : event
         }
+    }
+
+    /// What the canvas takes before the view under the pointer sees it (the window's local monitor; MagoStore.drive too,
+    /// whose wheel has no window): true when taken.
+    func monitored(_ event: NSEvent) -> Bool {
+        (event.window ?? window) === window && (zoomTree(event) || takeOverCard(event))
+    }
+
+    /// The live views of the windows (a terminal, a chat, a tree, a page) sit beside the canvas, not in it: over one not
+    /// last clicked the wheel, the pinch, the middle button and Space + drag go to the canvas instead; a click picks the
+    /// window that keeps them. ponytail: the click is the owner, not Rust's selection or focus (a page's click never
+    /// reaches Rust); Esc in a terminal leaves it the owner until a click elsewhere.
+    private func takeOverCard(_ event: NSEvent) -> Bool {
+        switch event.type {
+        case .leftMouseDragged, .otherMouseDragged:
+            if panning { pan(event) }
+            return panning
+        case .leftMouseUp, .otherMouseUp:
+            if panning { endPan() }
+            return panning
+        default:
+            break
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        guard bounds.contains(point) else { return false }
+        let takes = CanvasWheel.canvasTakes(at: point, cards: Self.cards, owner: Self.owner)
+        switch event.type {
+        case .leftMouseDown where spaceDown && takes:
+            startPan(event)
+        case .leftMouseDown:
+            Self.owner = CanvasWheel.card(at: point, in: Self.cards)
+            return false
+        case .scrollWheel where takes:
+            scrollWheel(with: event)
+        case .magnify where takes:
+            magnify(with: event)
+        case .otherMouseDown where takes:
+            startPan(event)
+        default:
+            return false
+        }
+        return true
     }
 
     /// The pinch or Cmd + wheel over the enlarged tree: its own zoom (`ui.canvas.lifted_zoom`), true when taken.

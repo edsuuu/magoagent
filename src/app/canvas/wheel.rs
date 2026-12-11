@@ -35,6 +35,7 @@ impl DrawingApp {
 
             (input.smooth_scroll_delta, input.zoom_delta(), input.pointer.hover_pos(), input.pointer.any_pressed(), pinch, input.modifiers.shift)
         });
+
         let (momentum, middle) =
             ctx.input(|input| (input.scroll_source() == Some(egui::MouseWheelSource::Momentum), input.pointer.button_down(egui::PointerButton::Middle)));
 

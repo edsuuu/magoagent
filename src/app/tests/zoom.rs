@@ -144,6 +144,7 @@ fn the_momentum_after_a_cmd_scroll_zoom_does_not_pan_the_canvas() {
     let mut app = DrawingApp::default();
     let at = Pos2::new(300.0, 250.0);
     let mut time = 1.0;
+
     let mut step = |app: &mut DrawingApp, events: Vec<egui::Event>| {
         wheel_frame(app, &ctx, time, at, events);
         time += 1.0 / 60.0;
