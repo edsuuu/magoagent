@@ -7,6 +7,7 @@ mod app;
 mod editor;
 mod file;
 mod geometry;
+mod i18n;
 mod install;
 mod mcp;
 mod model;
@@ -32,6 +33,7 @@ mod prelude {
         browser::*, canvas::tool::*, notes::stack::hidden_page, system::script::*, system::wsl::*, terminal::*, ui::icons::*, ui::*, *,
     };
     pub(crate) use crate::file::*;
+    pub(crate) use crate::i18n::{set_language, t, t_args};
     pub(crate) use crate::render::{replay::*, rough::*, svg::*, *};
     pub(crate) use crate::{
         geometry::{binding::*, labels::*, recognize::*, rope::*, *},

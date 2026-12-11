@@ -193,7 +193,8 @@ pub(crate) struct Prefs {
     /// The OpenAI key of the call's OpenAI engine (Ajustes › Voz).
     // ponytail: plain text in prefs.json; move it to the cofre once it lands
     pub(crate) openai_key: String,
-    /// The Maestro's language, an index in `LANGUAGES`: 0 follows whatever the person speaks.
+    /// The interface's and the Maestro's language (`i18n::set_language`): 0 Automático (the Maestro follows whatever the
+    /// person speaks), 1 Português, 2 English.
     pub(crate) language: usize,
     /// Seconds of quiet that end what the person says on the call: a shorter pause is part of it.
     pub(crate) voice_pause: f32,

@@ -182,6 +182,56 @@ fn the_sheet_measures_what_the_design_does() {
     assert!(aparencia.top() > names[1].bottom() + 18.0, "under the page's line");
 }
 
+/// A whole frame of the app: its `logic`, where the language of `Prefs.language` starts to count, then Ajustes.
+fn app_frame(window: &mut Window) {
+    let (ctx, raw) = (window.ctx.clone(), egui::RawInput::default());
+
+    let _ = ctx.run_logic(&raw, |ctx| eframe::App::logic(&mut window.app, ctx, &mut eframe::Frame::_new_kittest()));
+
+    window.frame(vec![]);
+}
+
+/// Ajustes › Geral is in the language of Ajustes' Idioma from the next frame on; Automático is pt-BR for now.
+#[test]
+fn geral_changes_language_without_restarting() {
+    let mut window = Window::at(0);
+
+    assert!(window.has("APARÊNCIA") && window.has("Iniciar com o macOS") == cfg!(target_os = "macos"), "{:?}", window.texts);
+    // what choosing English in the row's select does
+    window.app.prefs.language = 2;
+    app_frame(&mut window);
+    assert!(window.has("APPEARANCE") && window.has("Frames per second") && window.has("Replay the tour"), "{:?}", window.texts);
+    assert!(!window.has("APARÊNCIA") && window.has("Start with macOS") == cfg!(target_os = "macos"), "{:?}", window.texts);
+
+    for language in [1, 0] {
+        window.app.prefs.language = language;
+        app_frame(&mut window);
+        assert!(window.has("APARÊNCIA"), "{language}: {:?}", window.texts);
+    }
+}
+
+/// The MCP sets the same one setting, the interface's and Luna's.
+#[test]
+fn the_mcp_sets_the_language() {
+    let mut window = Window::at(0);
+    let set = |window: &mut Window, value: &str| window.app.act("set_setting", &json!({ "name": "language", "value": value }));
+
+    assert_eq!(set(&mut window, "en").unwrap(), "language agora é en.");
+    assert_eq!(window.app.prefs.language, 2);
+    app_frame(&mut window);
+    assert!(window.has("APPEARANCE"), "{:?}", window.texts);
+
+    for (value, language) in [("pt", 1), ("auto", 0)] {
+        set(&mut window, value).unwrap();
+        app_frame(&mut window);
+        assert!(window.has("APARÊNCIA") && window.app.prefs.language == language, "{value}: {:?}", window.texts);
+    }
+
+    let refused = set(&mut window, "fr").unwrap_err();
+
+    assert!(refused.contains("auto, pt ou en") && window.app.prefs.language == 0, "{refused}");
+}
+
 /// What the ☰ menu held lives here now, each part in a page of its own: Geral, Ilha, Canvas, Navegação e editor.
 #[test]
 fn ajustes_holds_what_the_menu_had() {
@@ -1051,6 +1101,72 @@ fn skills_has_a_page_with_the_style_skill() {
     let style = std::path::PathBuf::from(&window.app.prefs.style_skill);
 
     assert!(style.ends_with(".magoagent/Skills/estilo/SKILL.md"), "{style:?}");
+}
+
+/// A skill made on the page shows in the list, on; its switch turns it off and on again by renaming its file.
+#[test]
+fn a_skill_is_made_and_turned_on_the_page() {
+    use crate::app::maestro::skills::{list, skills_path};
+    let folder = skills_path().unwrap();
+    let _ = fs::remove_dir_all(folder.join("skills/feita-na-tela"));
+    let mut window = Window::at(tab_of("Skills"));
+
+    // the page as it is once the folder was read (on a thread) and `done` holds
+    let wait = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
+        for _ in 0..200 {
+            window.frame(vec![]);
+
+            if done(window) {
+                return;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        panic!("{:?}", window.texts);
+    };
+
+    let on = |folder: &std::path::Path| list(folder).into_iter().find(|skill| skill.name == "feita-na-tela").map(|skill| skill.on);
+
+    wait(&mut window, &|window| window.has("Nova skill") && !window.has("Lendo a pasta…"));
+    window.scroll_to("Nova skill");
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.has("Descreva quando o agente deve usar esta skill."));
+    assert_eq!(on(&folder), Some(true), "made on");
+    assert_eq!(window.app.status, "Skill feita-na-tela criada.");
+    assert!(window.has("Descreva quando o agente deve usar esta skill."), "{:?}", window.texts);
+    let typed = |window: &Window| window.ctx.data(|data| data.get_temp::<String>(egui::Id::unique("settings_skill_new"))).unwrap_or_default();
+
+    assert_eq!(typed(&window), "", "made: the field is empty again");
+    // the same name again: refused, with the reason on the page (a small window hides the toast) and the name kept
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.has("Já existe uma skill chamada feita-na-tela."));
+    assert!(window.app.status.contains("Já existe") && !window.has("nome-da-skill"));
+    assert_eq!(typed(&window), "feita-na-tela", "refused: what was typed stays to be fixed");
+
+    for turned in [false, true] {
+        let switch = window.switch_of("feita-na-tela");
+
+        window.click(switch);
+
+        for _ in 0..200 {
+            if on(&folder) == Some(turned) {
+                break;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert_eq!(on(&folder), Some(turned), "the switch renames the file");
+        assert_eq!(folder.join("skills/feita-na-tela/SKILL.off.md").exists(), !turned, "off, it stays on disk");
+        wait(&mut window, &|_| true);
+    }
+
+    fs::remove_dir_all(folder.join("skills/feita-na-tela")).unwrap();
 }
 
 /// An earlier build's first style skill (`~/Skill/SKILL.md`) moves to today's; one the person chose stays.

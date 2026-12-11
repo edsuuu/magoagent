@@ -246,7 +246,12 @@ impl Editor {
 
     /// Retargets tabs at `from` and every tab below it after a file or folder rename.
     pub(crate) fn rename_path(&mut self, from: &Path, to: &Path) {
-        let retarget = |path: &Path| path.strip_prefix(from).map_or_else(|_| path.to_path_buf(), |suffix| to.join(suffix));
+        let retarget = |path: &Path| match path.strip_prefix(from) {
+            // the renamed file itself: joining nothing would leave a separator after its name, and it could not be saved
+            Ok(below) if below.as_os_str().is_empty() => to.to_path_buf(),
+            Ok(below) => to.join(below),
+            Err(_) => path.to_path_buf(),
+        };
 
         for tab in &mut self.tabs {
             tab.path = retarget(&tab.path);

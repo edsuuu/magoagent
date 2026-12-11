@@ -50,7 +50,6 @@ const TAB_ICONS: [Icon; 14] = [
 /// Tabs kept in the code but not shown (the indexes of the others do not move). Voz and Ok Mago are off the
 /// menu.
 pub(crate) const HIDDEN_TABS: [&str; 2] = ["Voz", "Ok Mago"];
-pub(crate) const LANGUAGES: [&str; 3] = ["Automático", "Português", "English"];
 
 /// The window: 880 wide and at most 720 high (86% of the screen), radius 14; the sidebar is 200 wide.
 const SHEET: Vec2 = Vec2::new(880.0, 720.0);

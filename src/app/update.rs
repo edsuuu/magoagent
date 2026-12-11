@@ -97,6 +97,7 @@ impl eframe::App for DrawingApp {
         const EVERY: std::time::Duration = std::time::Duration::from_millis(400);
 
         FRAME_RATE.store(self.prefs.frame_rate, std::sync::atomic::Ordering::Relaxed);
+        set_language(self.prefs.language);
 
         #[cfg(target_os = "linux")]
         if crate::app::island::x11::active() {
