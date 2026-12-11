@@ -622,6 +622,24 @@ fn memory_is_measured_when_asked_off_the_interface_thread() {
     assert!(!report.contains("indisponível"), "{report}");
 }
 
+/// The MCP's `performance` reads the processes twice, half a second apart, on the action's own thread; asked from the
+/// frame (a note's button) it reads them once and waits for nothing, so it has no CPU to tell.
+#[test]
+fn performance_is_measured_when_asked_off_the_interface_thread() {
+    let mut app = crate::app::DrawingApp::default();
+    let job = app.act_later("performance", &json!({})).expect("the processes are read by a job, not the frame");
+    let report = std::thread::spawn(job).join().unwrap().unwrap();
+
+    // the app's own CPU and memory, read twice from the system
+    assert!(report.starts_with("MagoAgent: CPU ") && report.lines().next().is_some_and(|line| line.ends_with(" MiB")), "{report}");
+    assert!(!report.contains("indisponível") && !report.contains("medindo"), "{report}");
+    assert!(report.contains("Quadros: ainda sem leitura"), "no frame was painted: {report}");
+    let started = std::time::Instant::now();
+    let at_once = app.act("performance", &json!({})).unwrap();
+
+    assert!(at_once.starts_with("MagoAgent: CPU medindo…, ") && started.elapsed() < std::time::Duration::from_millis(400), "{at_once}");
+}
+
 #[test]
 fn a_line_with_a_short_kept_end_is_not_a_panic() {
     let mut scene = Scene::default();

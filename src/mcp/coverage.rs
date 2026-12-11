@@ -112,6 +112,7 @@ fn pane(pane: Pane) -> Cover {
         Pane::QuickNote => Valued("panel", "name", "note"),
         Pane::Doubts => Valued("panel", "name", "doubts"),
         Pane::Commands => Valued("panel", "name", "commands"),
+        Pane::Performance => Valued("panel", "name", "performance"),
     }
 }
 

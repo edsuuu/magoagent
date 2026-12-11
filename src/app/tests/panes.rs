@@ -175,10 +175,10 @@ fn on_the_welcome_the_panel_buttons_hide_and_the_top_moves_the_window() {
     assert_eq!(raw.events.len(), 1, "the press in the middle of the top moves the window");
 }
 
-/// Only Alterações, Comandos, Nota rápida and Dúvidas have a button; the tasks still reach the agents.
+/// Only Alterações, Comandos, Nota rápida, Desempenho and Dúvidas have a button; the tasks still reach the agents.
 #[test]
 fn the_tasks_panel_is_gone_and_the_tasks_stay() {
-    assert_eq!(PANES.map(|pane| pane.2), ["Alterações", "Comandos", "Nota rápida", "Dúvidas"]);
+    assert_eq!(PANES.map(|pane| pane.2), ["Alterações", "Comandos", "Nota rápida", "Desempenho", "Dúvidas"]);
     let ctx = Context::default();
     let mut app = DrawingApp::default();
 
@@ -293,6 +293,50 @@ fn nota_rapida_keeps_plain_text_and_goes_to_the_canvas_as_a_note() {
     assert_eq!((app.selected.as_slice(), app.prefs.quick_note.as_str()), ([note].as_slice(), ""));
     // empty, there is nothing to take
     assert!(app.quick_note_to_canvas().unwrap_err().contains("vazia"));
+}
+
+/// Desempenho shows what its thread read (the app and each terminal) and the frames counted; the MCP's `panel` opens it.
+#[test]
+fn desempenho_shows_the_app_the_frames_and_each_terminal() {
+    use crate::app::panes::performance::{Row, Sample};
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+
+    settle(&mut app, &ctx);
+
+    app.panes.performance.show(Sample {
+        app: Some(Row { name: "MagoAgent".into(), bytes: 200 << 20, processes: 1, cpu: Some(0.4) }),
+        terminals: vec![Row { name: "Testes".into(), bytes: 3 << 20, processes: 2, cpu: None }],
+    });
+
+    assert_eq!(app.act("panel", &json!({ "name": "performance" })).unwrap(), "Painel Desempenho aberto.");
+    assert_eq!(app.panes.open, Some(Pane::Performance));
+    // the panel's area takes its size in its first frame
+    pane_frame(&mut app, &ctx, vec![]);
+    let shown = texts(&pane_frame(&mut app, &ctx, vec![]));
+
+    // the terminal's CPU and the frames wait for their second reading
+    for text in ["MagoAgent", "0,4%", "200,0 MiB", "Quadros por segundo", "Terminais (1)", "Testes", "3,0 MiB em 2 processos", "medindo…"] {
+        assert!(shown.iter().any(|shown| shown == text), "{text} in {shown:?}");
+    }
+
+    assert!(!shown.iter().any(|shown| shown.ends_with(" ms")), "{shown:?}");
+    // one frame of 1.5 ms and five looks at the scene's file in two seconds
+    app.panes.performance.meter.reads = 5;
+    app.panes.performance.meter.frame(2.0, Some(0.0015));
+    let shown = texts(&pane_frame(&mut app, &ctx, vec![]));
+
+    for text in ["0,5", "1,50 ms", "2,5"] {
+        assert!(shown.iter().any(|shown| shown == text), "{text} in {shown:?}");
+    }
+
+    // a sample the system left the app out of, with no terminal open
+    app.panes.performance.show(Sample::default());
+    let shown = texts(&pane_frame(&mut app, &ctx, vec![]));
+
+    for text in ["indisponível", "Terminais (0)", "Nenhum terminal aberto."] {
+        assert!(shown.iter().any(|shown| shown == text), "{text} in {shown:?}");
+    }
 }
 
 /// The MCP's `quick_note`, as the person uses it.

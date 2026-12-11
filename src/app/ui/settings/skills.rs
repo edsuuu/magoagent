@@ -99,7 +99,15 @@ impl DrawingApp {
                 // renamed here, not on the thread: an editor holding the file follows it before it can save it
                 Some(Ask::Turn(name, on)) => {
                     match set_on(&folder, &name, on) {
-                        Ok(()) => self.skill_turned(&folder, &name, on),
+                        Ok(()) => {
+                            self.skill_turned(&folder, &name, on);
+
+                            // the switch shows it from the next frame: a click before the folder is read again would
+                            // ask for what is already so
+                            for skill in locked(&page).skills.iter_mut().flatten().filter(|skill| skill.name == name) {
+                                skill.on = on;
+                            }
+                        }
                         Err(why) => self.toast(why),
                     }
 

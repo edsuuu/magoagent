@@ -175,6 +175,8 @@ impl eframe::App for DrawingApp {
             self.window_back = self.now;
         }
 
+        self.panes.performance.meter.frame(self.now, frame.info().cpu_usage);
+
         if let Some(perf) = &mut self.perf {
             perf.frame(ctx.input(|i| i.time), frame.info().cpu_usage, &ctx.repaint_causes());
         }

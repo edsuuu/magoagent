@@ -2,7 +2,7 @@
 
 <!-- gerado por docs/mcp.py a partir do tools/list do app: não edite à mão -->
 
-O servidor MCP vem no próprio executável (`magoagent mcp`, magoagent 0.0.42) e tem **113 ferramentas**. Ele fala com o app aberto pela ponte local (com token) e com o desenho pelo arquivo da cena; o que a IA desenha aparece traço a traço com o nome do agente.
+O servidor MCP vem no próprio executável (`magoagent mcp`, magoagent 0.0.42) e tem **114 ferramentas**. Ele fala com o app aberto pela ponte local (com token) e com o desenho pelo arquivo da cena; o que a IA desenha aparece traço a traço com o nome do agente.
 
 ## Ligar
 
@@ -133,11 +133,11 @@ A lateral dos espaços, como a pessoa a usa: `next` vai ao próximo agente que p
 
 ### `panel`
 
-O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas ou de um projeto, com o diff colorido, a busca por nome ou trecho de código e a revisão; abre em tela cheia, por cima do canvas, com a lista de arquivos à esquerda e o diff à direita) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review projects. `fullscreen` true mostra Alterações em tela cheia (o padrão ao abrir) e false no painel lateral, como o botão Restaurar; fica salvo.
+O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas ou de um projeto, com o diff colorido, a busca por nome ou trecho de código e a revisão; abre em tela cheia, por cima do canvas, com a lista de arquivos à esquerda e o diff à direita) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel), ou performance (Desempenho: a CPU e a memória do app e de cada terminal, os quadros por segundo e as leituras da cena, ao vivo; os números em si ficam na ferramenta performance). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review projects. `fullscreen` true mostra Alterações em tela cheia (o padrão ao abrir) e false no painel lateral, como o botão Restaurar; fica salvo.
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
-| `name` | string: `changes`, `commands`, `note`, `doubts` |  |
+| `name` | string: `changes`, `commands`, `note`, `performance`, `doubts` |  |
 | `open` | boolean |  |
 | `width` | number | a largura do painel em pixels (de 300 até deixar 360 ao canvas); 0 volta à padrão |
 | `worktree` | string | Alterações: o worktree a mostrar (nome da pasta, ramo ou caminho); todos: as Árvores do canvas |
@@ -559,6 +559,12 @@ Sem parâmetros.
 ### `memory`
 
 Mostra a memória do MagoAgent e dos processos dos agentes por terminal.
+
+Sem parâmetros.
+
+### `performance`
+
+O desempenho agora, o mesmo do painel Desempenho (panel performance o abre): a CPU (em % de um núcleo, medida por meio segundo) e a memória do MagoAgent e dos processos de cada terminal, os quadros pintados por segundo com o tempo médio e o pior de um quadro, e as leituras da cena por segundo. Para saber qual terminal pesa antes de recrutar mais um agente.
 
 Sem parâmetros.
 
