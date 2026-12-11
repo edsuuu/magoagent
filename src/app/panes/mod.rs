@@ -4,6 +4,7 @@
 //! the bar, the canvas narrower beside it (update.rs takes `pane_width` off its rect). Its left edge pulls it wider or
 //! narrower ("precisa ter uma opção só para expandir a largura manual"), kept in the prefs; a double-click there gives
 //! back the 340. X, Esc or the same button close it; the MCP's `panel` opens, closes and widens them for the Maestro.
+//! Alterações opens over the whole canvas (changes/full.rs); "Restaurar" in its head, or Esc, puts it in the panel.
 
 pub(crate) mod changes;
 pub(crate) mod commands;
@@ -99,16 +100,18 @@ impl DrawingApp {
             // what it shows is read again on opening
             self.panes.changes.read_at = None;
             self.panes.focus_note = pane == Some(Pane::QuickNote);
+            self.panes.changes.full = self.prefs.changes_full;
         }
 
         self.panes.open = pane;
+        self.changes_take_keys();
     }
 
     /// A panel button's badge: Alterações' changed files, the questions with no answer, the terminals in Comandos.
     pub(crate) fn pane_badge(&self, pane: Pane) -> usize {
         match pane {
             Pane::Changes => self.changed_file_count(),
-            Pane::Doubts => self.doubts.unanswered(),
+            Pane::Doubts => self.pending_count(),
             Pane::Commands => self.docked_ids().len(),
             Pane::QuickNote => 0,
         }
@@ -176,9 +179,41 @@ impl DrawingApp {
         PANES.iter().enumerate().filter(|(_, pane)| pane.0.over_chat()).map(|(k, _)| -self.pane_button(0.0, k).left()).fold(0.0, f32::max)
     }
 
-    /// Where the open panel sits in a window of `screen`.
+    /// Alterações is open over the whole canvas, not in the panel.
+    pub(crate) fn changes_is_full(&self) -> bool {
+        self.panes.open == Some(Pane::Changes) && self.panes.changes.full && !self.chat_open
+    }
+
+    /// Alterações over the whole canvas covers the terminal or the tree that had the keys: they let them go.
+    fn changes_take_keys(&mut self) {
+        if self.changes_is_full() {
+            (self.terminal_focus, self.card_focus) = (None, None);
+        }
+    }
+
+    /// Alterações over the whole canvas (`on`) or in the panel, kept for the next time it opens; opens it.
+    pub(crate) fn show_changes_full(&mut self, on: bool) -> String {
+        self.prefs.changes_full = on;
+        self.chat_open = false;
+        self.set_pane(Some(Pane::Changes));
+        self.panes.changes.full = on;
+        self.changes_take_keys();
+
+        if on { "Alterações em tela cheia.".into() } else { "Alterações no painel lateral.".into() }
+    }
+
+    /// What is about to be shown on the canvas would be under Alterações over the whole of it: it goes to the panel
+    /// (and covers it all again the next time it opens).
+    pub(crate) fn uncover_canvas(&mut self) {
+        self.panes.changes.full = false;
+    }
+
+    /// Where the open panel sits in a window of `screen`: on its right, or, Alterações over the whole canvas, all
+    /// that is beside the sidebar.
     pub(crate) fn pane_rect(&self, screen: Rect) -> Rect {
-        Rect::from_min_max(Pos2::new(screen.right() - self.panel_width(), PANE_TOP), screen.max)
+        let left = if self.changes_is_full() { screen.left() + self.sidebar_width() } else { screen.right() - self.panel_width() };
+
+        Rect::from_min_max(Pos2::new(left, PANE_TOP), screen.max)
     }
 
     /// The panel's left edge: pulled, it widens or narrows the panel (the canvas gives or takes the difference);
@@ -225,7 +260,12 @@ impl DrawingApp {
 
             p.rect_filled(rect, 0, colors.island);
             p.vline(rect.left(), rect.y_range(), Stroke::new(1.0, line));
-            self.pane_edge(ui, rect);
+            let full = self.changes_is_full();
+
+            if !full {
+                self.pane_edge(ui, rect);
+            }
+
             let head = Rect::from_min_size(rect.min, Vec2::new(rect.width(), HEAD));
 
             p.text(head.left_center() + Vec2::new(14.0, 0.0), egui::Align2::LEFT_CENTER, pane.name(), FontId::proportional(14.0), colors.text);
@@ -247,6 +287,17 @@ impl DrawingApp {
                 return;
             }
 
+            if pane == Pane::Changes {
+                let (name, tip) =
+                    if full { ("Restaurar", "Voltar ao painel lateral (Esc)") } else { ("Tela cheia", "Os arquivos à esquerda e o diff à direita") };
+
+                let spot = Rect::from_min_max(Pos2::new(close.left() - 96.0, close.top()), Pos2::new(close.left() - 8.0, close.bottom()));
+
+                if ui.put(spot, egui::Button::new(name)).on_hover_text(tip).clicked() && live(ui) {
+                    self.show_changes_full(!full);
+                }
+            }
+
             // Alterações' comment on the lines picked, Nota rápida's Levar para o canvas: a bar pinned to the bottom, the
             // rest scrolling above it
             let bar = match pane {
@@ -258,7 +309,9 @@ impl DrawingApp {
             let body = Rect::from_min_max(Pos2::new(rect.left() + 12.0, head.bottom() + 12.0), rect.max - Vec2::new(12.0, bar));
 
             if bar > 0.0 {
-                let strip = Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - bar), rect.max);
+                // over the whole canvas the comment's bar sits under the diff, from the line beside the files
+                let left = if full { body.left() + changes::FILES_WIDTH + changes::FILES_GAP } else { rect.left() };
+                let strip = Rect::from_min_max(Pos2::new(left, rect.bottom() - bar), rect.max);
 
                 p.hline(strip.x_range(), strip.top(), Stroke::new(1.0, line));
 
@@ -267,6 +320,12 @@ impl DrawingApp {
                     Pane::QuickNote => self.quick_note_bar(ui),
                     Pane::Doubts | Pane::Commands => {}
                 });
+            }
+
+            if full {
+                self.changes_full(ui, body, bar);
+
+                return;
             }
 
             ui.scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
@@ -288,7 +347,8 @@ impl DrawingApp {
 
     /// The MCP's `panel`: opens `name` (changes, commands, note, doubts), closes it with `open`
     /// false, toggles it with no `open`; no name with `open` false closes whichever is open. `width` pulls the
-    /// panel's edge (0: back to the default); `worktree` shows Alterações on that worktree ("todos": all the trees).
+    /// panel's edge (0: back to the default); `worktree` shows Alterações on that worktree ("todos": all the trees);
+    /// `fullscreen` shows Alterações over the whole canvas (false: in the panel).
     pub(crate) fn act_panel(&mut self, args: &Value) -> Result<String, String> {
         let mut name = args["name"].as_str().unwrap_or_default().trim().to_lowercase();
         let mut open = args["open"].as_bool();
@@ -305,6 +365,20 @@ impl DrawingApp {
             // the worktree is Alterações': it shows there
             if name.is_empty() && open != Some(false) {
                 (name, open) = ("changes".into(), Some(true));
+            }
+        }
+
+        if let Some(on) = args["fullscreen"].as_bool() {
+            if open == Some(false) {
+                // closing: only the choice is kept
+                (self.prefs.changes_full, self.panes.changes.full) = (on, on);
+            } else {
+                said.push(self.show_changes_full(on));
+
+                // it is Alterações': it shows there, and stays open
+                if name.is_empty() || PANES.iter().any(|p| p.0 == Pane::Changes && (p.1 == name || p.2.to_lowercase() == name)) {
+                    return Ok(said.join(" "));
+                }
             }
         }
 

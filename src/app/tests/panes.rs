@@ -56,14 +56,14 @@ pub(super) fn pane_click(app: &mut DrawingApp, ctx: &Context, at: Pos2) -> Vec<(
 }
 
 /// The first frames: the title bar's areas take their size before they take clicks.
-fn settle(app: &mut DrawingApp, ctx: &Context) {
+pub(super) fn settle(app: &mut DrawingApp, ctx: &Context) {
     for _ in 0..4 {
         pane_frame(app, ctx, vec![]);
     }
 }
 
 /// A press on the title bar's panel button `k`.
-fn press_pane(app: &mut DrawingApp, ctx: &Context, k: usize) {
+pub(super) fn press_pane(app: &mut DrawingApp, ctx: &Context, k: usize) {
     let at = app.pane_button(SCREEN.x, k).center();
 
     pane_click(app, ctx, at);
@@ -78,10 +78,12 @@ pub(super) fn texts(shown: &[(Role, String, Rect)]) -> Vec<String> {
     shown.iter().map(|(_, text, _)| text.clone()).collect()
 }
 
-/// The panel opened by its button, settled.
+/// The panel opened by its button, settled: on the right (Alterações over the whole canvas is tests/changes_full.rs).
 pub(super) fn opened(pane: Pane) -> (Context, DrawingApp, Vec<(Role, String, Rect)>) {
     let ctx = Context::default();
     let mut app = DrawingApp::default();
+
+    app.prefs.changes_full = false;
 
     settle(&mut app, &ctx);
     let k = PANES.iter().position(|p| p.0 == pane).unwrap();
@@ -97,6 +99,9 @@ pub(super) fn opened(pane: Pane) -> (Context, DrawingApp, Vec<(Role, String, Rec
 fn each_button_opens_its_panel_and_closes_it_one_at_a_time() {
     let ctx = Context::default();
     let mut app = DrawingApp::default();
+
+    // Alterações in the panel, as the others (over the whole canvas: tests/changes_full.rs)
+    app.prefs.changes_full = false;
 
     settle(&mut app, &ctx);
     assert_eq!(app.pane_width(), 0.0);

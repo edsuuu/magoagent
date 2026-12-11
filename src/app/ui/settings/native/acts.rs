@@ -95,7 +95,7 @@ impl DrawingApp {
 
         match id {
             "theme" => prefs.theme = [Theme::System, Theme::Light, Theme::Dark][index.min(2)],
-            "language" => prefs.language = index.min(super::super::LANGUAGES.len() - 1),
+            "language" => prefs.language = index.min(2),
             "frame_rate" => prefs.frame_rate = FRAME_RATES[index.min(FRAME_RATES.len() - 1)],
             "start_in_chat" => prefs.start_in_chat = index == 1,
             "close_to_background" => prefs.close_to_background = on,

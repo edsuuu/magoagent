@@ -139,12 +139,18 @@ pub(crate) struct PrScope {
     pub(crate) files: Vec<(String, Status, Option<(usize, usize)>)>,
 }
 
-/// "Pedir análise de PR": the agent reviews the uncommitted diff of the folders as a pull request's reviewer would.
-pub(crate) fn pr_message(scopes: &[PrScope]) -> String {
+/// "Pedir análise de PR": the agent reviews the diff of the folders as a pull request's reviewer would: what is not
+/// committed yet, or, compared with a branch (`base`), all that changed since the work left it.
+pub(crate) fn pr_message(scopes: &[PrScope], base: Option<&str>) -> String {
     let places: Vec<String> = scopes.iter().map(|s| s.root.display().to_string()).collect();
 
+    let (what, diff) = match base {
+        Some(base) => (format!("das alterações contra {base}, commitadas ou não,"), format!("git diff --merge-base {base}")),
+        None => ("das alterações ainda não commitadas".to_string(), "git diff HEAD".to_string()),
+    };
+
     let mut out = format!(
-        "Faça uma análise de PR das alterações ainda não commitadas em {}, como quem revisa um pull request: leia o `git diff HEAD` e os \
+        "Faça uma análise de PR {what} em {}, como quem revisa um pull request: leia o `{diff}` e os \
          arquivos novos do `git status` ali. Aponte bugs, casos esquecidos, riscos, testes que faltam e problemas de nome ou de estilo, \
          cada um com arquivo:linha, do mais grave ao menos grave, e diga como corrigir. Não altere nada antes de eu responder.",
         places.join(" e ")
@@ -161,6 +167,31 @@ pub(crate) fn pr_message(scopes: &[PrScope]) -> String {
 
             out += &format!("\n{} {file}{lines}", crate::app::filetree::ui::badge(*status));
         }
+    }
+
+    out
+}
+
+/// "Validar": the diff of the folders was read and is good to go (nothing is committed for the agent), each with its
+/// branch, the branch it was compared with and how many files; then the general note.
+pub(crate) fn validate_message(scopes: &[PrScope], base: Option<&str>, general: &str) -> String {
+    let places: Vec<String> = scopes
+        .iter()
+        .map(|scope| {
+            let branch = Some(&scope.branch).filter(|branch| !branch.is_empty()).map(|branch| format!("ramo {branch}"));
+            let against = base.map(|base| format!("contra {base}"));
+            let detail: Vec<String> = branch.into_iter().chain(against).collect();
+            let detail = if detail.is_empty() { String::new() } else { format!(" ({})", detail.join(", ")) };
+            let count = if scope.files.len() == 1 { "1 arquivo".to_string() } else { format!("{} arquivos", scope.files.len()) };
+
+            format!("{}{detail}, {count}", scope.root.display())
+        })
+        .collect();
+
+    let mut out = format!("Revisei as alterações em {}: validado, pode seguir.", places.join("; "));
+
+    if !general.trim().is_empty() {
+        out += &format!("\n\nObservação: {}", general.trim());
     }
 
     out
@@ -252,9 +283,9 @@ impl DrawingApp {
         review_message(&scope.join(" e "), comments, general)
     }
 
-    /// The PR analysis' message for the folders of `groups` that have changes.
-    pub(crate) fn pr_text(&self, groups: &[ChangeGroup]) -> String {
-        let scopes: Vec<PrScope> = groups
+    /// The folders of `groups` that have changes, each with its branch and files.
+    fn pr_scopes(&self, groups: &[ChangeGroup]) -> Vec<PrScope> {
+        groups
             .iter()
             .filter(|g| !g.files.is_empty())
             .map(|g| PrScope {
@@ -262,9 +293,34 @@ impl DrawingApp {
                 branch: self.branch_of(&g.root),
                 files: g.files.iter().map(|(path, status)| (relative(&g.root, path), *status, self.change_line_counts(path))).collect(),
             })
-            .collect();
+            .collect()
+    }
 
-        pr_message(&scopes)
+    /// The PR analysis' message for the folders of `groups` that have changes.
+    pub(crate) fn pr_text(&self, groups: &[ChangeGroup]) -> String {
+        pr_message(&self.pr_scopes(groups), self.panes.changes.base.as_deref())
+    }
+
+    /// "Validar": tells the agent `agent` the diff of `groups` was read and is good (nothing is committed), and
+    /// empties the review. Refused while it has comments to send, or with nothing changed.
+    pub(crate) fn validate_changes(&mut self, agent: &str, groups: &[ChangeGroup]) -> Result<String, String> {
+        if !self.panes.changes.review.comments.is_empty() {
+            return Err("A revisão tem comentários: envie (send) ou tire (clear) antes de validar.".into());
+        }
+
+        let scopes = self.pr_scopes(groups);
+
+        if scopes.is_empty() {
+            return Err("Nenhuma alteração para validar aqui.".into());
+        }
+
+        let changes = &self.panes.changes;
+        let message = validate_message(&scopes, changes.base.as_deref(), &changes.review.note);
+        let said = self.send_to_agent(agent, message)?;
+        let review = &mut self.panes.changes.review;
+
+        (review.note, review.picked) = (String::new(), None);
+        Ok(format!("Alterações validadas. {said}"))
     }
 }
 
@@ -272,6 +328,23 @@ impl DrawingApp {
 mod tests {
     use super::super::diff::diff_lines;
     use super::*;
+
+    #[test]
+    fn the_validation_says_where_which_branch_against_what_and_how_many_files() {
+        let file = |name: &str| (name.to_string(), Status::Modified, None);
+        let one = PrScope { root: PathBuf::from("/repo"), branch: "feat/x".into(), files: vec![file("a.rs"), file("b.rs")] };
+        let other = PrScope { root: PathBuf::from("/outro"), branch: String::new(), files: vec![file("c.rs")] };
+
+        assert_eq!(
+            validate_message(std::slice::from_ref(&one), Some("main"), " "),
+            "Revisei as alterações em /repo (ramo feat/x, contra main), 2 arquivos: validado, pode seguir."
+        );
+
+        assert_eq!(
+            validate_message(&[one, other], None, " falta só o teste "),
+            "Revisei as alterações em /repo (ramo feat/x), 2 arquivos; /outro, 1 arquivo: validado, pode seguir.\n\nObservação: falta só o teste"
+        );
+    }
 
     #[test]
     fn an_agent_works_in_a_folder_but_not_in_a_worktree_of_its_own_inside_it() {
@@ -342,10 +415,16 @@ mod tests {
             files: vec![("src/a.rs".into(), Status::Modified, Some((3, 1))), ("novo.rs".into(), Status::Untracked, None)],
         };
 
-        let message = pr_message(&[scope]);
+        let message = pr_message(std::slice::from_ref(&scope), None);
 
         assert!(message.starts_with("Faça uma análise de PR das alterações ainda não commitadas em /repo/.magoagent/worktrees/revisor"), "{message}");
         assert!(message.contains("Não altere nada antes de eu responder."));
         assert!(message.ends_with("/repo/.magoagent/worktrees/revisor (ramo mago/revisor), 2 arquivos alterados:\nM src/a.rs (+3 −1)\nU novo.rs"), "{message}");
+        assert!(message.contains("leia o `git diff HEAD`"), "{message}");
+        // compared with a branch, the commits are part of it
+        let message = pr_message(&[scope], Some("main"));
+
+        assert!(message.starts_with("Faça uma análise de PR das alterações contra main, commitadas ou não, em /repo"), "{message}");
+        assert!(message.contains("leia o `git diff --merge-base main`"), "{message}");
     }
 }

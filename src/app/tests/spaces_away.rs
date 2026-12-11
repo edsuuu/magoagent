@@ -6,7 +6,7 @@ use super::*;
 
 /// An app with the spaces "INV-163" and "INV-184" (each on a folder of its own), the second on screen: (app, the data
 /// folder, the first space's folder).
-fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
+pub(super) fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
     let (mut app, dir) = app_in_folder(name);
     let folders = [dir.join("hdtb-main"), dir.join("outro")];
 
@@ -19,7 +19,7 @@ fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
 }
 
 /// A terminal named `name` on the canvas shown, with a shell that failed to start (none runs in a test): its id.
-fn terminal(app: &mut DrawingApp, name: &str) -> String {
+pub(super) fn terminal(app: &mut DrawingApp, name: &str) -> String {
     let mut element = app.new_element(ElementKind::Rectangle { x: 0.0, y: 0.0, width: 400.0, height: 300.0 });
 
     element.terminal = Some(TerminalSpec { name: name.into(), ..Default::default() });
@@ -404,5 +404,116 @@ fn set_folder_moves_the_conversation_and_its_card_once_the_answer_ends() {
 
     app.switch_space(&home).unwrap();
     assert!(app.chat_node(&chat).is_some(), "on INV-163's");
+    let _ = fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn each_space_keeps_the_conversations_that_happened_in_it() {
+    let (mut app, dir, folder) = two_spaces("historico");
+    let (old, shown) = (app.space_named("INV-163").unwrap(), app.space_named("INV-184").unwrap());
+
+    // chats an earlier build kept without a space: one in INV-163's folder, one under INV-184's, one in neither
+    for (name, cwd) in [("Antiga", folder.clone()), ("Nova", format!("{}/api", app.space_root())), ("Solta", "/em/lugar/nenhum".to_string())] {
+        push_chat(&mut app, name);
+        app.chats.last_mut().unwrap().cwd = cwd;
+    }
+
+    assert!(app.adopt_chats(), "chats.json hears of it");
+    assert_eq!(app.chats.iter().map(|chat| chat.space.as_str()).collect::<Vec<_>>(), [old.as_str(), shown.as_str(), ""], "by the root that holds each folder");
+    assert!(!app.adopt_chats(), "once");
+    // a card that shows on another space's canvas does not take the chat from its own
+    app.add_chat_node("antiga", None);
+    let space_of = |app: &DrawingApp, id: &str| app.row_space(&app.chat_rows().into_iter().find(|row| row.id == id).unwrap());
+
+    assert_eq!(space_of(&app, "antiga"), old);
+    // the one of no space is of the space whose canvas shows its card, and stays there with that space off view
+    assert_eq!(space_of(&app, "solta"), "");
+    app.add_chat_node("solta", None);
+    app.chat_nodes_tick(&Context::default());
+    assert_eq!(app.chats[2].space, shown);
+    // the MCP's list says each one's space, and lists one space's alone
+    let list = app.act("chat_list", &json!({})).unwrap();
+
+    assert!(list.contains(", espaço INV-163") && list.contains("Nova: claude") && list.matches(", espaço INV-184").count() == 2, "{list}");
+    let list = app.act("chat_list", &json!({ "space": "inv-163" })).unwrap();
+
+    assert!(list.contains("Antiga") && !list.contains("Nova") && !list.contains("Solta"), "{list}");
+    assert!(app.act("chat_list", &json!({ "space": "nenhum" })).is_err());
+    assert_eq!(app.act("chat_list", &json!({ "space": "Principal" })).unwrap(), "Não há chats no espaço Principal.");
+    // Só este espaço: the list keeps the chats of the space on screen, and the other's once that one is
+    let said = app.act("set_setting", &json!({ "name": "chat_list_space", "value": "this" })).unwrap();
+
+    assert!(said.contains("só este espaço"), "{said}");
+    let view = app.act("chats_view", &json!({ "state": "open" })).unwrap();
+
+    assert!(view.contains("Nova") && view.contains("Solta") && !view.contains("Antiga") && !view.contains("INV-163"), "{view}");
+    app.switch_space(&old).unwrap();
+    let view = app.act("chats_view", &json!({ "state": "open" })).unwrap();
+
+    assert!(view.contains("Antiga") && !view.contains("Nova") && !view.contains("Solta"), "{view}");
+    app.act("set_setting", &json!({ "name": "chat_list_space", "value": "all" })).unwrap();
+    let view = app.act("chats_view", &json!({ "state": "open" })).unwrap();
+
+    assert!(view.contains("INV-163:") && view.contains("INV-184:") && view.contains("Nova") && !view.contains("Sem espaço"), "{view}");
+    // with one space, every chat kept without one is its
+    let (mut app, alone) = app_in_folder("historico-um");
+
+    push_chat(&mut app, "Unica");
+    assert!(app.adopt_chats() && app.chats[0].space == "principal");
+    let _ = fs::remove_dir_all(&dir);
+    let _ = fs::remove_dir_all(&alone);
+}
+
+#[test]
+fn a_chat_is_adopted_only_by_the_one_space_that_holds_its_folder() {
+    let (mut app, dir) = app_in_folder("adocao");
+    let root = |name: &str| dir.join(name).to_string_lossy().into_owned();
+
+    ["loja/api", "loja2", "site"].iter().for_each(|folder| fs::create_dir_all(dir.join(folder)).unwrap());
+    let loja = app.create_space("Loja", &root("loja")).unwrap();
+    let loja2 = app.create_space("Loja 2", &root("loja2")).unwrap();
+    // two spaces on the same folder, one of them named with a slash at its end
+    let (_, gone) = (app.create_space("Site", &root("site")).unwrap(), app.create_space("Site de novo", &format!("{}/", root("site"))).unwrap());
+
+    for (name, cwd) in [("Dois", root("loja2")), ("Um", format!("{}/api", root("loja"))), ("Empate", root("site")), ("Vazio", String::new())] {
+        push_chat(&mut app, name);
+        app.chats.last_mut().unwrap().cwd = cwd;
+    }
+
+    // a folder is under a root by its parts, not by its letters: loja2 is not in loja; a tie is no one's
+    assert!(app.adopt_chats());
+    assert_eq!(app.chats.iter().map(|chat| chat.space.as_str()).collect::<Vec<_>>(), [loja2.as_str(), loja.as_str(), "", ""]);
+    // the tie is settled by the canvas that shows the card
+    app.switch_space(&gone).unwrap();
+    app.add_chat_node("empate", None);
+    app.chat_nodes_tick(&Context::default());
+    assert_eq!(app.chats[2].space, gone);
+    // its space removed, the chat is of no space again: adopted by the one left that holds its folder
+    app.remove_space(&gone).unwrap();
+    assert!(app.adopt_chats() && app.chats[2].space == app.space_named("Site").unwrap(), "{:?}", app.chats[2]);
+    // and one whose folder no space holds, by the canvas that shows its card
+    app.chats[3].space = gone.clone();
+    assert!(!app.adopt_chats() && app.chats[3].space == gone);
+    app.add_chat_node("vazio", None);
+    app.chat_nodes_tick(&Context::default());
+    assert_eq!(app.chats[3].space, app.spaces.current);
+
+    // the list of spaces unread (the main one in its place): the chats keep the spaces they name
+    fs::write(dir.join("espacos.json"), "{ não é json").unwrap();
+    let mut unread = DrawingApp { autosave: Some(dir.join("autosave.mago")), chats: app.chats.clone(), ..Default::default() };
+
+    unread.load_spaces();
+    unread.load_autosave();
+    unread.chats.iter_mut().for_each(|chat| chat.cwd.clear());
+    push_chat(&mut unread, "Antiga");
+    unread.add_chat_node("antiga", None);
+    unread.chat_nodes_tick(&Context::default());
+    assert!(unread.spaces.unread && unread.spaces.list.len() == 1 && !unread.adopt_chats());
+
+    assert_eq!(
+        unread.chats.iter().map(|chat| chat.space.clone()).collect::<Vec<_>>(),
+        [loja2, loja, app.chats[2].space.clone(), app.chats[3].space.clone(), String::new()]
+    );
+
     let _ = fs::remove_dir_all(&dir);
 }

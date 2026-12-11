@@ -333,7 +333,7 @@ impl DrawingApp {
             // a button on a row that answers it there (`row_answers`), by its place
             "answer" => {
                 let id = chat()?;
-                let (answers, guarded) = self.row_answers(&id, self.now);
+                let (answers, guarded) = self.row_answers(&id, Some(self.now));
                 let at = args["index"].as_u64().unwrap_or(u64::MAX) as usize;
                 let Some((_, _, answer)) = answers.into_iter().nth(at).filter(|_| !guarded) else { return Ok(String::new()) };
 

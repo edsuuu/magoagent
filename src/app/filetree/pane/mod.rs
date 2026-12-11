@@ -27,6 +27,8 @@ pub(crate) const SEAM: f32 = 1.0;
 const TREE_MIN: f32 = 280.0;
 const EDITOR_MIN: f32 = 240.0;
 const CLOSE_MIN: f32 = 300.0;
+/// The narrowest a node with the pane is resized to, and what a file opening in a narrower one widens it to.
+pub(crate) const SPLIT_MIN: f32 = TREE_MIN + SEAM + EDITOR_MIN;
 
 /// The tree's width in a node `node_w` wide: what was dragged, or all but the default pane, kept
 /// between the narrowest the tree and the pane allow.
@@ -36,9 +38,11 @@ pub(crate) fn tree_width(spec: &FileTreeSpec, node_w: f32) -> f32 {
     raw.min((node_w - EDITOR_MIN - SEAM).max(TREE_MIN)).max(TREE_MIN)
 }
 
-/// The node's tree column and, with the editor shown, its pane (on screen, at zoom `z`).
+/// The node's tree column and, with the editor shown, its pane (on screen, at zoom `z`). A frame that leaves the
+/// pane under half its narrowest (a node saved or resized by a tool so, a docked or enlarged tree zoomed in) keeps the
+/// tree alone: the pane would be a sliver with its buttons over the tree's.
 pub(crate) fn parts(spec: &FileTreeSpec, frame: Rect, z: f32) -> (Rect, Option<Rect>) {
-    if !spec.editor {
+    if !spec.editor || frame.width() / z - TREE_MIN - SEAM < EDITOR_MIN / 2.0 {
         return (frame, None);
     }
 
@@ -242,7 +246,12 @@ impl Editor {
 
     /// Retargets tabs at `from` and every tab below it after a file or folder rename.
     pub(crate) fn rename_path(&mut self, from: &Path, to: &Path) {
-        let retarget = |path: &Path| path.strip_prefix(from).map_or_else(|_| path.to_path_buf(), |suffix| to.join(suffix));
+        let retarget = |path: &Path| match path.strip_prefix(from) {
+            // the renamed file itself: joining nothing would leave a separator after its name, and it could not be saved
+            Ok(below) if below.as_os_str().is_empty() => to.to_path_buf(),
+            Ok(below) => to.join(below),
+            Err(_) => path.to_path_buf(),
+        };
 
         for tab in &mut self.tabs {
             tab.path = retarget(&tab.path);
@@ -329,6 +338,7 @@ pub(crate) enum PaneAct {
 impl DrawingApp {
     /// Shows or hides the editor pane of tree `id`: the node grows by the pane to its right, or shrinks back.
     pub(crate) fn ft_show_editor(&mut self, id: &str, show: bool) {
+        let lifted = self.terminal_elevated.as_deref() == Some(id);
         let Some(element) = self.scene.elements.iter_mut().find(|e| e.id == id) else { return };
         let (Some(spec), ElementKind::Rectangle { width, .. }) = (element.filetree.as_mut(), &mut element.kind) else { return };
 
@@ -336,6 +346,10 @@ impl DrawingApp {
             spec.tree_width = Some(*width);
             *width += EDITOR_W + SEAM;
             spec.editor = true;
+        } else if show && !lifted {
+            // shown already, in a node too narrow to draw it (`parts`): what opens has to be seen. Docked or enlarged,
+            // the width is the screen's
+            *width = width.max(SPLIT_MIN);
         } else if !show && spec.editor {
             *width = tree_width(spec, *width).max(CLOSE_MIN);
             spec.editor = false;

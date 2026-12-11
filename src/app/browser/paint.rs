@@ -95,6 +95,7 @@ impl DrawingApp {
             || self.dialog_open()
             || self.elevated_index().is_some_and(|i| self.scene.elements[i].portal.is_none())
             || self.chat_open
+            || self.changes_is_full()
             || self.floors_ui.fx.engaged
     }
 

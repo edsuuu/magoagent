@@ -86,8 +86,14 @@ pub(crate) fn rollback(text: &str, head: &str, hunk: &Hunk) -> String {
 
 /// `path` as the last commit has it, with LF line ends (None outside git, or for a file it does not have).
 pub(crate) fn head_text(path: &Path) -> Option<String> {
+    rev_text(path, "HEAD")
+}
+
+/// `path` as the revision `rev` (a commit, a branch) has it, with LF line ends (None outside git, or for a file it
+/// does not have there).
+pub(crate) fn rev_text(path: &Path, rev: &str) -> Option<String> {
     let (dir, name) = (path.parent()?, path.file_name()?.to_string_lossy());
-    let text = crate::editor::run_git(dir, &["show", &format!("HEAD:./{name}")]).ok()?;
+    let text = crate::editor::run_git(dir, &["show", &format!("{rev}:./{name}")]).ok()?;
 
     Some(text.replace("\r\n", "\n").trim_start_matches('\u{feff}').to_string())
 }

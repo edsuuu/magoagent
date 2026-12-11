@@ -591,3 +591,45 @@ fn the_pages_of_a_workspace_off_view_are_still_driven() {
     drop(sender);
     assert_eq!(ui.join().unwrap(), ["QA", "QA", "QA navegou"]);
 }
+
+#[test]
+fn fuzz_authorize() {
+    let shared = Mutex::new(Shared::default());
+
+    shared.lock().unwrap().terminal_tokens.insert("terminal-secret".into(), "terminal-a".into());
+
+    crate::tests::fuzz::fuzz("fuzz_authorize", |g| {
+        let mut request = g.value(3);
+
+        if !g.one_in(8) {
+            request = json!({ "cmd": g.text(), "args": g.value(2) });
+
+            if !g.one_in(6) {
+                request["token"] = if g.one_in(3) { g.value(1) } else { g.pick(&["general", "terminal-secret", "terminal-secre", "", "general\0"]).into() };
+            }
+
+            if !g.one_in(3) {
+                request["from"] = if g.one_in(3) { g.value(1) } else { g.pick(&["terminal-a", "terminal-b", ""]).into() };
+            }
+        }
+
+        let (token, from) = (request["token"].as_str().unwrap_or_default().to_string(), request["from"].clone());
+
+        match authorize(&request, &shared, "general") {
+            // the app's own token speaks as whoever it says
+            Ok(allowed) if token == "general" => assert_eq!(allowed, request),
+            // a terminal's speaks only as that terminal, the rest of the request as it came
+            Ok(allowed) => {
+                let mut expected = request.clone();
+
+                expected["from"] = "terminal-a".into();
+                assert!(token == "terminal-secret" && matches!(from.as_str(), None | Some("" | "terminal-a")), "{request}");
+                assert_eq!(allowed, expected);
+            }
+            Err(_) => assert!(
+                token != "general" && (token != "terminal-secret" || from.as_str().is_some_and(|from| !from.is_empty() && from != "terminal-a")),
+                "{request}"
+            ),
+        }
+    });
+}

@@ -123,7 +123,7 @@ impl DrawingApp {
     }
 
     fn entry_snapshot(&self, entry: &Entry) -> EntrySnapshot {
-        let (answers, _) = self.row_answers(&entry.id, self.now);
+        let (answers, _) = self.row_answers(&entry.id, Some(self.now));
 
         EntrySnapshot {
             id: entry.id.clone(),

@@ -400,8 +400,9 @@ impl DrawingApp {
     }
 
     /// The MCP's `demands`: the list, read out loud by the Maestro; with `answer` (allow, deny), the
-    /// answer to `agent`'s permission request; with only `agent`, its last events too.
-    pub(crate) fn act_demands(&mut self, agent: &str, answer: &str, reason: &str) -> Result<String, String> {
+    /// answer to `agent`'s permission request; with `choice`, the option of its question or of its terminal's menu;
+    /// with only `agent`, its last events too.
+    pub(crate) fn act_demands(&mut self, agent: &str, answer: &str, reason: &str, choice: &str) -> Result<String, String> {
         let rows = self.agent_rows();
 
         let id = match agent.trim() {
@@ -425,6 +426,15 @@ impl DrawingApp {
             other => return Err(format!("answer é allow ou deny, não {other}.")),
         }
 
+        let pending = self.pending(None);
+
+        if !choice.trim().is_empty() {
+            let only = || if let [agent] = &pending[..] { Some(agent.id.clone()) } else { None };
+            let id = id.or_else(only).ok_or("Diga de qual agente é a pergunta (agent).")?;
+
+            return self.answer_choice(&id, choice);
+        }
+
         let demands = self.demands();
 
         let mut out = match demands.len() {
@@ -436,12 +446,16 @@ impl DrawingApp {
         for (i, d) in demands.iter().enumerate() {
             let when = d.waited.map(|w| format!(" ({})", ago(w))).unwrap_or_default();
 
+            let choices = pending.iter().find(|agent| agent.id == d.id).map(|agent| agent.choices()).filter(|choices| !choices.is_empty());
+
             let answer = if d.answerable {
-                " [responda com answer allow ou deny]"
+                " [responda com answer allow ou deny]".to_string()
+            } else if let Some(choices) = choices {
+                format!(" [responda com choice: {choices}]")
             } else if d.kind == DemandKind::Permission {
-                " [responda no terminal dele]"
+                " [responda no terminal dele]".to_string()
             } else {
-                ""
+                String::new()
             };
 
             out += &format!("\n{}. {} — {}{when}{answer}", i + 1, d.name, d.what);
@@ -624,15 +638,15 @@ mod tests {
         assert_eq!(d.points, ["comando destrutivo: apaga em massa (rm -rf)"]);
         assert_eq!(app.agent_events.back().map(|e| (e.kind, e.session.as_str())), Some((EventKind::Permission, "s1")));
         assert!(app.demand_line().unwrap().starts_with("1 demanda · Revisor pede permissão"));
-        let list = app.act_demands("", "", "").unwrap();
+        let list = app.act_demands("", "", "", "").unwrap();
 
         assert!(list.contains("Revisor — pede permissão") && list.contains("Atenção: comando destrutivo"), "{list}");
         // the answer goes to the waiting hook, once
-        assert!(app.act_demands("revisor", "deny", "não apague").unwrap().contains("negado"));
+        assert!(app.act_demands("revisor", "deny", "não apague", "").unwrap().contains("negado"));
         let said: Value = serde_json::from_str(&answer.recv().unwrap().unwrap()).unwrap();
 
         assert_eq!(said["hookSpecificOutput"]["decision"]["behavior"], "deny");
-        assert!(app.act_demands("Revisor", "allow", "").is_err(), "nothing left to answer");
+        assert!(app.act_demands("Revisor", "allow", "", "").is_err(), "nothing left to answer");
         let left = app.demands();
 
         assert_eq!((left.len(), left[0].kind, left[0].answerable), (1, DemandKind::Ended, false), "answered; its shell isn't running: ended");
@@ -647,6 +661,6 @@ mod tests {
         app.terminal_unread.insert(id.clone());
         app.agent_event(&id, EventKind::Finished, "terminou");
         assert_eq!(app.demands()[0].kind, DemandKind::Finished);
-        assert!(app.act_demands("", "maybe", "").is_err());
+        assert!(app.act_demands("", "maybe", "", "").is_err());
     }
 }

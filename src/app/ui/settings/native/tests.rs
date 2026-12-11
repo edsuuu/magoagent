@@ -130,7 +130,7 @@ fn the_mcp_is_under_integracoes_with_a_row_per_agent() {
 fn the_skills_read_show_as_rows() {
     let app = app_on("Skills");
 
-    *SKILLS.lock().unwrap() = Some(vec![Skill { name: "estilo".into(), description: "O seu estilo.".into() }]);
+    *SKILLS.lock().unwrap() = Some(vec![Skill { name: "estilo".into(), description: "O seu estilo.".into(), on: true }]);
     let snapshot = app.settings_snapshot(app.settings_tab);
     let found = snapshot.groups[1].items.iter().any(|item| item.kind == "info" && item.label == "estilo" && item.hint == "O seu estilo.");
 

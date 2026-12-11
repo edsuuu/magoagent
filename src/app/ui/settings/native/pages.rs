@@ -21,7 +21,13 @@ impl DrawingApp {
                 "APARÊNCIA",
                 vec![
                     choice("theme", "Tema", "Sistema segue o do seu sistema operacional.", &["Sistema", "Claro", "Escuro"], theme),
-                    select("language", "Idioma", "A Luna fala no idioma em que você fala com ela; aqui você fixa um.", &settings::LANGUAGES, prefs.language),
+                    select(
+                        "language",
+                        t("ajustes-idioma"),
+                        t("ajustes-idioma-dica"),
+                        &[t("idioma-automatico"), t("idioma-portugues"), t("idioma-ingles")],
+                        prefs.language,
+                    ),
                     choice(
                         "frame_rate",
                         "Quadros por segundo",

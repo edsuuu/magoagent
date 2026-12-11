@@ -6,7 +6,7 @@
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi" xmlns:util="http://schemas.microsoft.com/wix/UtilExtension">
   <Product Id="*" Name="MagoAgent" Language="1046" Codepage="1252" Version="$(var.Version)" Manufacturer="edsuuu"
            UpgradeCode="7fdfda60-a14a-44bb-9f0d-609f4ba31ad3">
-    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="x64"
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perMachine" Platform="$(sys.BUILDARCH)"
              Description="MagoAgent $(var.Version)" Languages="1046" SummaryCodepage="1252" />
     <MajorUpgrade DowngradeErrorMessage="Já há uma versão mais nova do MagoAgent instalada." />
     <MediaTemplate EmbedCab="yes" />

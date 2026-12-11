@@ -393,6 +393,7 @@ impl DrawingApp {
     /// ⌘2: the canvas itself; an enlarged IDE goes back to its card.
     pub(crate) fn show_canvas(&mut self) {
         self.chat_open = false;
+        self.uncover_canvas();
 
         if self.terminal_elevated.as_ref().is_some_and(|id| self.scene.elements.iter().any(|e| &e.id == id && e.filetree.is_some())) {
             self.set_elevated(None);
@@ -458,7 +459,14 @@ impl DrawingApp {
             return;
         }
 
-        let Some(i) = self.scene.elements.iter().position(|e| e.id == id) else { return };
+        let Some(i) = self.scene.elements.iter().position(|e| e.id == id) else {
+            // a chat with no card on this canvas: its conversation
+            if self.is_chat(id) {
+                self.chat_on(id);
+            }
+
+            return;
+        };
 
         self.glide_to(element_bounds(&self.scene.elements[i]).center());
         self.selected = vec![i];

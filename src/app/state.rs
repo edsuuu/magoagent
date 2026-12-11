@@ -185,6 +185,13 @@ pub(crate) struct DrawingApp {
     pub(crate) autosave: Option<PathBuf>,
     /// The thread that writes the autosave off the UI thread (started with the first write).
     pub(crate) autosave_writer: Option<crate::app::system::files::AutosaveWriter>,
+    /// The history of the drawing as Ajustes › Dados shows it: whose it is, when it was listed (`now`) and each
+    /// version's time (ms since 1970) and size (`history_list`).
+    pub(crate) history_shown: Option<(PathBuf, f64, Vec<(u64, u64)>)>,
+    /// When Restaurar esta versão was last clicked (`now`): the list moves under the pointer, so the next click waits.
+    pub(crate) history_restored: f64,
+    /// Since when (`now`) the writer has been refusing the autosave, for the warning (`finish_autosave`).
+    pub(crate) autosave_refused: Option<f64>,
     /// Scene as last read from / written to the shared file, for merging outside edits.
     pub(crate) synced: Scene,
     pub(crate) synced_stamp: Option<SystemTime>,
@@ -247,6 +254,8 @@ pub(crate) struct DrawingApp {
     pub(crate) maestro_note: Option<chat::code_comment::Note>,
     /// The agents installed here and when that was looked up (`installed_agents`).
     pub(crate) chat_installed: Option<(f64, Vec<Preset>)>,
+    /// "Configurar um agente", shown when none is installed (ui/setup.rs).
+    pub(crate) setup: crate::app::ui::setup::Setup,
     /// The chats' titles Haiku wrote, waiting to be put on them (chat/direct/title.rs).
     pub(crate) chat_titles: chat::direct::ChatTitles,
     /// The direct chats (chat/direct.rs), the answers being written, and the form of a new one.

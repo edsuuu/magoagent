@@ -6,6 +6,7 @@
 use crate::app::chat::composer::Hints;
 use crate::app::chat::list::{AMBER, CROSS, Look, clipped, glyph, quote_into};
 use crate::app::chat::mini_agents::pressable;
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::ui::agents::{AgentRow, AgentState};
 use crate::prelude::*;
 
@@ -650,6 +651,13 @@ impl DrawingApp {
                 let top = ui.cursor().top();
 
                 ui.add_space(6.0);
+
+                // the plan in what the box and the work band leave of the panel (chat/todos.rs)
+                let rows = todo_rows(body.height() - if working_now(row) { 166.0 } else { 104.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working_now(row), rows, look, time) {
+                    ui.add_space(6.0);
+                }
 
                 if working_now(row) {
                     interrupt |= self.work_band(ui, row, transcript, look, true, time);

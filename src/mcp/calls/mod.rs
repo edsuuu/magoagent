@@ -220,7 +220,8 @@ pub(crate) fn scene_lock_within(scene: &std::path::Path, wait: std::time::Durati
             return Err("a cena está ocupada por outro agente; tente de novo".into());
         }
 
-        let stale = modified(&lock).and_then(|time| time.elapsed().ok()).is_some_and(|age| age > std::time::Duration::from_secs(10));
+        // one dated in the future (a clock set back since) is as dead as an old one
+        let stale = modified(&lock).is_some_and(|time| time.elapsed().unwrap_or_else(|ahead| ahead.duration()) > std::time::Duration::from_secs(10));
 
         if stale {
             let _ = fs::remove_file(&lock);
@@ -234,6 +235,28 @@ pub(crate) fn scene_lock_within(scene: &std::path::Path, wait: std::time::Durati
 
 pub(crate) fn scene_lock(scene: &std::path::Path) -> Result<SceneLock, String> {
     scene_lock_within(scene, std::time::Duration::from_secs(5))
+}
+
+/// An unreadable drawing is set aside, never drawn over, and the call fails saying so (`error` is why it did not
+/// read); the next call reads what is there then. With no app open on it the last good version of its history goes
+/// back to the disk; an open app writes its own drawing back, which is newer. The caller holds the scene's lock.
+pub(crate) fn recover_scene(path: &std::path::Path, error: &str) -> String {
+    let kept = match set_aside(path) {
+        Ok(kept) => kept,
+        Err(io) => return format!("o desenho está ilegível ({error}) e não pôde ser guardado: {io}"),
+    };
+
+    let open = crate::mcp::bridge::endpoint_path().is_some_and(|endpoint| crate::mcp::bridge::app_open(&endpoint));
+    let recovered = if open { None } else { last_good(path).filter(|(_, scene)| write_scene_file(path, scene).is_ok()) };
+
+    match recovered {
+        Some((at, _)) => format!(
+            "o desenho estava ilegível ({error}); recuperei a versão de {}; o ilegível ficou em {}; tente de novo",
+            crate::app::system::files::version_label(at),
+            kept.display()
+        ),
+        None => format!("o desenho estava ilegível ({error}) e foi guardado em {}; tente de novo", kept.display()),
+    }
 }
 
 pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value, String>) -> Result<Value, String> {
@@ -250,9 +273,14 @@ pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value
         // set aside, not drawn over; the next call starts fresh, or finds the drawing an open app
         // wrote back meanwhile
         Err(SceneError::Unreadable(error)) => {
-            let kept = set_aside(&path).map_err(|io| format!("o desenho está ilegível ({error}) e não pôde ser guardado: {io}"))?;
+            // a reader holds no lock yet; and under it the file is read again: another agent may have dealt with it
+            // meanwhile, and the good drawing in its place is not to be set aside
+            let _held = if write { None } else { Some(scene_lock(&path)?) };
 
-            return Err(format!("o desenho estava ilegível ({error}) e foi guardado em {}; tente de novo", kept.display()));
+            return Err(match read_scene_file(&path) {
+                Err(SceneError::Unreadable(error)) => recover_scene(&path, &error),
+                _ => format!("o desenho estava ilegível ({error}); tente de novo"),
+            });
         }
         Err(error) => return Err(error.to_string()),
     };
@@ -264,7 +292,13 @@ pub(crate) fn with_scene(write: bool, f: impl FnOnce(&mut Scene) -> Result<Value
         scene.agent_terminal = caller_id();
         resolve_bindings(&mut scene.elements);
         recenter_labels(&mut scene.elements);
+        // whatever a tool put there: an infinity saved is a `null` no build reads back
+        scene.elements.iter_mut().for_each(Element::keep_finite);
         write_scene_file(&path, &scene).map_err(|e| format!("não foi possível salvar: {e}"))?;
+
+        if !scene.elements.is_empty() {
+            keep_version(&path, HISTORY_EVERY);
+        }
     }
 
     Ok(result)
