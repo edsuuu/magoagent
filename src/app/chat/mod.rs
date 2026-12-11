@@ -28,6 +28,8 @@ pub(crate) mod mini;
 pub(crate) mod mini_agents;
 pub(crate) mod mini_window;
 pub(crate) mod moving;
+#[cfg(target_os = "macos")]
+pub(crate) mod native;
 pub(crate) mod node;
 pub(crate) mod node_ui;
 pub(crate) mod queue;
@@ -54,6 +56,12 @@ use crate::transcript::{ChatItem, Transcript, claude_dir};
 
 impl DrawingApp {
     pub(crate) fn chat_screen(&mut self, ctx: &Context) {
+        // on the Mac with the chat in SwiftUI (chat/native.rs) egui draws none of it
+        #[cfg(target_os = "macos")]
+        if crate::app::native::enabled("chat") {
+            return;
+        }
+
         if !self.chat_open {
             return;
         }
@@ -202,6 +210,8 @@ impl DrawingApp {
             // on the Mac Ajustes and Voltar ao canvas sit on the top row, past the window buttons: with the list folded the
             // header starts after them
             let header = if TITLE_BAR == 0.0 { main.with_min_x(main.left().max(self.top_button(1).right() + pad)) } else { main };
+            // and it ends before the panel buttons of that row (Dúvidas)
+            let header = header.with_max_x(header.right().min(ctx.content_rect().right() - self.chat_top_buttons() - 8.0));
             let head = self.chat_header(ui, header, row, &look, narrow, talks, time, &mut act, &mut search);
             let query = search.as_deref().map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
             // the conversation takes the screen, a gutter of 32 at each side, up to 1100 wide

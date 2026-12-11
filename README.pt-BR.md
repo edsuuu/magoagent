@@ -28,7 +28,6 @@ Claude Code, Codex e qualquer CLI, lado a lado. Nativo em Rust, para Windows, ma
 
 ![O canvas infinito do MagoAgent: um terminal que rege o time, ligado ao plano da sprint e a dois agentes](docs/canvas.png)
 
-> **Alpha:** o MagoAgent muda rápido e ainda pode quebrar. Guarde uma cópia do que importa.
 
 ## O que é o MagoAgent?
 

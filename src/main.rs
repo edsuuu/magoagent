@@ -193,6 +193,10 @@ fn main() -> eframe::Result {
             #[cfg(target_os = "macos")]
             remember_window(cc);
 
+            // the areas SwiftUI draws (MAGOAGENT_SWIFTUI; docs/swiftui.md)
+            #[cfg(target_os = "macos")]
+            app::native::start(&cc.egui_ctx);
+
             let mut app =
                 DrawingApp { autosave: autosave_path(), script: Script::from_env(), perf: app::system::script::Perf::from_env(), ..Default::default() };
 
@@ -313,6 +317,50 @@ fn remember_window(cc: &eframe::CreationContext) {
     let view: &objc2_app_kit::NSView = unsafe { handle.ns_view.cast().as_ref() };
 
     WINDOW.with(|w| *w.borrow_mut() = view.window());
+}
+
+#[cfg(target_os = "macos")]
+thread_local! {
+    /// The shell's window while this one is back over it (`step_aside_window`): the keys go back to it after.
+    static SHELL: std::cell::RefCell<Option<objc2::rc::Retained<objc2_app_kit::NSWindow>>> = Default::default();
+}
+
+/// The native shell (SwiftUI) takes the window's place: this one stays ordered in but see-through, deaf to the mouse and
+/// out of the Window menu, so eframe keeps painting at the full rate (a hidden window paints once in 400 ms and the core
+/// that ticks here would crawl). Back (`aside` false, Ajustes is egui's), it takes the shell's window's place and the
+/// keys, which go back to that window when it steps aside again. False while the window is not known yet.
+#[cfg(target_os = "macos")]
+pub(crate) fn step_aside_window(aside: bool) -> bool {
+    WINDOW.with(|w| {
+        let Some(window) = &*w.borrow() else { return false };
+
+        window.setAlphaValue(if aside { 0.0 } else { 1.0 });
+        window.setIgnoresMouseEvents(aside);
+        window.setHasShadow(!aside);
+        window.setExcludedFromWindowsMenu(aside);
+
+        if aside {
+            if let Some(shell) = SHELL.take() {
+                // where this one was moved or sized to while over it
+                shell.setFrame_display(window.frame(), true);
+                shell.makeKeyAndOrderFront(None);
+            }
+        } else if let Some(mtm) = objc2::MainThreadMarker::new() {
+            let app = objc2_app_kit::NSApplication::sharedApplication(mtm);
+            // the shell's own window: one that can be the main one, never a panel (the island takes the keys too, and its frame is
+            // not the app's); looked up by kind and not as the key window, which there is none of with the app in the background
+            let shell = app.windows().iter().find(|shell| shell != window && shell.isVisible() && shell.canBecomeMainWindow());
+
+            if let Some(shell) = &shell {
+                window.setFrame_display(shell.frame(), true);
+            }
+
+            window.makeKeyAndOrderFront(None);
+            SHELL.set(shell);
+        }
+
+        true
+    })
 }
 
 /// Centers the close / minimize / zoom buttons `center` points below the window top, like

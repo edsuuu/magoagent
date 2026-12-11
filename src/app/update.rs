@@ -70,6 +70,9 @@ impl eframe::App for DrawingApp {
         self.save_on_exit();
         crate::mcp::bridge::remove_hook_endpoint();
 
+        #[cfg(target_os = "macos")]
+        crate::app::native::stop();
+
         // Linux: the pages' X11 windows live inside the app's; they go first, so GTK never draws in a window that is gone
         #[cfg(target_os = "linux")]
         if !self.portals.is_empty() {
@@ -109,6 +112,9 @@ impl eframe::App for DrawingApp {
         let _ = frame;
 
         self.background_window(ctx);
+
+        #[cfg(target_os = "macos")]
+        self.native_tick();
 
         if ctx.input(|i| i.viewport().visible()) != Some(false) {
             self.hidden_paint = None;
@@ -336,6 +342,17 @@ impl eframe::App for DrawingApp {
             self.caption_hooked = crate::app::ui::titlebar::native_caption::install(&*frame);
         }
 
+        #[cfg(target_os = "macos")]
+        if crate::app::browser::pages_in_swift() {
+            // the pages go into SwiftUI's canvas, and wait while it is off screen (browser/native.rs)
+            if let Some(host) = crate::app::browser::page_host() {
+                self.sync_portals(&host, &ctx);
+            }
+        } else {
+            self.sync_portals(&*frame, &ctx);
+        }
+
+        #[cfg(not(target_os = "macos"))]
         self.sync_portals(&*frame, &ctx);
 
         #[cfg(not(target_os = "linux"))]

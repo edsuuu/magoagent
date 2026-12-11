@@ -48,7 +48,7 @@ impl CommandState {
         }
     }
 
-    fn color(self) -> Color32 {
+    pub(crate) fn color(self) -> Color32 {
         match self {
             CommandState::Running => PRIMARY,
             CommandState::Done => Color32::from_rgb(0x2f, 0x9e, 0x44),

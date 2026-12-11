@@ -112,6 +112,16 @@ impl DrawingApp {
         self.changes_take_keys();
     }
 
+    /// A panel button's badge: Alterações' changed files, the questions with no answer, the terminals in Comandos.
+    pub(crate) fn pane_badge(&self, pane: Pane) -> usize {
+        match pane {
+            Pane::Changes => self.changed_file_count(),
+            Pane::Doubts => self.pending_count(),
+            Pane::Commands => self.docked_ids().len(),
+            Pane::QuickNote | Pane::Performance => 0,
+        }
+    }
+
     /// The title bar's buttons, right to left from `right`, each with its badge; a click
     /// opens or closes its panel. Over the chat, only Dúvidas'.
     pub(crate) fn pane_buttons(&mut self, ui: &mut egui::Ui) {
@@ -126,12 +136,7 @@ impl DrawingApp {
         let ink = glass_ink(dark);
         let p = ui.painter().clone();
 
-        let counts = PANES.map(|(pane, ..)| match pane {
-            Pane::Changes => self.changed_file_count(),
-            Pane::Doubts => self.pending_count(),
-            Pane::Commands => self.docked_ids().len(),
-            Pane::QuickNote | Pane::Performance => 0,
-        });
+        let counts = PANES.map(|(pane, ..)| self.pane_badge(pane));
 
         for (k, (pane, _, name, icon)) in PANES.into_iter().enumerate() {
             // over the chat only Dúvidas
@@ -166,6 +171,17 @@ impl DrawingApp {
                 self.toggle_pane(pane);
             }
         }
+    }
+
+    /// On the Mac, how far in from the window's right edge the panel buttons over the chat reach (0 with none): they sit on
+    /// the chat's header row, which ends before them.
+    pub(crate) fn chat_top_buttons(&self) -> f32 {
+        if TITLE_BAR > 0.0 || self.welcome.is_some() {
+            return 0.0;
+        }
+
+        // in a window 0 wide a button's left is minus its distance from the right edge
+        PANES.iter().enumerate().filter(|(_, pane)| pane.0.over_chat()).map(|(k, _)| -self.pane_button(0.0, k).left()).fold(0.0, f32::max)
     }
 
     /// Alterações is open over the whole canvas, not in the panel.

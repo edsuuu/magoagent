@@ -621,11 +621,12 @@ fn the_header_has_no_abrir_em_miniatura() {
 
     chat_frame(&mut app, &ctx, size, vec![]);
     chat_frame(&mut app, &ctx, size, vec![]);
-    // the header's last button, at its right end
-    let at = Pos2::new(size.x - 16.0 - 16.0, TOP_ROW.max(TITLE_BAR) + 27.0);
+    // the header's last button, at its right end: 16 in from the edge, or 8 before the panel buttons of the Mac's top row
+    let end = (size.x - 16.0).min(size.x - app.chat_top_buttons() - 8.0);
+    let at = Pos2::new(end - 16.0, TOP_ROW.max(TITLE_BAR) + 27.0);
     let texts = chat_frame(&mut app, &ctx, size, vec![]);
 
-    assert!(painted(&texts, "Ver no canvas").is_some_and(|rect| rect.right() > size.x - 60.0), "Ver no canvas is the last button");
+    assert!(painted(&texts, "Ver no canvas").is_some_and(|rect| rect.right() > end - 44.0 && rect.right() < end), "Ver no canvas is the last button");
     click(&mut app, &ctx, size, at);
     assert!(!app.mini.open, "no panel over the canvas");
 }

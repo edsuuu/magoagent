@@ -66,6 +66,15 @@ impl DrawingApp {
             ("island_compact_after", seconds) if ["15", "30", "60", "300", "0"].contains(&seconds) => {
                 self.prefs.island_compact_after = seconds.parse().unwrap_or(60)
             }
+            ("island_tabs", list) => {
+                let names: Vec<String> = list.split(',').map(|name| name.trim().to_lowercase()).filter(|name| !name.is_empty()).collect();
+
+                if let Some(unknown) = names.iter().find(|name| !ISLAND_TABS.contains(&name.as_str())) {
+                    return Err(format!("Aba desconhecida: {unknown}. Há: {}.", ISLAND_TABS.join(", ")));
+                }
+
+                self.prefs.island_tabs = names;
+            }
             ("island_color", color) if parse_island_color(color).is_some() => self.prefs.island_color = parse_island_color(color).unwrap_or([0, 0, 0]),
             (name, value) if name.starts_with("shortcut_") => return self.act_shortcut(&name["shortcut_".len()..], value),
             ("avatar_follow", "on" | "ligado") => self.avatar_track_window(true),

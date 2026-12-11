@@ -28,6 +28,7 @@ src/
     maestro/     o Maestro: recrutar, linha do tempo, demandas, eventos dos hooks, fichário, skills, worktrees, avatar
     voice/       a chamada e o ditado: orbe, popup, o som do Codex (page)
     island/      a ilha: pílula fixa no topo da tela (janela própria por cima de tudo) com o resumo dos agentes, perguntas pendentes, voz e chat novo em espaço próprio (`Prefs.island`)
+    native/      só macOS: a ponte com a interface SwiftUI (macos/MagoUI), área por área (`MAGOAGENT_SWIFTUI`; docs/swiftui.md)
     integrations/ Ajustes › Integrações: um arquivo por serviço de fora mostrado na ilha (GitHub, Spotify, Hermes Agent); http (curl, segredos pelo stdin)
     notes/       notas adesivas e o fichário em pilha; groups/ (grupos com quadro); floors/ (andares); workspaces/ (espaços)
     tasks/       tarefas pedidas aos agentes (`tarefas.json`); doubts/ (dúvidas dos agentes para a pessoa, `duvidas.json`,
@@ -55,6 +56,8 @@ src/
 locales/         os textos da interface, um `main.ftl` por idioma (pt-BR e en), embutidos no executável
 assets/          fontes (mão = Excalifont do Excalidraw, interface = Assistant; licenças OFL; o negrito das notas = Hack
                  Bold, MIT), editor-icons/ (JetBrains, Apache 2.0, com NOTICE), mascot/, ícones do app
+macos/MagoUI/     a interface SwiftUI do macOS (pacote SwiftPM, biblioteca estática que o build.rs compila e liga), uma pasta
+                 por área em Sources/MagoUI/ (Bridge/ é a ponte); o contrato está em docs/swiftui.md
 installer/       MSI do Windows (WiX 3: build-msi.sh, magoagent.wxs)
 docs/            imagens do README e o exemplo arquitetura.mago
 build-macos-app.sh  gera MagoAgent.app (bundle com.edsuuu.magoagent)
@@ -143,7 +146,8 @@ MAGOAGENT_SCENE=/tmp/teste.mago MAGOAGENT_SCRIPT="size 1440 900; wait 2000; clic
 - A cena de teste leva junto preferências, chats, conexões e `recuperados`; o resto (projetos, memória do Maestro,
   modelos de voz) continua na pasta de dados real. Com o roteiro o app não baixa a voz.
 - `shot` só tem o que o egui desenha; páginas do navegador (nativas) não aparecem. `shot-ilha arquivo.png` salva a
-  janela da ilha, só enquanto ela se desenha sozinha (em repouso, `island/replay.rs`).
+  janela da ilha, só enquanto ela se desenha sozinha (em repouso, `island/replay.rs`). Com o SwiftUI (macOS,
+  `MAGOAGENT_SWIFTUI`), cada janela dele sai ao lado do `shot`, `<shot>-swift-<n>.png`.
 - No Windows as teclas injetadas de fora não chegam ao app (o mouse chega): teclas vão pelo roteiro.
 - `MAGOAGENT_NO_AGENTS` (só junto de `MAGOAGENT_SCENE`) faz o app não achar nenhum agente, para ver o "Configurar um
   agente" (`ui/setup.rs`): `1` vale a execução toda; o caminho de um arquivo vale enquanto o arquivo existir.

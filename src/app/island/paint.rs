@@ -48,6 +48,8 @@ pub(super) struct View {
     /// The asks behind the one shown.
     pub(super) queued: usize,
     pub(super) tab: Tab,
+    /// The order of the header's tabs (`Prefs.island_tabs`).
+    pub(super) tab_order: Vec<String>,
     pub(super) voice_on: bool,
     pub(super) voice_state: VoiceState,
     pub(super) mic: f32,
@@ -279,6 +281,7 @@ impl DrawingApp {
             queued: asks.len().saturating_sub(1),
             asks: asks.into_iter().take(1).collect(),
             tab: island.tab,
+            tab_order: self.prefs.island_tabs.clone(),
             voice_on: self.voice.on,
             voice_state: self.voice.state,
             mic: f32::from_bits(self.voice.shared.level.load(Ordering::Relaxed)).min(1.0),
@@ -631,7 +634,7 @@ impl DrawingApp {
     fn island_header(&self, ui: &mut egui::Ui, rect: Rect, view: &View, out: &mut Out, time: f64) {
         let center_y = rect.top() + HEADER_MID;
         let pinned = !view.asks.is_empty();
-        let tabs = header_tabs(&view.lines);
+        let tabs = header_tabs(&view.lines, &view.tab_order);
         let count = tabs.len();
 
         for (index, (tab, icon, size, tip)) in tabs.into_iter().enumerate() {
@@ -846,10 +849,22 @@ impl DrawingApp {
 pub(super) const PILL_H: f32 = 28.0;
 const PILL_MINI: f32 = 24.0;
 
+pub(crate) fn tab_name(tab: Tab) -> &'static str {
+    match tab {
+        Tab::Home => "home",
+        Tab::Chats => "chats",
+        Tab::Chat => "chat",
+        Tab::New => "new",
+        Tab::GitHub => "github",
+        Tab::Music => "music",
+    }
+}
+
 /// One pill of the grid: its mini wizard and its name. The pointer over it only lights it in its
 /// colour; a click puts its agent in the card at the left, where Abrir and Conversar are.
-/// The tabs of the header, in order: GitHub's and Spotify's only while their integration is on (its pill is there).
-pub(super) fn header_tabs(lines: &[Line]) -> Vec<(Tab, crate::editor::icons::Svg, f32, &'static str)> {
+/// The tabs of the header in the person's `order` (Ajustes › Ilha, `Prefs.island_tabs`; one it does not name keeps its
+/// default place after the named ones): GitHub's and Spotify's only while their integration is on (its pill is there).
+pub(super) fn header_tabs(lines: &[Line], order: &[String]) -> Vec<(Tab, crate::editor::icons::Svg, f32, &'static str)> {
     let on = |name: &str| lines.iter().any(|line| line.id.strip_prefix(crate::app::integrations::ITEM_PREFIX) == Some(name));
 
     let mut tabs = vec![
@@ -867,6 +882,7 @@ pub(super) fn header_tabs(lines: &[Line]) -> Vec<(Tab, crate::editor::icons::Svg
     }
 
     tabs.push((Tab::New, icons::PLUS, 16.0, "Chat novo num espaço novo"));
+    tabs.sort_by_key(|(tab, ..)| order.iter().position(|name| name == tab_name(*tab)).unwrap_or(usize::MAX));
     tabs
 }
 

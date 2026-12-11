@@ -15,6 +15,8 @@ pub(crate) mod integrations;
 pub(crate) mod island;
 pub(crate) mod maestro;
 pub(crate) mod mascot;
+#[cfg(target_os = "macos")]
+pub(crate) mod native;
 pub(crate) use mascot::mago::{MagoState, paint_agent_mago};
 pub(crate) mod notes;
 pub(crate) mod panes;

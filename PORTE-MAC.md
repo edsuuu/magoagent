@@ -1,5 +1,8 @@
 # PORTE-MAC: levar o MagoAgent para o macOS (Rust + objc2)
 
+> **Superado.** O Mac passou a ter interface em SwiftUI sobre o núcleo em Rust: veja [docs/swiftui.md](docs/swiftui.md).
+> A decisão "nada de SwiftUI" abaixo não vale mais; o resto fica só como histórico.
+
 Prompt para o agente que vai fazer o porte. Leia também `AGENTS.md` e `CLAUDE.md` na raiz. Os `arquivo:linha` abaixo
 foram conferidos no código do ramo `porte-referencia`; se o código andou, procure o trecho pelo texto citado.
 

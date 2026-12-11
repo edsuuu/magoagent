@@ -5,8 +5,10 @@
 //!   type texto · key J cmd shift alt · hold cmd (the clicks after it are Ctrl+clicks; `hold` alone lets go) · paste /imagem.png
 //!   drop x y /arquivo · scroll x y dy dx · pinch x y fator · wait ms · shot /caminho.png · shot-ilha /caminho.png
 //!   size w h · minimize · blur (the window loses the keys, as when another program comes in front) · focus · quit
+//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift type texto · swift key escape|return (macOS: the
+//!   SwiftUI main window's own mouse and keys, `MagoStore.drive`)
 //! They go in through raw input, the same path as a real mouse. `shot` saves what egui drew;
-//! native web pages are not in it (macOS and Linux save each page beside it, `<shot>-<id>.png`). `shot-ilha` saves the
+//! native web pages are not in it (macOS and Linux save each page beside it, `<shot>-<id>.png`; the SwiftUI windows too). `shot-ilha` saves the
 //! island's window, only while it draws itself (`island/replay.rs`: eframe takes no picture of it otherwise). A `wait`
 //! lets the app idle as it would, so MAGOAGENT_PERF (`Perf`) measures it.
 
@@ -27,6 +29,10 @@ pub(crate) struct Script {
     /// The path of the last `shot`, so the app also saves the native pages next to it (macOS, Linux).
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pages: Option<String>,
+    /// The window stepped aside (`crate::step_aside_window`): a test run never shows over the person's work, its
+    /// `shot`s still come out.
+    #[cfg(target_os = "macos")]
+    aside: bool,
 }
 
 /// The frames painted in a stretch of time and the CPU they took, in ms: MAGOAGENT_PERF's line and the Desempenho
@@ -128,6 +134,8 @@ impl Script {
             away: false,
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             pages: None,
+            #[cfg(target_os = "macos")]
+            aside: false,
         }
     }
 
@@ -135,6 +143,11 @@ impl Script {
     /// frames, as a hand would.
     pub(crate) fn feed(&mut self, ctx: &Context, raw: &mut egui::RawInput) {
         let now = raw.time.unwrap_or(0.0);
+
+        #[cfg(target_os = "macos")]
+        if !self.aside {
+            self.aside = crate::step_aside_window(true);
+        }
 
         if self.held != Modifiers::NONE {
             raw.events.push(egui::Event::ModifiersChanged(self.held));
@@ -295,6 +308,10 @@ impl Script {
                     self.pages = Some(path.clone());
                 }
 
+                // the SwiftUI windows draw themselves beside it, `<shot>-swift-<n>.png`
+                #[cfg(target_os = "macos")]
+                crate::app::native::publish("shot", &path);
+
                 shooting.store(true, Ordering::Relaxed);
 
                 ctx.request_screenshot(move |image| {
@@ -339,6 +356,8 @@ impl Script {
                 ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
             }
             ["quit"] => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            #[cfg(target_os = "macos")]
+            ["swift", ..] => crate::app::native::script_step(step["swift".len()..].trim()),
             _ => eprintln!("roteiro: passo desconhecido: {step}"),
         }
     }

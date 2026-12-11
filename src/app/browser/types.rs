@@ -110,6 +110,11 @@ pub(super) fn display_url(url: &str) -> &str {
 
 /// Opens an address in the system's browser, or a folder in the file manager.
 pub(crate) fn open_external(url: &str) {
+    // `open ""` opens Finder; and a test never opens anything on the machine it runs on
+    if url.is_empty() || cfg!(test) {
+        return;
+    }
+
     #[cfg(windows)]
     {
         // straight to the shell: `cmd /c start` parsed the address a second time
