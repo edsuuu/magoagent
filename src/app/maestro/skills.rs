@@ -133,6 +133,25 @@ pub(crate) fn set_on(path: &Path, name: &str, on: bool) -> Result<(), String> {
     fs::rename(&from, &to).map_err(|error| format!("Não deu para mudar a skill {name}: {error}"))
 }
 
+impl DrawingApp {
+    /// A skill turned on or off had its file renamed (`set_on`): the editors holding it follow, or their next save
+    /// would write the old name again, which turns a skill back on.
+    pub(crate) fn skill_turned(&mut self, path: &Path, name: &str, on: bool) {
+        let folder = path.join("skills").join(name);
+        let (from, to) = if on { (OFF, ON) } else { (ON, OFF) };
+        let (from, to) = (folder.join(from), folder.join(to));
+
+        // already as asked, nothing was renamed: a tab on the other file is that file's
+        if from.exists() || !to.exists() {
+            return;
+        }
+
+        for editor in self.filetrees.editors.values_mut() {
+            editor.rename_path(&from, &to);
+        }
+    }
+}
+
 /// A name a skill can be made with: `a-z`, `0-9` and `-` (not at either end), up to `NAME` long, and none of the
 /// names Windows keeps for its devices. No dot, slash or backslash gets through, so `skills/<name>` is always a
 /// folder right inside `skills/`.
@@ -152,9 +171,23 @@ fn valid_name(name: &str) -> Result<(), String> {
 }
 
 /// A character a description can't have: a control one (a line break too) or one nobody sees on screen (zero
-/// width, direction marks and overrides, line and paragraph separators, the byte order mark).
+/// width, joiners, direction marks and overrides, invisible operators, line and paragraph separators, variation
+/// selectors but the emoji's, the byte order mark, and the tag characters, which spell words an agent reads and a
+/// person doesn't see).
 fn hidden(character: char) -> bool {
-    let unseen = ['\u{200B}'..='\u{200F}', '\u{202A}'..='\u{202E}', '\u{2028}'..='\u{2029}', '\u{2066}'..='\u{2069}', '\u{FEFF}'..='\u{FEFF}'];
+    let unseen = [
+        '\u{00AD}'..='\u{00AD}',
+        '\u{034F}'..='\u{034F}',
+        '\u{061C}'..='\u{061C}',
+        '\u{180E}'..='\u{180E}',
+        '\u{200B}'..='\u{200F}',
+        '\u{2028}'..='\u{202E}',
+        '\u{2060}'..='\u{206F}',
+        '\u{FE00}'..='\u{FE0E}',
+        '\u{FEFF}'..='\u{FEFF}',
+        '\u{FFF9}'..='\u{FFFB}',
+        '\u{E0000}'..='\u{E01EF}',
+    ];
 
     character.is_control() || unseen.iter().any(|range| range.contains(&character))
 }
@@ -362,6 +395,47 @@ mod tests {
         fs::write(temp.join(".claude-plugin/plugin.json"), "keep").unwrap();
         ensure(&temp).unwrap();
         assert_eq!(fs::read_to_string(temp.join(".claude-plugin/plugin.json")).unwrap(), "keep");
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn a_description_with_words_nobody_sees_is_refused() {
+        let temp = temp();
+
+        for unseen in ['\u{00AD}', '\u{2060}', '\u{206A}', '\u{FE01}', '\u{E0041}', '\u{E0100}'] {
+            assert!(create(&temp, "nova", &format!("revisa{unseen} o diff"), false).is_err(), "{unseen:?} passed");
+        }
+
+        // an emoji, with the selector that draws it as one
+        create(&temp, "nova", "revisa o diff \u{26A0}\u{FE0F}", false).unwrap();
+        fs::remove_dir_all(temp).unwrap();
+    }
+
+    #[test]
+    fn an_open_skill_follows_its_file_when_turned() {
+        let temp = temp();
+        let folder = temp.join("skills/revisar");
+
+        skill(&temp, "revisar", "antes\n");
+        let mut app = DrawingApp::default();
+        let mut editor = crate::app::filetree::pane::Editor::new(Context::default());
+
+        editor.open(folder.join(ON), true);
+        app.filetrees.editors.insert("tree".into(), editor);
+
+        for (on, words, file, other) in [(false, "desligada\n", OFF, ON), (true, "ligada\n", ON, OFF)] {
+            set_on(&temp, "revisar", on).unwrap();
+            app.skill_turned(&temp, "revisar", on);
+            let editor = app.filetrees.editors.get_mut("tree").unwrap();
+            let crate::app::filetree::editor::Body::Text(text) = &mut editor.tabs[0].body else { panic!("a text") };
+
+            (text.text, text.dirty) = (words.into(), true);
+            editor.save().unwrap();
+            // the file under its new name has what was written, and the old name doesn't come back
+            assert_eq!(fs::read_to_string(folder.join(file)).unwrap().replace('\r', ""), words);
+            assert!(!folder.join(other).exists(), "{other} is back");
+        }
+
         fs::remove_dir_all(temp).unwrap();
     }
 

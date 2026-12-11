@@ -12,6 +12,10 @@ impl DrawingApp {
             _ => {
                 let said = skills::act(&path, action, name, description)?;
 
+                if matches!(action, "enable" | "disable") {
+                    self.skill_turned(&path, name, action == "enable");
+                }
+
                 // what changes which instructions the next agents get is never done behind the person's back
                 match action {
                     "create" => self.toast(format!("Um agente criou a skill {name}, desligada: {}", description.trim())),

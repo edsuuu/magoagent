@@ -96,7 +96,15 @@ impl DrawingApp {
                         self.toast(why);
                     }
                 }
-                Some(Ask::Turn(name, on)) => change(ui.ctx(), &page, &folder, false, move |folder| set_on(folder, &name, on).map(|()| None)),
+                // renamed here, not on the thread: an editor holding the file follows it before it can save it
+                Some(Ask::Turn(name, on)) => {
+                    match set_on(&folder, &name, on) {
+                        Ok(()) => self.skill_turned(&folder, &name, on),
+                        Err(why) => self.toast(why),
+                    }
+
+                    change(ui.ctx(), &page, &folder, false, |_| Ok(None));
+                }
                 Some(Ask::Create(name)) => {
                     change(ui.ctx(), &page, &folder, true, move |folder| create(folder, &name, "", true).map(|_| Some(format!("Skill {name} criada."))))
                 }
