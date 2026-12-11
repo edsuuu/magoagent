@@ -238,8 +238,10 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "chat_list",
-            "description": "Os chats do MagoAgent: nome, agente, pasta, se está respondendo e qual está aberto.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "description": "Os chats do MagoAgent: nome, agente, pasta, espaço, se está respondendo e qual está aberto. Com `space`, só os desse espaço (o histórico dele); chat_open reabre um.",
+            "inputSchema": { "type": "object", "properties": {
+                "space": { "type": "string", "description": "o nome do espaço (workspaces list); vazio: todos" },
+            } },
         }),
         json!({
             "name": "chat_new",
@@ -247,6 +249,14 @@ pub(crate) fn app_tools() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {
                 "agent": { "type": "string", "enum": ["claude", "codex"] },
                 "folder": { "type": "string" },
+            } },
+        }),
+        json!({
+            "name": "agent_setup",
+            "description": "Configurar um agente (o que o app mostra quando não há claude nem codex instalado): `action` status (o padrão) diz quais estão instalados e o comando oficial que instala cada um neste sistema; open abre o diálogo na tela; install abre um terminal no canvas com o comando de instalação de `agent` DIGITADO, sem rodar: só a pessoa o roda, apertando Enter nele depois de conferir (o app nunca roda um instalador sozinho, e você também não deve mandar o Enter); login faz o mesmo com o comando de login de um agente já instalado (claude, codex login). Achado o primeiro agente com o diálogo aberto, ele fecha e o chat abre; com o diálogo fechado, o app só avisa. Pedir de novo o mesmo comando mostra o terminal que já existe.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["status", "open", "install", "login"] },
+                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "install e login: qual agente" },
             } },
         }),
         json!({
@@ -621,13 +631,15 @@ fn add_chat_list_settings(tools: &mut [Value]) {
     let Some(tool) = tools.iter_mut().find(|tool| tool["name"] == "set_setting") else { return };
 
     if let Some(names) = tool["inputSchema"]["properties"]["name"]["enum"].as_array_mut() {
-        names.extend(["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_luna"].map(|name| json!(name)));
+        names.extend(
+            ["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_space", "chat_list_luna"].map(|name| json!(name)),
+        );
     }
 
     let more = " Conversas, a lista da página Chats (o botão Exibição dela): chat_list_density (comfortable ou compact: compacta é uma linha por \
                 chat, sem a última mensagem), chat_list_group (space, folder ou day: seções recolhíveis por espaço, por pasta de trabalho ou \
                 por dia; off: uma lista só; on: volta a agrupar), chat_list_order (created, recent ou name: a ordem de criação, a atividade mais \
-                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente) e chat_list_luna (on, off: a Luna, \
+                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente), chat_list_space (this: só o que é do espaço na tela; all: de todos) e chat_list_luna (on, off: a Luna, \
                 o mini mago à esquerda de cada linha).";
 
     if let Some(description) = tool["description"].as_str().map(|text| format!("{text}{more}")) {

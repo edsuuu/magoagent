@@ -319,6 +319,7 @@ impl eframe::App for DrawingApp {
             self.link_back_ui(&ctx);
         }
 
+        self.setup_ui(&ctx);
         self.welcome_ui(&ctx);
         self.tour_ui(&ctx);
         self.changelog_ui(&ctx);
