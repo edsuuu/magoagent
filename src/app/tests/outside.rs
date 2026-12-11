@@ -487,7 +487,7 @@ fn a_notification_is_a_question_or_the_plan_limit_and_subagents_show_in_the_acti
     app.take_hook("ext:s1", &hook("PreToolUse", "Bash", json!({ "command": "cargo test" })), None);
     assert_eq!(app.outside_pills()[0].activity, "Bash: cargo test");
     // o `demands` do MCP conta as sessões de fora
-    assert!(app.act_demands("", "", "").unwrap().ends_with("Sessões fora do app:\n- Claude Code · loja — Trabalhando — Bash: cargo test"));
+    assert!(app.act_demands("", "", "", "").unwrap().ends_with("Sessões fora do app:\n- Claude Code · loja — Trabalhando — Bash: cargo test"));
     // um subagente aparece na atividade e não muda o estado
     app.take_hook("ext:s1", &hook("SubagentStart", "", Value::Null), None);
     assert_eq!((app.outside_pills()[0].activity.as_str(), app.outside_pills()[0].state), ("+ subagente", AgentState::Working(0.0)));

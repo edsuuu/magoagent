@@ -55,6 +55,12 @@ impl DrawingApp {
     }
 
     pub(crate) fn paint_scene(&self, painter: &Painter, rect: Rect) {
+        // SwiftUI draws the canvas (canvas/native.rs)
+        #[cfg(target_os = "macos")]
+        if crate::app::native::enabled("canvas") {
+            return;
+        }
+
         let dark = self.dark();
 
         painter.rect_filled(rect, 0.0, self.ground());

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://edsuuu.github.io/magoagent/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://edsuuu.github.io/magoagent/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://edsuuu.github.io/magoagent/pt-br/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://edsuuu.github.io/magoagent/"/>
+  </url>
+  <url>
+    <loc>https://edsuuu.github.io/magoagent/pt-br/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://edsuuu.github.io/magoagent/"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://edsuuu.github.io/magoagent/pt-br/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://edsuuu.github.io/magoagent/"/>
+  </url>
+  <url>
+    <loc>https://edsuuu.github.io/magoagent/changelog.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://edsuuu.github.io/magoagent/changelog.html"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://edsuuu.github.io/magoagent/pt-br/changelog.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://edsuuu.github.io/magoagent/changelog.html"/>
+  </url>
+  <url>
+    <loc>https://edsuuu.github.io/magoagent/pt-br/changelog.html</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://edsuuu.github.io/magoagent/changelog.html"/>
+    <xhtml:link rel="alternate" hreflang="pt-BR" href="https://edsuuu.github.io/magoagent/pt-br/changelog.html"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://edsuuu.github.io/magoagent/changelog.html"/>
+  </url>
+</urlset>

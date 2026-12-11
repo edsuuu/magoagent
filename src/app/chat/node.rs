@@ -59,6 +59,14 @@ impl DrawingApp {
         self.chats.iter().any(|c| c.id == id && c.recruit)
     }
 
+    /// The cards' ground is dark: they wear the terminals' theme, whatever the app's, and what a card shows of its
+    /// chat is drawn in the ink that reads on it (the app's own would be dark on dark, light on light).
+    pub(crate) fn chat_card_dark(&self) -> bool {
+        let (look, _) = self.terminal_look(&TerminalSpec::default());
+
+        egui::Rgba::from(look.bg).intensity() < egui::Rgba::from(look.fg).intensity()
+    }
+
     /// What the chat named `chat` is called on the canvas, by the agents and in the lists: the
     /// Maestro, with the chat's own name when the canvas shown has more than one.
     pub(crate) fn maestro_name(&self, chat: &str) -> String {
@@ -174,6 +182,8 @@ impl DrawingApp {
             }
         }
 
+        self.stamp_chats();
+
         if !self.chat_open && self.now - self.chat_nodes_read >= 1.0 {
             self.chat_nodes_read = self.now;
             let view = self.canvas_rect;
@@ -270,11 +280,18 @@ impl DrawingApp {
     /// is by a token of its own (mcp/bridge/mod.rs `authorize`; it lasts while the answer runs) and
     /// `magoagent` on its PATH. It is no terminal (an app started from a canvas terminal would hand
     /// that terminal's id down), and what it draws through the MCP is signed by the Maestro.
+    ///
+    /// A headless Claude Code stops the agents it left in the background after 10 minutes of waiting for them;
+    /// `CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=0` has it wait until they end.
+    // ponytail: the chat shows as working (new messages in line) until its background agents end, with Esc as the only
+    // limit; a ceiling in Ajustes if one that hangs gets in the way.
     pub(crate) fn chat_env(&self, id: &str) -> Vec<(String, String)> {
         let name = self.chats.iter().find(|c| c.id == id).map(|c| self.maestro_name(&c.name)).unwrap_or_default();
 
         let mut env =
             vec![("MAGOAGENT_CHAT_ID".to_string(), id.to_string()), ("MAGOAGENT_TERMINAL_ID".into(), String::new()), ("MAGOAGENT_TERMINAL_NAME".into(), name)];
+
+        env.push(("CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS".into(), "0".into()));
 
         // a recruit recruits no one: its MCP leaves recruit_agent out (mcp/mod.rs)
         if self.is_recruit_chat(id) {
@@ -422,8 +439,11 @@ impl DrawingApp {
             let preview = self.chat_preview(&element.id);
             let ink = if preview.is_some() { light.gamma_multiply(0.85) } else { muted };
             let text = preview.unwrap_or_else(|| "Sem mensagens ainda. Clique duplo para abrir o chat.".into());
+
             // in the chat's Markdown (no ** nor ` painted), in the card's own ink
-            let colors = UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..self.colors() };
+            let colors =
+                UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..UiColors::new(self.chat_card_dark()) };
+
             let galleys = md_galleys(&painter, &text, 10.5 * zoom, ink, width, rows as usize, &colors);
 
             paint_md(&painter, Pos2::new(text_left, body.top() + line + gap), galleys, ink);
@@ -469,7 +489,7 @@ impl DrawingApp {
         let installed = self.installed_agents();
 
         if installed.is_empty() {
-            self.toast("Nenhum agente instalado: instale o claude ou o codex e volte aqui.");
+            self.open_setup();
 
             return;
         }

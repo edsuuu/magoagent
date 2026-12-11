@@ -213,16 +213,34 @@ impl DrawingApp {
         entries
     }
 
-    /// The space a row runs in (its id, no floor; "" none): a terminal's, or a chat's, the one whose canvas has its card
-    /// (a recruit's off view: the one it was born in).
+    /// The space a row runs in (its id, no floor; "" none): a terminal's, where it is; a chat's, the one it was made in
+    /// or moved to, even with a card that what it built put on another's canvas, and one kept without it (or with a
+    /// space that is gone), the one whose canvas shows its card.
     pub(crate) fn row_space(&self, row: &AgentRow) -> String {
-        let key = match self.is_chat(&row.id) {
-            true if self.chat_node(&row.id).is_some() => self.scope_key(),
-            true => self.chats.iter().find(|chat| chat.id == row.id).map(|chat| chat.space.clone()).unwrap_or_default(),
-            false => row.space.clone(),
-        };
+        if !self.is_chat(&row.id) {
+            return row.space.split('#').next().unwrap_or_default().to_string();
+        }
 
-        key.split('#').next().unwrap_or_default().to_string()
+        let kept = self.chats.iter().find(|chat| chat.id == row.id).map(|chat| chat.space.as_str()).unwrap_or_default();
+
+        if self.chat_node(&row.id).is_some() && !self.spaces.list.iter().any(|space| space.id == kept) {
+            return self.spaces.current.clone();
+        }
+
+        kept.to_string()
+    }
+
+    /// Whether Exibição's Só este espaço keeps `entry`: off, all; on, what is of the workspace on screen.
+    pub(crate) fn listed_here(&self, entry: &Entry, display: &ListPrefs) -> bool {
+        !display.here || entry.space == self.spaces.current
+    }
+
+    /// What the list says with no row to show: the space on screen has none (Só este espaço), or the filters keep none.
+    pub(crate) fn nothing_listed(&self, entries: &[Entry], display: &ListPrefs) -> &'static str {
+        match display.here && !entries.iter().any(|entry| self.listed_here(entry, display)) {
+            true => "Nenhuma conversa neste espaço.",
+            false => "Nada com esse filtro.",
+        }
     }
 
     /// "Chats · N rodando · M esperando" of the title bar, and its button's badge.
@@ -309,7 +327,7 @@ impl DrawingApp {
     }
 
     /// The question or the command an ask of row `id` waits on, or the menu on its terminal's screen.
-    fn waiting_line(&self, id: &str) -> Option<String> {
+    pub(crate) fn waiting_line(&self, id: &str) -> Option<String> {
         if let Some(ask) = self.person_asks.borrow().iter().find(|ask| asks_for(ask, id)) {
             return Some(match ask.questions.get(ask.step) {
                 Some(question) => question.text.clone(),
@@ -342,10 +360,10 @@ impl DrawingApp {
 
     /// The buttons that answer row `id` there: Permitir and Negar a permission, the options of a question (one to pick;
     /// a multiple choice is answered in the conversation), the choices of the menu on a terminal's screen. Each with
-    /// whether it is the main one; and whether they don't take clicks yet (the ask just came, `PersonAsk::guarded`).
-    pub(crate) fn row_answers(&self, id: &str, time: f64) -> (Vec<(String, bool, Answer)>, bool) {
+    /// whether it is the main one; and whether they don't take clicks yet (the ask just came, `PersonAsk::guarded`; no `time`: only listed, nothing is shown).
+    pub(crate) fn row_answers(&self, id: &str, time: Option<f64>) -> (Vec<(String, bool, Answer)>, bool) {
         if let Some(ask) = self.person_asks.borrow_mut().iter_mut().find(|ask| asks_for(ask, id)) {
-            let guarded = ask.guarded(time);
+            let guarded = time.is_some_and(|time| ask.guarded(time));
 
             let Some(question) = ask.questions.get(ask.step) else {
                 return (vec![("Permitir".into(), true, Answer::Allow(true)), ("Negar".into(), false, Answer::Allow(false))], guarded);

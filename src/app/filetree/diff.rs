@@ -16,9 +16,9 @@ use std::path::Path;
 
 pub(crate) const ADDED: Color32 = Color32::from_rgb(0x54, 0x91, 0x59);
 pub(crate) const MODIFIED: Color32 = Color32::from_rgb(0x37, 0x5F, 0xAD);
-const DELETED: Color32 = Color32::from_rgb(0x86, 0x8A, 0x91);
+pub(crate) const DELETED: Color32 = Color32::from_rgb(0x86, 0x8A, 0x91);
 /// The popup's old lines: the viewer's gray for lines that went, the blue of a changed word.
-const OLD_LINE: Color32 = Color32::from_rgb(0x2B, 0x2D, 0x2E);
+pub(crate) const OLD_LINE: Color32 = Color32::from_rgb(0x2B, 0x2D, 0x2E);
 const OLD_WORD: Color32 = Color32::from_rgb(0x38, 0x55, 0x70);
 
 /// One range of change: the lines it was (`old`, in the last commit's text) and the lines it is (`new`), half-open.
@@ -86,8 +86,14 @@ pub(crate) fn rollback(text: &str, head: &str, hunk: &Hunk) -> String {
 
 /// `path` as the last commit has it, with LF line ends (None outside git, or for a file it does not have).
 pub(crate) fn head_text(path: &Path) -> Option<String> {
+    rev_text(path, "HEAD")
+}
+
+/// `path` as the revision `rev` (a commit, a branch) has it, with LF line ends (None outside git, or for a file it
+/// does not have there).
+pub(crate) fn rev_text(path: &Path, rev: &str) -> Option<String> {
     let (dir, name) = (path.parent()?, path.file_name()?.to_string_lossy());
-    let text = crate::editor::run_git(dir, &["show", &format!("HEAD:./{name}")]).ok()?;
+    let text = crate::editor::run_git(dir, &["show", &format!("{rev}:./{name}")]).ok()?;
 
     Some(text.replace("\r\n", "\n").trim_start_matches('\u{feff}').to_string())
 }

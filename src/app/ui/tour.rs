@@ -101,7 +101,7 @@ pub(crate) fn spot_rect(ctx: &Context, spot: Spot) -> Option<Rect> {
         Spot::Toolbar => area("tools"),
         Spot::Chat => widget("top_chat"),
         Spot::Sidebar => area("sidebar"),
-        Spot::Panes => (0..4)
+        Spot::Panes => (0..crate::app::panes::PANES.len())
             .filter_map(|index| ctx.read_response(egui::Id::unique(("pane_button", index))).map(|response| response.rect))
             .reduce(|one, other| one.union(other)),
         Spot::Corners => ["footer", "minimap", "floors_pill"].into_iter().filter_map(area).reduce(|one, other| one.union(other)),

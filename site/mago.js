@@ -85,17 +85,26 @@
     });
   }
 
+  // ── Idioma: o que a pessoa escolhe no link fica guardado e vale mais que o do navegador (as páginas em inglês
+  // mandam quem fala português para pt-br/, num script no <head>)
+  document.querySelectorAll("[data-idioma]").forEach(function (link) {
+    link.addEventListener("click", function () {
+      try { localStorage.setItem("idioma", link.dataset.idioma); } catch (erro) { /* armazenamento bloqueado */ }
+    });
+  });
+
   // ── Botões Copiar: copiam o texto do <pre> ao lado
+  var ingles = document.documentElement.lang === "en";
   window.ligaCopiar = function (raiz) {
     raiz.querySelectorAll(".copiar").forEach(function (copiar) {
       copiar.onclick = function () {
         var bloco = copiar.previousElementSibling;
         function avisa(texto) {
           copiar.textContent = texto;
-          setTimeout(function () { copiar.textContent = "Copiar"; }, 2000);
+          setTimeout(function () { copiar.textContent = ingles ? "Copy" : "Copiar"; }, 2000);
         }
         // sem permissão para a área de transferência, deixa o texto selecionado para o Ctrl+C
-        navigator.clipboard.writeText(bloco.textContent).then(function () { avisa("Copiado"); }, function () {
+        navigator.clipboard.writeText(bloco.textContent).then(function () { avisa(ingles ? "Copied" : "Copiado"); }, function () {
           getSelection().selectAllChildren(bloco);
           avisa("Ctrl+C");
         });

@@ -103,8 +103,11 @@ impl DrawingApp {
 
         for (id, spec, size) in &live {
             let (theme, font, shell) = self.prefs.terminal.resolve(&spec.look);
-            // in Comandos, the panel's width (panes/commands.rs)
-            let grid = if spec.docked { crate::app::panes::commands::docked_grid(self.panel_width(), font) } else { grid_size_at(*size, font) };
+
+            // the grid SwiftUI's view fits, else in Comandos the panel's width (panes/commands.rs)
+            let grid = swift_grid(id)
+                .unwrap_or_else(|| if spec.docked { crate::app::panes::commands::docked_grid(self.panel_width(), font) } else { grid_size_at(*size, font) });
+
             let (look, shell) = (Look::of(theme, self.dark()), shell.to_string());
 
             match self.terminals.get_mut(id) {
@@ -142,7 +145,7 @@ impl DrawingApp {
 
         for (id, session) in &self.terminals {
             if let Ok(session) = session {
-                session.set_visible(window && seen.contains(id));
+                session.set_visible(window && if swift_ui() { swift_shows(id) } else { seen.contains(id) });
             }
         }
 

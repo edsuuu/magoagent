@@ -63,6 +63,9 @@ pub(crate) struct Workspaces {
     /// The sidebar's groups, in order; a file without them has none.
     #[serde(rename = "grupos", default)]
     pub(crate) groups: Vec<SpaceGroup>,
+    /// The file could not be read and this is the main space in its place: the spaces the chats name may still exist.
+    #[serde(skip)]
+    pub(crate) unread: bool,
 }
 
 /// The new / remove workspace cards (ui/sidebar.rs).
@@ -151,9 +154,10 @@ impl DrawingApp {
             return;
         };
 
-        let (spaces, bad) = read_spaces(&scene);
+        let (spaces, kept) = read_spaces(&scene);
+        let bad = kept.is_some();
 
-        if let Some(kept) = bad {
+        if let Some(kept) = kept {
             self.toast(format!("Os espaços não puderam ser lidos e voltaram ao Principal. O arquivo antigo ficou na mesma pasta, como {}.", kept_name(&kept)));
         }
 
@@ -162,6 +166,7 @@ impl DrawingApp {
         }
 
         self.spaces = spaces;
+        self.spaces.unread = bad;
     }
 
     pub(crate) fn save_spaces(&self) {
@@ -285,6 +290,24 @@ impl DrawingApp {
         };
 
         self.switch_scope(id, &floor)
+    }
+
+    /// A workspace the person picked: the chat screen goes along, to a conversation of that workspace (`default_chat`),
+    /// so what is typed next stays in it. An agent switching workspaces (`act_workspaces`) leaves the screen as it is.
+    pub(crate) fn pick_space(&mut self, id: &str) -> Result<(), String> {
+        let (leaving, open) = (self.spaces.current.clone(), self.chat_agent.clone());
+
+        self.switch_space(id)?;
+
+        if self.spaces.current != leaving {
+            if let Some(open) = open {
+                self.space_chats.insert(leaving, open);
+            }
+
+            self.chat_agent = self.default_chat();
+        }
+
+        Ok(())
     }
 
     /// `switch_space` down to the drawing: floor `floor` of space `id` ("" its ground floor). A scope

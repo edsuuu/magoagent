@@ -175,7 +175,7 @@ fn terminal_tool_places_a_focused_terminal() {
     assert_eq!(app.selected, vec![0], "stays selected while typing, so its bar stays up");
     // a double-click on its title strip enlarges it, another one puts it back (to the right of
     // the top-left buttons, the toolbar and the terminal's bar under it, which reach the strip off the Mac)
-    let title = app.to_screen(local_bounds(&e).left_top() + Vec2::new(120.0, 10.0));
+    let title = app.to_screen(local_bounds(&e).left_top() + Vec2::new(100.0, 10.0));
 
     for (t, pressed) in [(3.0, true), (3.05, false), (3.15, true), (3.2, false)] {
         frame_at(&mut app, &ctx, Some(t), vec![egui::Event::PointerMoved(title), button(title, pressed)]);

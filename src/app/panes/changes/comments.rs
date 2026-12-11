@@ -1,7 +1,7 @@
 //! The review in the panel: while lines of the diff are picked, a bar pinned to the panel's bottom for their comment
 //! (over nothing: inline it would push the lines from under the pointer, a box under them would cover the next ones to
 //! pick); below the list, the comments made (each with its ×), the general note, the agent it goes to (the ones working
-//! in the folder first) and the buttons Enviar revisão and Pedir análise de PR.
+//! in the folder first) and the buttons Enviar revisão, Validar and Pedir análise de PR.
 
 use super::super::{card, live};
 use super::{ChangeGroup, comment_on};
@@ -177,7 +177,7 @@ impl DrawingApp {
             self.panes.changes.review.agent = first.id.clone();
         }
 
-        let (mut send, mut ask) = (false, false);
+        let (mut send, mut ask, mut validate) = (false, false, false);
 
         ui.horizontal(|ui| {
             ui.label(egui::RichText::new("Para").color(colors.muted));
@@ -202,12 +202,18 @@ impl DrawingApp {
             });
         });
 
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let review = &self.panes.changes.review;
             let ready = !agents.is_empty() && (!review.comments.is_empty() || !review.note.trim().is_empty());
 
             send = ui.add_enabled(ready, egui::Button::new("Enviar revisão")).on_hover_text("Os comentários e a observação, numa mensagem ao agente").clicked();
             let changes = !agents.is_empty() && groups.iter().any(|g| !g.files.is_empty());
+
+            validate = ui
+                .add_enabled(changes && review.comments.is_empty(), egui::Button::new("Validar"))
+                .on_hover_text("Avisa o agente que o diff foi revisado e está validado (não commita nada)")
+                .on_disabled_hover_text("Sem alterações ou agente, ou com comentários a enviar antes")
+                .clicked();
 
             ask = ui
                 .add_enabled(changes, egui::Button::new("Pedir análise de PR"))
@@ -234,6 +240,12 @@ impl DrawingApp {
                 }
                 Err(why) => self.toast(why),
             }
+        }
+
+        if validate {
+            let said = self.validate_changes(&agent, groups).unwrap_or_else(|why| why);
+
+            self.toast(said);
         }
 
         if ask {

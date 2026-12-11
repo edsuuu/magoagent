@@ -27,7 +27,7 @@ pub(crate) struct Release {
     pub(crate) notes: String,
     /// The release's address on GitHub.
     pub(crate) page: String,
-    /// The installer for this system (`installer_name`), when the release carries it.
+    /// The installer for this system (`Package::here`, or the next one it accepts), when the release carries it.
     pub(crate) installer: Option<String>,
     /// GitHub's `digest` of the installer (`sha256:<hex>`), which is checked before it runs.
     pub(crate) digest: Option<String>,
@@ -86,11 +86,75 @@ pub(crate) fn parse_release(json: &str) -> Result<Option<Release>, String> {
 
 /// The same; `local` (a test feed, see `local_feed`) also takes an installer that is a file on this computer.
 pub(crate) fn parse_release_in(json: &str, local: bool) -> Result<Option<Release>, String> {
-    parse_release_for(json, local, cfg!(all(target_os = "linux", target_arch = "x86_64")))
+    parse_release_for(json, local, Package::here())
 }
 
-/// The same, the installer being the .deb (`deb`) or the MSI.
-fn parse_release_for(json: &str, local: bool, deb: bool) -> Result<Option<Release>, String> {
+/// The kind of installer a release carries for each system.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Package {
+    /// Windows (installer/build-msi.sh).
+    Msi,
+    /// Windows on an ARM chip (installer/build-msi.sh with ARCH=arm64).
+    MsiArm,
+    /// A Linux PC (installer/build-deb.sh).
+    Deb,
+    /// A Mac with Apple's chip: the MagoAgent.app zipped (build-macos-app.sh, mac_update.rs).
+    // ponytail: no Intel build in the release (it opens the release's page), lipo both into one .app if Intel matters
+    MacZip,
+}
+
+impl Package {
+    /// The package of the system the app runs on.
+    fn here() -> Package {
+        if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+            Package::Deb
+        } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+            Package::MacZip
+        } else {
+            windows_package(native_arm64())
+        }
+    }
+
+    /// The packages that serve this one, the best first: an ARM Windows runs the x64 MSI (emulated) when the release
+    /// has no ARM one.
+    fn accepted(self) -> &'static [Package] {
+        match self {
+            Package::Msi => &[Package::Msi],
+            Package::MsiArm => &[Package::MsiArm, Package::Msi],
+            Package::Deb => &[Package::Deb],
+            Package::MacZip => &[Package::MacZip],
+        }
+    }
+}
+
+/// The MSI of a Windows whose chip is ARM (`native_arm64`) or not.
+fn windows_package(native_arm64: bool) -> Package {
+    if native_arm64 { Package::MsiArm } else { Package::Msi }
+}
+
+/// Whether this Windows runs on an ARM chip, which an x64 app emulated there is also told (unlike the
+/// PROCESSOR_ARCHITECTURE it sees, AMD64): the x64 app then updates itself to the ARM one.
+fn native_arm64() -> bool {
+    #[cfg(windows)]
+    {
+        use windows::Win32::System::SystemInformation::{IMAGE_FILE_MACHINE, IMAGE_FILE_MACHINE_ARM64};
+        use windows::Win32::System::Threading::{GetCurrentProcess, IsWow64Process2};
+
+        let (mut process, mut native) = (IMAGE_FILE_MACHINE::default(), IMAGE_FILE_MACHINE::default());
+        // SAFETY: this process's pseudo handle, and two machines of its own to be written
+        let asked = unsafe { IsWow64Process2(GetCurrentProcess(), &raw mut process, Some(&raw mut native)) };
+
+        asked.is_ok() && native == IMAGE_FILE_MACHINE_ARM64
+    }
+
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
+/// The same, the installer being the `package` of the release, or the next best it accepts.
+fn parse_release_for(json: &str, local: bool, package: Package) -> Result<Option<Release>, String> {
     let parsed: Value = serde_json::from_str(json).map_err(|_| "a resposta do GitHub não foi entendida".to_string())?;
 
     let Some(tag) = parsed["tag_name"].as_str() else {
@@ -102,8 +166,13 @@ fn parse_release_for(json: &str, local: bool, deb: bool) -> Result<Option<Releas
     };
 
     let version = tag.trim().trim_start_matches('v').to_string();
-    let wanted = installer_name_on(&version, deb);
-    let asset = parsed["assets"].as_array().into_iter().flatten().find(|asset| asset["name"] == wanted.as_str());
+    let assets = parsed["assets"].as_array();
+
+    let asset = package.accepted().iter().find_map(|accepted| {
+        let wanted = installer_name_on(&version, *accepted);
+
+        assets.into_iter().flatten().find(|asset| asset["name"] == wanted.as_str())
+    });
 
     let installer = asset
         .and_then(|asset| asset["browser_download_url"].as_str())
@@ -134,19 +203,31 @@ fn packaged_here() -> bool {
 }
 
 /// Whether `release` installs itself from the app (it closes and reopens): the MSI on Windows; on Linux the .deb of an
-/// app the .deb installed, through the system's password window (deb_update.rs).
+/// app the .deb installed, through the system's password window (deb_update.rs); on a Mac the .app it runs from
+/// (mac_update.rs).
 pub(crate) fn installs_in_place(release: &Release) -> bool {
-    release.installer.is_some() && (cfg!(windows) || packaged_here() && super::deb_update::pkexec_here())
+    release.installer.is_some() && (cfg!(windows) || packaged_here() && super::deb_update::pkexec_here() || mac_bundle_here())
 }
 
-/// The release's installer for this system: the MSI (installer/build-msi.sh), and on a Linux PC the .deb
-/// (installer/build-deb.sh).
-pub(crate) fn installer_name(version: &str) -> String {
-    installer_name_on(version, cfg!(all(target_os = "linux", target_arch = "x86_64")))
+fn mac_bundle_here() -> bool {
+    Package::here() == Package::MacZip && super::mac_update::bundle_here().is_some()
 }
 
-fn installer_name_on(version: &str, deb: bool) -> String {
-    if deb { format!("magoagent_{version}_amd64.deb") } else { format!("MagoAgent-{version}.msi") }
+/// The file name the installer at `url` is saved with: the one of the package it is, among those `package` accepts
+/// (the best one for a test feed's file, whatever its name).
+fn installer_file(version: &str, url: &str, package: Package) -> String {
+    let names: Vec<String> = package.accepted().iter().map(|accepted| installer_name_on(version, *accepted)).collect();
+
+    names.iter().find(|name| url.ends_with(name.as_str())).or(names.first()).cloned().unwrap_or_default()
+}
+
+fn installer_name_on(version: &str, package: Package) -> String {
+    match package {
+        Package::Msi => format!("MagoAgent-{version}.msi"),
+        Package::MsiArm => format!("MagoAgent-{version}-arm64.msi"),
+        Package::Deb => format!("magoagent_{version}_amd64.deb"),
+        Package::MacZip => format!("MagoAgent-{version}-macos-arm64.zip"),
+    }
 }
 
 /// Whether `remote` is a version after `local`.
@@ -245,7 +326,7 @@ fn download_installer(release: &Release) -> Result<PathBuf, String> {
     let directory = super::updater::work_dir();
 
     fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let file = directory.join(installer_name(&release.version));
+    let file = directory.join(installer_file(&release.version, url, Package::here()));
     let part = file.with_extension("part");
 
     let downloaded = if local_feed().is_some() && !url.starts_with("https://") {
@@ -290,7 +371,7 @@ impl DrawingApp {
             return Err(APT_UPDATE.into());
         }
 
-        if !(cfg!(windows) || deb) || release.installer.is_none() {
+        if !(cfg!(windows) || deb || mac_bundle_here()) || release.installer.is_none() {
             crate::app::browser::open_external(&release.page);
 
             return Ok(());
@@ -367,6 +448,21 @@ impl DrawingApp {
             // an automatic check that failed stays quiet; Sobre shows it when looked at
             Msg::Checked(Err(why)) => self.updates.state = UpdateState::Failed(why),
             // the .deb: installed with the person's password while the app stays open; then it reopens
+            // the Mac's .app: the new one takes the place of the one running; then it reopens
+            Msg::Downloaded(Ok(zip), release) if mac_bundle_here() => {
+                let (sender, receiver) = channel();
+                let bundle = super::mac_update::bundle_here();
+
+                self.updates.receiver = Some(receiver);
+                self.updates.state = UpdateState::Started(release.clone());
+
+                std::thread::spawn(move || {
+                    let installed =
+                        bundle.ok_or_else(|| "não sei onde o MagoAgent está".to_string()).and_then(|bundle| super::mac_update::install(&zip, &bundle));
+
+                    _ = sender.send(Msg::Installed(installed, release));
+                });
+            }
             Msg::Downloaded(Ok(installer), release) if packaged_here() => {
                 self.toast(format!("Confirme com a sua senha na janela do sistema para instalar a versão {}.", release.version));
                 let (sender, receiver) = channel();
@@ -495,7 +591,7 @@ mod tests {
 
     /// The answer read as Windows reads it (the MSI).
     fn parse_msi(json: &str) -> Result<Option<Release>, String> {
-        parse_release_for(json, false, false)
+        parse_release_for(json, false, Package::Msi)
     }
 
     const ANSWER: &str = r###"{"tag_name":"v0.1.0","html_url":"https://github.com/edsuuu/magoagent/releases/tag/v0.1.0","body":"## Novo\r\n- **Ajustes** maior","assets":[{"name":"outro.zip","browser_download_url":"https://x/outro.zip"},{"name":"MagoAgent-0.1.0.msi","browser_download_url":"https://github.com/edsuuu/magoagent/releases/download/v0.1.0/MagoAgent-0.1.0.msi","digest":"sha256:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}]}"###;
@@ -513,7 +609,7 @@ mod tests {
             parse_release_for(
                 &ANSWER.replace("https://github.com/edsuuu/magoagent/releases/download/v0.1.0/MagoAgent-0.1.0.msi", "C:/t/MagoAgent-0.1.0.msi"),
                 false,
-                false
+                Package::Msi
             )
             .unwrap()
             .unwrap()
@@ -523,7 +619,7 @@ mod tests {
 
         let feed = ANSWER.replace("https://github.com/edsuuu/magoagent/releases/download/v0.1.0/MagoAgent-0.1.0.msi", "C:/t/MagoAgent-0.1.0.msi");
 
-        assert_eq!(parse_release_for(&feed, true, false).unwrap().unwrap().installer.as_deref(), Some("C:/t/MagoAgent-0.1.0.msi"));
+        assert_eq!(parse_release_for(&feed, true, Package::Msi).unwrap().unwrap().installer.as_deref(), Some("C:/t/MagoAgent-0.1.0.msi"));
         let foreign = ANSWER.replace("github.com/edsuuu/magoagent", "evil.com/x");
 
         assert_eq!(parse_msi(&foreign).unwrap().unwrap().installer, None);
@@ -546,11 +642,56 @@ mod tests {
             &format!(r#"{{"name":"magoagent_0.1.0_amd64.deb","browser_download_url":"{deb}","digest":"sha256:00"}},{{"name":"outro.zip""#),
         );
 
-        let release = parse_release_for(&answer, false, true).unwrap().unwrap();
+        let release = parse_release_for(&answer, false, Package::Deb).unwrap().unwrap();
 
         assert_eq!((release.installer.as_deref(), release.digest.as_deref()), (Some(deb), Some("sha256:00")));
         assert!(parse_msi(&answer).unwrap().unwrap().installer.unwrap().ends_with(".msi"), "Windows still takes the MSI");
-        assert_eq!(parse_release_for(ANSWER, false, true).unwrap().unwrap().installer, None, "a release with no .deb: none");
+        assert_eq!(parse_release_for(ANSWER, false, Package::Deb).unwrap().unwrap().installer, None, "a release with no .deb: none");
+    }
+
+    #[test]
+    fn an_arm_windows_takes_the_arm_msi_and_falls_back_to_the_x64_one() {
+        assert_eq!(windows_package(false), Package::Msi, "x64 on an x64 chip");
+        assert_eq!(windows_package(true), Package::MsiArm, "the ARM app, and the x64 one emulated on an ARM chip");
+        assert_eq!(installer_name_on("0.1.0", Package::Msi), "MagoAgent-0.1.0.msi", "the x64 name stays");
+        let arm = "https://github.com/edsuuu/magoagent/releases/download/v0.1.0/MagoAgent-0.1.0-arm64.msi";
+
+        // the ARM asset comes after the x64 one: the choice is by preference, not by the order in the release
+        let answer =
+            ANSWER.replace(r#"}]}"#, &format!(r#"}},{{"name":"MagoAgent-0.1.0-arm64.msi","browser_download_url":"{arm}","digest":"sha256:11","size":7}}]}}"#));
+
+        let release = parse_release_for(&answer, false, Package::MsiArm).unwrap().unwrap();
+
+        assert_eq!((release.installer.as_deref(), release.digest.as_deref(), release.size), (Some(arm), Some("sha256:11"), Some(7)));
+        assert_eq!(installer_file("0.1.0", arm, Package::MsiArm), "MagoAgent-0.1.0-arm64.msi");
+        let x64 = parse_msi(&answer).unwrap().unwrap();
+
+        assert!(x64.installer.as_deref().is_some_and(|url| url.ends_with("/MagoAgent-0.1.0.msi")), "x64 never takes the ARM one");
+        assert!(x64.digest.as_deref().is_some_and(|digest| digest.starts_with("sha256:ba78")));
+        // a release with no ARM MSI: the x64 one, with its own digest and its own file name
+        let fallback = parse_release_for(ANSWER, false, Package::MsiArm).unwrap().unwrap();
+
+        assert_eq!((&fallback.installer, &fallback.digest), (&x64.installer, &x64.digest));
+        assert_eq!(installer_file("0.1.0", fallback.installer.as_deref().unwrap(), Package::MsiArm), "MagoAgent-0.1.0.msi");
+        // a test feed's file, whatever its name, is saved as the package of this system
+        assert_eq!(installer_file("0.1.0", "C:/t/novo.msi", Package::MsiArm), "MagoAgent-0.1.0-arm64.msi");
+        assert_eq!(installer_file("0.1.0", "C:/t/novo.msi", Package::Msi), "MagoAgent-0.1.0.msi");
+        assert_eq!(parse_release_for(&answer, false, Package::Deb).unwrap().unwrap().installer, None, "Linux takes no MSI");
+    }
+
+    #[test]
+    fn on_a_mac_the_release_s_zipped_app_is_the_installer() {
+        let zip = "https://github.com/edsuuu/magoagent/releases/download/v0.1.0/MagoAgent-0.1.0-macos-arm64.zip";
+
+        let answer = ANSWER.replace(
+            r#"{"name":"outro.zip""#,
+            &format!(r#"{{"name":"MagoAgent-0.1.0-macos-arm64.zip","browser_download_url":"{zip}","digest":"sha256:00"}},{{"name":"outro.zip""#),
+        );
+
+        let release = parse_release_for(&answer, false, Package::MacZip).unwrap().unwrap();
+
+        assert_eq!((release.installer.as_deref(), release.digest.as_deref()), (Some(zip), Some("sha256:00")));
+        assert_eq!(parse_release_for(ANSWER, false, Package::MacZip).unwrap().unwrap().installer, None, "a release with no zip: its page");
     }
 
     #[test]

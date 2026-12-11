@@ -161,7 +161,7 @@ impl DrawingApp {
 
         // the model and effort it runs, said with the dispatch (tuning.rs)
         let (kind, (agent, model, effort)) = if chat_mode {
-            let spec = self.new_recruit_chat(&id, &name, &cwd, raw);
+            let spec = self.new_recruit_chat(&id, &name, &cwd, raw, home.as_ref().map(|home| home.id.as_str()));
 
             terminal.chat = Some(spec);
             let chat = self.chats.iter().find(|chat| chat.id == id);
@@ -213,8 +213,8 @@ impl DrawingApp {
 
     /// The chat of a recruit (same id as its card), its first message queued: `raw` is the recruit's command, its
     /// program (claude, codex; else Ajustes' agent) dropped; the flags it starts with (`recruit_flags`) fill the chat's
-    /// model, effort and permission, and what is left is the prompt.
-    fn new_recruit_chat(&mut self, id: &str, name: &str, cwd: &str, raw: &str) -> ChatSpec {
+    /// model, effort and permission, and what is left is the prompt. `home`: the workspace off view it is born in, if so.
+    fn new_recruit_chat(&mut self, id: &str, name: &str, cwd: &str, raw: &str, home: Option<&str>) -> ChatSpec {
         let raw = raw.trim();
         let (first, rest) = raw.split_once(char::is_whitespace).unwrap_or((raw, ""));
         let (agent, rest) = if matches!(first, "claude" | "codex") { (first.to_string(), rest) } else { (self.prefs.chat_agent.clone(), raw) };
@@ -236,7 +236,7 @@ impl DrawingApp {
             recruit: true,
             // its name stays: the first message does not title it, the team calls it by that name
             named: true,
-            space: self.spaces.current.clone(),
+            space: home.map_or_else(|| self.spaces.current.clone(), str::to_string),
             draft: false,
         };
 

@@ -14,10 +14,14 @@ pub(crate) mod links;
 pub(crate) mod menu_look;
 pub(crate) use menu_look::*;
 mod menus;
+// not `pub`: the prelude globs `ui::*` and `app::native` (the bridge) must stay the one `native` it sees
+#[cfg(target_os = "macos")]
+mod native;
 pub(crate) mod nodes;
 pub(crate) mod palette;
 mod properties;
 pub(crate) mod settings;
+pub(crate) mod setup;
 pub(crate) mod sidebar;
 pub(crate) mod titlebar;
 mod toolbar;
@@ -518,6 +522,11 @@ pub(crate) fn color_picker(ui: &mut egui::Ui, rgba_value: &mut [u8; 4]) {
 }
 
 pub(crate) fn configure_visuals(ctx: &Context, dark: bool) {
+    ctx.set_visuals(app_visuals(dark));
+}
+
+/// The interface's look, light or dark: the whole window's, or of a part drawn on a ground of its own (a chat's card).
+pub(crate) fn app_visuals(dark: bool) -> egui::Visuals {
     let c = UiColors::new(dark);
     let mut v = if dark { egui::Visuals::dark() } else { egui::Visuals::light() };
 
@@ -543,7 +552,7 @@ pub(crate) fn configure_visuals(ctx: &Context, dark: bool) {
     v.override_text_color = Some(c.text);
     v.slider_trailing_fill = true;
     v.interact_cursor = Some(CursorIcon::PointingHand);
-    ctx.set_visuals(v);
+    v
 }
 
 /// The system's interface face (regular, semibold), as the reference's island writes in (`system-ui`): the first found.

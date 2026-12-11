@@ -119,12 +119,15 @@ pub(crate) fn paint_element(painter: &Painter, element: &Element, view: &View, f
         let pts: Vec<Pos2> = outline.iter().map(to).collect();
         let sw = element.style.stroke_width;
 
+        // dashes are cut one by one: an outline far longer than any drawing's is drawn whole instead of in millions
+        let endless = pts.windows(2).map(|pair| pair[0].distance(pair[1])).sum::<f32>() > 200_000.0 * view.zoom;
+
         match element.style.stroke_style {
-            StrokeStyle::Solid => {
+            StrokeStyle::Dashed if !endless => painter.extend(Shape::dashed_line(&pts, stroke, 8.0 * view.zoom, (8.0 + sw) * view.zoom)),
+            StrokeStyle::Dotted if !endless => painter.extend(Shape::dashed_line(&pts, stroke, 1.5 * view.zoom, (6.0 + sw) * view.zoom)),
+            _ => {
                 painter.add(Shape::line(pts, stroke));
             }
-            StrokeStyle::Dashed => painter.extend(Shape::dashed_line(&pts, stroke, 8.0 * view.zoom, (8.0 + sw) * view.zoom)),
-            StrokeStyle::Dotted => painter.extend(Shape::dashed_line(&pts, stroke, 1.5 * view.zoom, (6.0 + sw) * view.zoom)),
         }
     }
 

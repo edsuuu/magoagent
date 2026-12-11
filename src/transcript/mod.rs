@@ -4,6 +4,7 @@
 //! The files are Claude Code's, undocumented: anything unexpected is skipped, never fatal.
 
 pub(crate) mod process;
+pub(crate) mod todos;
 pub(crate) mod watch;
 
 use process::alive;
@@ -291,37 +292,25 @@ pub(crate) fn entrypoint(dir: &Path, id: &str) -> Option<String> {
 }
 
 /// Which session each terminal runs: `terminals` are (id, folder, started ms, shell pid) of the
-/// ones running Claude Code. Newest terminal first, each takes the newest session started in its
-/// folder since it opened that no newer terminal took. Folders are compared resolved: Claude Code
-/// records the physical path (/private/tmp on macOS), the terminal what was typed (/tmp). A
-/// terminal left without one takes the session whose process descends from its shell: resuming a
-/// conversation moves Claude Code to that conversation's folder. `parents` is only asked then.
-// ponytail: by folder first; two Claude terminals in one folder restarted out of order can swap,
-// and a Claude started outside the app in the same folder can take a terminal's place. The process
-// tree alone would settle both, at the cost of reading every process twice a second.
+/// ones running Claude Code. A terminal takes the newest session whose process descends from its
+/// shell: that one is its own, in whatever folder (resuming a conversation moves Claude Code to
+/// that conversation's) and whatever order they started. One left without takes, newest terminal
+/// first, the newest session under no terminal's shell started in its folder since it opened: a
+/// Claude Code in WSL, or one the process tree lost. Folders are compared resolved: Claude Code
+/// records the physical path (/private/tmp on macOS), the terminal what was typed (/tmp).
+/// `parents` is only asked when there is a process to look for.
+// ponytail: reads every process twice a second while a Claude Code runs (a `ps` on macOS), keep what it
+// found by pid if it ever shows. By folder, two terminals in WSL in one folder can still swap, and a Claude
+// started outside the app can take the place of a terminal with none of its own.
 pub(crate) fn assign(terminals: &[(String, String, i64, u32)], sessions: &[Session], parents: impl FnOnce() -> HashMap<u32, u32>) -> Vec<(String, Session)> {
     let real = |p: &str| std::fs::canonicalize(p).unwrap_or_else(|_| p.into());
     let mut order: Vec<&(String, String, i64, u32)> = terminals.iter().collect();
 
     order.sort_by_key(|t| std::cmp::Reverse(t.2));
-    let mut taken: Vec<(String, Session)> = Vec::new();
-
-    for (id, cwd, since, _) in &order {
-        let cwd = real(cwd);
-        let free = sessions.iter().filter(|s| real(&s.cwd) == cwd && s.started >= since - 2000 && !taken.iter().any(|(_, t)| t == *s));
-
-        if let Some(pick) = free.max_by_key(|s| s.started) {
-            taken.push((id.clone(), pick.clone()));
-        }
-    }
-
-    let left: Vec<_> = order.into_iter().filter(|t| t.3 != 0 && !taken.iter().any(|(id, _)| *id == t.0)).collect();
-
-    if left.is_empty() {
-        return taken;
-    }
-
-    let parents = parents();
+    // a WSL session's pid is Linux's, no kin of a Windows shell
+    let native = |s: &Session| s.pid != 0 && s.file.is_none();
+    let look = sessions.iter().any(native) && order.iter().any(|t| t.3 != 0);
+    let parents = if look { parents() } else { HashMap::new() };
 
     let descends = |mut pid: u32, shell: u32| {
         for _ in 0..32 {
@@ -335,9 +324,27 @@ pub(crate) fn assign(terminals: &[(String, String, i64, u32)], sessions: &[Sessi
         false
     };
 
-    for (id, _, _, shell) in left {
-        // a WSL session's pid is Linux's, no kin of a Windows shell
-        let free = sessions.iter().filter(|s| s.pid != 0 && s.file.is_none() && descends(s.pid, *shell) && !taken.iter().any(|(_, t)| t == *s));
+    let under = |s: &Session, shell: u32| shell != 0 && native(s) && descends(s.pid, shell);
+    let mut taken: Vec<(String, Session)> = Vec::new();
+
+    for (id, _, _, shell) in &order {
+        let own = sessions.iter().filter(|s| under(s, *shell) && !taken.iter().any(|(_, t)| t == *s));
+
+        if let Some(pick) = own.max_by_key(|s| s.started) {
+            taken.push((id.clone(), pick.clone()));
+        }
+    }
+
+    // even a second claude under one terminal's shell is no other's
+    let loose: Vec<&Session> = sessions.iter().filter(|s| !order.iter().any(|t| under(s, t.3))).collect();
+
+    for (id, cwd, since, _) in &order {
+        if taken.iter().any(|(terminal, _)| terminal == id) {
+            continue;
+        }
+
+        let cwd = real(cwd);
+        let free = loose.iter().copied().filter(|s| real(&s.cwd) == cwd && s.started >= since - 2000 && !taken.iter().any(|(_, t)| t == *s));
 
         if let Some(pick) = free.max_by_key(|s| s.started) {
             taken.push((id.clone(), pick.clone()));
@@ -366,6 +373,10 @@ pub(crate) struct Transcript {
     /// The tokens the agent wrote since the person's last message, by its messages (each line of a message says the
     /// same usage, or a part of it on its first blocks: the largest counts).
     turn: std::collections::HashMap<String, u64>,
+    /// The steps the agent planned (its todo tools), as they stand; not saved.
+    // ponytail: only what the first read reaches (`FIRST_READ`, the file's end): a task created before it is not in the
+    // list, and its updates are dropped; read the Task* lines of the whole file if a long conversation's plan shows short.
+    pub(crate) todos: Vec<todos::Todo>,
 }
 
 impl Transcript {
@@ -381,6 +392,7 @@ impl Transcript {
             first_read: FIRST_READ,
             echoes: 0,
             turn: std::collections::HashMap::new(),
+            todos: Vec::new(),
         }
     }
 
@@ -474,6 +486,7 @@ impl Transcript {
                 if said.iter().any(|item| matches!(item, ChatItem::User(_))) {
                     self.running.clear();
                     self.turn.clear();
+                    todos::new_turn(&mut self.todos);
                 }
 
                 if let (Some(message), Some(written)) = (value["message"]["id"].as_str(), value["message"]["usage"]["output_tokens"].as_u64())
@@ -512,13 +525,21 @@ impl Transcript {
                 for block in blocks {
                     match (block["type"].as_str(), block["id"].as_str()) {
                         (Some("tool_use"), Some(id)) => {
-                            let what = format!("{} {}", block["name"].as_str().unwrap_or_default(), summary(&block["input"]));
+                            let name = block["name"].as_str().unwrap_or_default();
+                            let what = format!("{name} {}", summary(&block["input"]));
 
+                            todos::called(&mut self.todos, name, &block["input"]);
                             self.running.push((id.into(), what.trim_end().into()));
                         }
                         (Some("tool_result"), _) => {
-                            self.running.retain(|(id, _)| block["tool_use_id"] != id.as_str());
                             let result = if answers == 1 { &value["toolUseResult"] } else { &Value::Null };
+
+                            // the tool answered is the call's, by its id ("name input")
+                            if let Some((_, what)) = self.running.iter().find(|(id, _)| block["tool_use_id"] == id.as_str()) {
+                                todos::answered(&mut self.todos, what.split(' ').next().unwrap_or_default(), result);
+                            }
+
+                            self.running.retain(|(id, _)| block["tool_use_id"] != id.as_str());
 
                             if let Some(step) = step_mut(&mut self.items, block["tool_use_id"].as_str().unwrap_or_default()) {
                                 step.finish(result, block["is_error"] == true, block_text(&block["content"]), at);

@@ -621,11 +621,12 @@ fn the_header_has_no_abrir_em_miniatura() {
 
     chat_frame(&mut app, &ctx, size, vec![]);
     chat_frame(&mut app, &ctx, size, vec![]);
-    // the header's last button, at its right end
-    let at = Pos2::new(size.x - 16.0 - 16.0, TOP_ROW.max(TITLE_BAR) + 27.0);
+    // the header's last button, at its right end: 16 in from the edge, or 8 before the panel buttons of the Mac's top row
+    let end = (size.x - 16.0).min(size.x - app.chat_top_buttons() - 8.0);
+    let at = Pos2::new(end - 16.0, TOP_ROW.max(TITLE_BAR) + 27.0);
     let texts = chat_frame(&mut app, &ctx, size, vec![]);
 
-    assert!(painted(&texts, "Ver no canvas").is_some_and(|rect| rect.right() > size.x - 60.0), "Ver no canvas is the last button");
+    assert!(painted(&texts, "Ver no canvas").is_some_and(|rect| rect.right() > end - 44.0 && rect.right() < end), "Ver no canvas is the last button");
     click(&mut app, &ctx, size, at);
     assert!(!app.mini.open, "no panel over the canvas");
 }
@@ -945,4 +946,59 @@ fn the_persons_message_never_goes_inside_an_agents_answer() {
     app.queue_message("terminal", answer.clone());
     app.queue_message("terminal", "valeu".into());
     assert_eq!(app.chat_queue, [("terminal".to_string(), "oi\n\ne o lint".to_string()), ("terminal".into(), answer), ("terminal".into(), "valeu".into())]);
+}
+
+#[test]
+fn picking_another_workspace_takes_the_chat_screen_to_its_own_chat() {
+    use crate::app::chat::direct::{ChatRun, NewChat};
+
+    let ctx = Context::default();
+    let (mut app, dir) = crate::app::tests::app_in_folder("chat-por-espaco");
+    let installed = vec![Preset::new("Claude Code", "claude")];
+    let form = NewChat { agent: 0, cwd: String::new(), mode: 0 };
+    let size = Vec2::new(1200.0, 800.0);
+
+    app.chat_installed = Some((app.now, installed.clone()));
+    app.chat_open = true;
+    // a chat in the first workspace, busy with its task
+    app.create_chat(&form, &installed);
+    let first = app.chat_agent.clone().unwrap();
+
+    app.chat_runs.insert(first.clone(), ChatRun::held(app.now));
+    let home = app.spaces.current.clone();
+    let other = app.create_space("Outro", "").unwrap();
+
+    // the person goes to the other workspace with another demand: the box there is a new chat's
+    app.pick_space(&other).unwrap();
+    // what the first chat builds meanwhile brings its card to the canvas shown: it is still the first space's chat
+    app.act("create_terminal", &json!({ "asker": first, "name": "Servidor" })).unwrap();
+    assert!(app.chat_node(&first).is_some());
+    chat_frame(&mut app, &ctx, size, vec![]);
+    let shown = app.chat_agent.clone().unwrap();
+
+    assert_ne!(shown, first, "what is typed here must not go to the other workspace's chat");
+    assert!(app.chats.iter().any(|chat| chat.id == shown && chat.draft && chat.space == other));
+    app.create_chat(&form, &installed);
+    let second = app.chat_agent.clone().unwrap();
+
+    // each workspace keeps its own
+    app.pick_space(&home).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&first));
+    app.pick_space(&other).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&second));
+    // an agent switching workspaces leaves the person's screen as it is
+    app.switch_space(&home).unwrap();
+    chat_frame(&mut app, &ctx, size, vec![]);
+    assert_eq!(app.chat_agent.as_ref(), Some(&second));
+    // a chat moved to another workspace is that one's from then on
+    app.pick_space(&other).unwrap();
+    assert_eq!(app.default_chat().as_ref(), Some(&second));
+    let name = app.space_name(&home);
+
+    app.move_chat_card(&second, &name).unwrap();
+    assert_eq!(app.default_chat(), None);
+    app.chat_runs.clear();
+    let _ = fs::remove_dir_all(dir);
 }

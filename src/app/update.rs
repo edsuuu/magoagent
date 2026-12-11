@@ -70,6 +70,9 @@ impl eframe::App for DrawingApp {
         self.save_on_exit();
         crate::mcp::bridge::remove_hook_endpoint();
 
+        #[cfg(target_os = "macos")]
+        crate::app::native::stop();
+
         // Linux: the pages' X11 windows live inside the app's; they go first, so GTK never draws in a window that is gone
         #[cfg(target_os = "linux")]
         if !self.portals.is_empty() {
@@ -97,6 +100,7 @@ impl eframe::App for DrawingApp {
         const EVERY: std::time::Duration = std::time::Duration::from_millis(400);
 
         FRAME_RATE.store(self.prefs.frame_rate, std::sync::atomic::Ordering::Relaxed);
+        set_language(self.prefs.language);
 
         #[cfg(target_os = "linux")]
         if crate::app::island::x11::active() {
@@ -108,6 +112,9 @@ impl eframe::App for DrawingApp {
         let _ = frame;
 
         self.background_window(ctx);
+
+        #[cfg(target_os = "macos")]
+        self.native_tick();
 
         if ctx.input(|i| i.viewport().visible()) != Some(false) {
             self.hidden_paint = None;
@@ -168,6 +175,8 @@ impl eframe::App for DrawingApp {
             self.window_back = self.now;
         }
 
+        self.panes.performance.meter.frame(self.now, frame.info().cpu_usage);
+
         if let Some(perf) = &mut self.perf {
             perf.frame(ctx.input(|i| i.time), frame.info().cpu_usage, &ctx.repaint_causes());
         }
@@ -225,21 +234,32 @@ impl eframe::App for DrawingApp {
             // the workspaces' sidebar keeps the left strip (its clicks and the pages stay off it)
             let rect = ui.available_rect_before_wrap();
             let rect = rect.with_min_x(rect.min.x + self.sidebar_width()).with_max_x(rect.max.x - self.pane_width());
-            let response = ui.allocate_rect(rect, Sense::CLICK | Sense::DRAG);
+            // Alterações over the whole canvas: no press, wheel or pointer reaches it, and the panel's ground covers it
+            // to the window's top
+            let covered = self.changes_is_full();
+            let response = ui.allocate_rect(if covered { Rect::from_min_size(rect.min, Vec2::ZERO) } else { rect }, Sense::CLICK | Sense::DRAG);
             let painter = ui.painter_at(rect);
 
             self.handle_canvas(&response, rect);
-            // the wheel and the pinch: the canvas's, a long note's or a window's (canvas/wheel.rs)
-            self.canvas_wheel(&ctx, &response, rect);
-            self.update_cursor(&ctx, &response);
+
+            if !covered {
+                // the wheel and the pinch: the canvas's, a long note's or a window's (canvas/wheel.rs)
+                self.canvas_wheel(&ctx, &response, rect);
+                self.update_cursor(&ctx, &response);
+            }
+
             self.paint_stage(&ctx, &painter, rect);
+
+            if covered {
+                ui.painter().rect_filled(ui.max_rect(), 0, self.colors().island);
+            }
         });
 
         if !self.floors_ui.fx.engaged {
             self.text_editor(&ctx);
 
-            // the chat screen covers the canvas: nothing of a note floats over it
-            if !self.chat_open {
+            // the chat screen covers the canvas, and so does Alterações over all of it: nothing of a note floats over them
+            if !self.chat_open && !self.changes_is_full() {
                 self.note_buttons_ui(&ctx);
                 self.stack_tabs_ui(&ctx);
             }
@@ -255,10 +275,15 @@ impl eframe::App for DrawingApp {
         }
 
         self.panes_ui(&ctx);
-        self.note_color_ui(&ctx);
-        self.links_popover_ui(&ctx);
-        self.context_ui(&ctx);
-        self.rename_ui(&ctx);
+
+        // the canvas's own popovers, not over Alterações when it covers the canvas
+        if !self.changes_is_full() {
+            self.note_color_ui(&ctx);
+            self.links_popover_ui(&ctx);
+            self.context_ui(&ctx);
+            self.rename_ui(&ctx);
+        }
+
         let time = ctx.input(|i| i.time);
 
         if self.chat_was_open && !self.chat_open {
@@ -287,8 +312,9 @@ impl eframe::App for DrawingApp {
 
         if self.chat_open {
             self.chat_screen(&ctx);
-        } else if self.floors_ui.fx.engaged {
-            // the floors' stage: the canvas is a card in 3D, what floats over its nodes waits
+        } else if self.floors_ui.fx.engaged || self.changes_is_full() {
+            // the floors' stage: the canvas is a card in 3D, what floats over its nodes waits; so it does under Alterações
+            // over all of the canvas
         } else {
             self.lift_backdrop(&ctx);
             self.terminal_overlay(&ctx);
@@ -302,6 +328,7 @@ impl eframe::App for DrawingApp {
             self.link_back_ui(&ctx);
         }
 
+        self.setup_ui(&ctx);
         self.welcome_ui(&ctx);
         self.tour_ui(&ctx);
         self.changelog_ui(&ctx);
@@ -315,6 +342,17 @@ impl eframe::App for DrawingApp {
             self.caption_hooked = crate::app::ui::titlebar::native_caption::install(&*frame);
         }
 
+        #[cfg(target_os = "macos")]
+        if crate::app::browser::pages_in_swift() {
+            // the pages go into SwiftUI's canvas, and wait while it is off screen (browser/native.rs)
+            if let Some(host) = crate::app::browser::page_host() {
+                self.sync_portals(&host, &ctx);
+            }
+        } else {
+            self.sync_portals(&*frame, &ctx);
+        }
+
+        #[cfg(not(target_os = "macos"))]
         self.sync_portals(&*frame, &ctx);
 
         #[cfg(not(target_os = "linux"))]
@@ -368,7 +406,10 @@ impl eframe::App for DrawingApp {
 
         self.finish_autosave(false);
 
-        if self.dirty && idle && now - self.dirty_since >= 0.4 {
+        // and at once when the window loses the focus
+        let unfocused = ctx.input(|i| i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))));
+
+        if self.dirty && idle && (unfocused || now - self.dirty_since >= 0.4) {
             self.write_autosave_in_background();
         }
 

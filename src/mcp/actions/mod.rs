@@ -6,6 +6,7 @@ use crate::app::chat::direct::folder;
 use crate::prelude::*;
 use std::path::Path;
 mod chats;
+mod command;
 mod dictionary;
 mod email;
 mod files;
@@ -53,6 +54,8 @@ impl DrawingApp {
             }
             // the bridge's ask goes by `memory_job` (act_later), off the interface's thread
             "memory" => self.memory_job()(),
+            // here it is the frame that waits (a note's button): one reading, with no CPU, and no half second of sleep
+            "performance" => self.performance_job(false)(),
             "ide_folder" => self.act_ide_folder(&text("path")),
             "open_default" => self.act_open_default(&text("path")),
             "canvas_drop" => {
@@ -137,13 +140,23 @@ impl DrawingApp {
             "chat_node" => self.act_chat_node(args),
             "chat_decide" => self.act_chat_decide(args),
             "disconnect" => self.act_disconnect(&text("a"), &text("b")),
-            "chat_list" => Ok(self.act_chat_list()),
+            "chat_list" => self.act_chat_list(&text("space")),
             "chats_view" => {
                 let team = Some(text("team")).filter(|team| !team.is_empty());
 
                 self.act_chats_view(&text("state"), args["query"].as_str(), team.as_deref().map(|team| (team, args["team_open"] != false)))
             }
             "chat_new" => self.act_chat_new(&text("agent"), &text("folder")),
+            "agent_setup" => match text("action").as_str() {
+                "" | "status" => Ok(self.setup_status()),
+                "open" => {
+                    self.open_setup();
+                    Ok(format!("Configurar um agente aberto na tela.\n{}", self.setup_status()))
+                }
+                "install" => self.setup_install(&text("agent")),
+                "login" => self.setup_login(&text("agent")),
+                other => Err(format!("action desconhecida: {other}. Use status, open, install ou login.")),
+            },
             "chat_provider" => {
                 let id = if text("chat").is_empty() { self.chat_agent.clone().ok_or("nenhum chat aberto")? } else { self.chat_named(&text("chat"))? };
 
@@ -239,7 +252,7 @@ impl DrawingApp {
             }
             "chat_context" => self.act_chat_context(&text("chat"), &text("state")),
             "chat_search" => self.act_chat_search(&text("query"), &text("chat"), args["limit"].as_u64().unwrap_or(20).clamp(1, 50) as usize),
-            "skills" => self.act_skills(&text("action")),
+            "skills" => self.act_skills(&text("action"), &text("name"), &text("description")),
             "voice_call" => self.act_voice(&text("state")),
             "maestro_comment" => self.act_maestro_comment(
                 &text("tree"),
@@ -256,7 +269,7 @@ impl DrawingApp {
             "integrations" => self.act_integrations(args),
             "dictionary" => self.act_dictionary(args),
             "email" => self.act_email(args),
-            "demands" => self.act_demands(&text("agent"), &text("answer"), &text("reason")),
+            "demands" => self.act_demands(&text("agent"), &text("answer"), &text("reason"), &text("choice")),
             "outside_message" => self.act_outside_message(&text("session"), &text("text")),
             "connection_history" => self.act_connection_history(&text("a"), &text("b"), args["limit"].as_u64().unwrap_or(10).clamp(1, 50) as usize),
             "usage" => self.act_usage(),
@@ -267,8 +280,11 @@ impl DrawingApp {
                 args["minutes"].as_f64().map(|m| (m as i64).clamp(1, 1440)),
                 args["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize,
             ),
+            "command" => self.act_command(args),
             "history" => {
                 match text("action").as_str() {
+                    "versions" => return Ok(self.describe_versions()),
+                    "restore" => return self.restore_version(args["version"].as_u64().ok_or("`version` é o número da versão, como `versions` mostra")?),
                     "redo" => self.redo(),
                     _ => self.undo(),
                 }

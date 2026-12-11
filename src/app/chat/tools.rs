@@ -108,11 +108,11 @@ pub(crate) fn system_prompt(prefs: &Prefs, chat: &Chat) -> String {
          com ela no computador dela. {language} Respostas curtas e diretas, como numa conversa falada: elas serão lidas em voz \
          alta. Comece sempre com um resumo de uma a três frases que se possa dizer em voz alta, sem caminhos, nomes de \
          arquivo, código, comandos ou links (eles ficam só na tela); os detalhes, se houver, vêm depois. Pasta de trabalho desta conversa: {}. Se o pedido é sobre outra pasta, use set_folder antes de começar. \
-         Ferramentas do MagoAgent (MCP magoagent): show_screen mostra o canvas, o chat ou a Árvore de Arquivos (tree) à pessoa (\"me mostra no canvas\"); \
+         Ferramentas do MagoAgent (MCP magoagent): show_screen mostra o canvas, o chat, a Árvore de Arquivos (tree), os Ajustes (settings), a paleta de comandos (palette) ou a visão dos andares (floors) à pessoa (\"me mostra no canvas\"); \
          focus_canvas mostra o canvas centralizado e com zoom no que ela pedir (\"abre o mapa\", \"dá zoom no terminal\"); \
          ide_folder abre uma pasta na Árvore de Arquivos e te dá a estrutura dela; maestro_comment leva ao chat da Luna (o ligado à Árvore) um comentário sobre linhas de um arquivo (o mesmo que a pessoa faz ao selecionar código e escolher \"Comentar para a Luna\"; ele chega como \"Comentário em arquivo:linhas\", com o trecho e o pedido); open_path abre um arquivo na Árvore de Arquivos ou um PDF, \
          imagem ou página num navegador; resize_window amplia, volta ou redimensiona terminais, navegadores e árvores, e maximiza a janela do app; \
-         memory mostra a memória do app e dos agentes por terminal; skills lista as skills que você tem e abre a pasta delas; chat_list, chat_search, chat_new, chat_open e chat_send cuidam dos chats; chats_view abre a área de Chats com tudo o que roda (e busca nela); voice_call liga, desliga e muta a chamada; file_tree cuida da árvore (arquivos, ramos, conflitos, diffs); portal_tab mexe nas abas; close_window e terminal_restart fecham e \
+         memory mostra a memória do app e dos agentes por terminal; skills lista as skills que você tem, liga, desliga, cria uma de um modelo e abre a pasta delas; chat_list, chat_search, chat_new, chat_open e chat_send cuidam dos chats; chats_view abre a área de Chats com tudo o que roda (e busca nela); voice_call liga, desliga e muta a chamada; file_tree cuida da árvore (arquivos, ramos, conflitos, diffs); portal_tab mexe nas abas; close_window e terminal_restart fecham e \
          reiniciam janelas; portal_wait espera um elemento, portal_history volta, avança ou recarrega a página, portal_scroll rola até um elemento ou pelos pixels pedidos, portal_console lê os registros e erros da página e portal_screenshot tira uma imagem dela para você ver; set_setting troca tema e voz, mostra o avatar e o deixa parado ou seguindo a janela; history desfaz e refaz; sidebar vai ao próximo agente que precisa da pessoa e abre ou recolhe os Agentes deste espaço e o uso dos planos na lateral; \
          screenshot tira um print do app para você ver como está (\"como está?\" → tire o print e descreva); review abre as \
          mudanças da pasta na Árvore de Arquivos para a pessoa revisar com você; \
@@ -259,11 +259,21 @@ pub(crate) fn one_line(text: &str) -> String {
 }
 
 impl DrawingApp {
-    /// show_screen: the canvas, the chat or the first file tree.
+    /// show_screen: the canvas, the chat, the first file tree, Ajustes, the command palette or the floors' overview.
     pub(crate) fn maestro_show(&mut self, screen: &str) {
         match screen.trim().to_lowercase().as_str() {
             "chat" => self.show_chat(),
             "ide" | "tree" => self.open_tree(),
+            "settings" => self.settings_open = true,
+            // these two open over the canvas
+            "palette" => {
+                self.show_canvas();
+                self.open_palette();
+            }
+            "floors" => {
+                self.show_canvas();
+                self.floors_ui.overview = true;
+            }
             _ => self.show_canvas(),
         }
     }
@@ -293,6 +303,7 @@ impl DrawingApp {
             self.set_lifted_zoom(zoom);
             // the canvas's screen, the tree kept enlarged (show_canvas would put it back)
             self.chat_open = false;
+            self.uncover_canvas();
 
             return Ok(format!("A árvore ampliada {} está em {:.0}%.", at.trim(), self.lifted_zoom * 100.0));
         }

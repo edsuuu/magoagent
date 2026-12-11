@@ -18,6 +18,8 @@ mod integrations;
 mod island;
 pub(in crate::app::ui) mod kit;
 mod mcp;
+#[cfg(target_os = "macos")]
+mod native;
 mod navigation;
 mod ok_mago;
 mod skills;
@@ -50,7 +52,6 @@ const TAB_ICONS: [Icon; 14] = [
 /// Tabs kept in the code but not shown (the indexes of the others do not move). Voz and Ok Mago are off the
 /// menu.
 pub(crate) const HIDDEN_TABS: [&str; 2] = ["Voz", "Ok Mago"];
-pub(crate) const LANGUAGES: [&str; 3] = ["Automático", "Português", "English"];
 
 /// The window: 880 wide and at most 720 high (86% of the screen), radius 14; the sidebar is 200 wide.
 const SHEET: Vec2 = Vec2::new(880.0, 720.0);
@@ -64,7 +65,7 @@ const MAIN_SIDE: f32 = 32.0;
 /// What each page says under its name.
 const SUBTITLES: [&str; 14] = [
     "Aparência e como o app abre.",
-    "A pílula no topo da tela: onde fica, quando fecha e os olhos da Luna.",
+    "A pílula no topo da tela: onde fica e quando fecha.",
     "O fundo, a seleção e as dicas do canvas.",
     "A roda do mouse, o zoom e a Árvore de Arquivos.",
     "Os atalhos de início, a aparência e o shell dos terminais.",
@@ -80,6 +81,15 @@ const SUBTITLES: [&str; 14] = [
 ];
 /// How long the veil fades and the sheet grows in.
 const OPEN_TIME: f64 = 0.16;
+
+/// Whether Ajustes is the SwiftUI one (macOS, `MAGOAGENT_SWIFTUI`): the egui sheet steps aside.
+pub(in crate::app::ui) fn native_on() -> bool {
+    #[cfg(target_os = "macos")]
+    return crate::app::native::enabled("settings");
+
+    #[cfg(not(target_os = "macos"))]
+    false
+}
 
 impl DrawingApp {
     /// Ajustes opened on a page by its name (the usage pill's "Configurações…" on Agentes, the island's on Ilha).
@@ -120,6 +130,10 @@ fn opening(ctx: &Context) -> f32 {
 
 impl DrawingApp {
     pub(crate) fn settings_ui(&mut self, ctx: &Context) {
+        if native_on() {
+            return;
+        }
+
         let k = K::with_cards(self.dark());
         let t = opening(ctx);
         let eased = 1.0 - (1.0 - t).powi(3);

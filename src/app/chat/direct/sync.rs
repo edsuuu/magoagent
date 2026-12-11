@@ -20,6 +20,11 @@ fn takes_folder<'a>(fresh: &mut bool, event: &'a Value) -> Option<&'a str> {
     std::mem::take(fresh).then_some(cwd)
 }
 
+/// The session's file in any of Claude Code's project folders: a session's id is unique.
+pub(crate) fn session_anywhere(projects: &std::path::Path, file: &str) -> Option<PathBuf> {
+    fs::read_dir(projects).ok()?.flatten().map(|folder| folder.path().join(file)).find(|path| path.is_file())
+}
+
 impl DrawingApp {
     /// Esc: the answer stops where it is.
     pub(crate) fn chat_stop(&mut self, id: &str) {
@@ -68,6 +73,14 @@ impl DrawingApp {
             return Some(there);
         }
 
+        // a chat kept with another folder (an older version took the one a resumed run had moved to) still finds its
+        // conversation, in whichever project folder has it
+        if here.as_ref().is_none_or(|path| !path.is_file())
+            && let Some(found) = claude_dir().and_then(|dir| session_anywhere(&dir.join("projects"), &file))
+        {
+            return Some(found);
+        }
+
         here
     }
 
@@ -106,6 +119,7 @@ impl DrawingApp {
                         // a limit event of the stream: how much of the plan is used (usage.rs)
                         self.usage.plan.merge(crate::app::usage::plan_of_event(&value), now_ms() / 1000);
                         self.context_event(&id, &value);
+                        self.slash_heard(&value);
 
                         // the folder as Claude Code names it, and the session it keeps (a resumed
                         // one may go on as a copy)
@@ -250,8 +264,9 @@ impl DrawingApp {
             }
         }
 
-        // chats from before the first message named them: named now by their first message, read from the agent's file
-        let mut titled = false;
+        // chats from before the first message named them: named now by their first message, read from the agent's file;
+        // and the ones from before they kept their workspace: in the one their folder is in
+        let mut changed = self.adopt_chats();
         let mut ask = Vec::new();
         // and the ones Haiku named after a pasted `claude --resume <id>` (the id in the name): by the session resumed
         let short_id = |name: &str| name.split_whitespace().any(|word| word.len() == 8 && word.chars().all(|letter| letter.is_ascii_hexdigit()));
@@ -278,13 +293,13 @@ impl DrawingApp {
 
             // its first line now (not a pasted command line), Haiku's title from the whole message after
             if let Some(title) = Some(first.as_str()).filter(|text| !crate::transcript::pasted_command(text)).and_then(crate::transcript::prompt_title) {
-                (chat.name, chat.named, titled) = (title, true, true);
+                (chat.name, chat.named, changed) = (title, true, true);
             }
 
             ask.push((chat.id.clone(), first));
         }
 
-        if titled {
+        if changed {
             self.save_chats();
         }
 

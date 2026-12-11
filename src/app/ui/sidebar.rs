@@ -185,7 +185,7 @@ impl DrawingApp {
             self.attention_act(picked);
         }
 
-        if let Some(Err(error)) = pick.map(|id| self.switch_space(&id)) {
+        if let Some(Err(error)) = pick.map(|id| self.pick_space(&id)) {
             self.toast(error);
         }
 
@@ -238,7 +238,7 @@ impl DrawingApp {
                     Ok(id) => {
                         self.prefs.folders.remember(&folder);
 
-                        if let Err(error) = self.switch_space(&id) {
+                        if let Err(error) = self.pick_space(&id) {
                             self.toast(error);
                         }
                     }
