@@ -8,6 +8,7 @@ use crate::app::chat::list::{DOWN, Look, RED, glyph};
 use crate::app::chat::markdown::{md_galleys, md_plain, paint_md, tight};
 use crate::app::chat::node_ui::{card_scroll, chat_live, keep_pinned, mini_button, pinned_key, split_body};
 use crate::app::chat::steps::{Live, short_tool, step_with_card};
+use crate::app::chat::todos::{todo_band, todo_rows};
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
 use crate::transcript::ChatItem;
@@ -88,7 +89,9 @@ impl DrawingApp {
         };
 
         // in the chat's Markdown (no ** nor ` painted), as far as the card has rows for
-        let colors = UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..self.colors() };
+        let colors =
+            UiColors { text: ink, surface_low: light.gamma_multiply(0.1), code: crate::app::ui::code_ink(light), ..UiColors::new(self.chat_card_dark()) };
+
         let galleys = md_galleys(painter, &text, 10.5 * zoom, ink, body.width(), rows, &colors);
         // one row: in the middle of what is left under the header
         let y = if rows == 1 { body.center().y - galleys.0.size().y / 2.0 } else { body.top() };
@@ -102,8 +105,9 @@ impl DrawingApp {
     /// Laid out at the card's size and shown at the canvas's, like `chat_card_ui`.
     pub(crate) fn recruit_card_ui(&mut self, ctx: &Context, id: &str, body: Rect, z: f32, canvas: Rect) {
         let Some(row) = self.chat_rows().into_iter().find(|r| r.id == id) else { return };
-        let c = self.colors();
-        let look = Look::new(self.dark(), &c);
+        let dark = self.chat_card_dark();
+        let c = UiColors::new(dark);
+        let look = Look::new(dark, &c);
         let time = ctx.input(|i| i.time);
         let size = body.size() / z;
         let clip = body.intersect(canvas);
@@ -116,6 +120,7 @@ impl DrawingApp {
 
         let area = egui::Area::new(egui::Id::unique(("recruit_card", id))).fixed_pos(Pos2::ZERO).constrain(false).order(egui::Order::Middle).show(ctx, |ui| {
             ui.set_clip_rect(clip);
+            *ui.visuals_mut() = crate::app::ui::app_visuals(dark);
             let rect = Rect::from_min_size(Pos2::ZERO, size);
 
             // the whole body is the card's: a click never reaches the canvas, a double-click opens the chat
@@ -182,7 +187,7 @@ impl DrawingApp {
                             ChatItem::User(text) => {
                                 ui.horizontal_top(|ui| {
                                     ui.label(egui::RichText::new("→").size(13.0).color(look.muted));
-                                    let quiet = UiColors { text: look.muted, ..self.colors() };
+                                    let quiet = UiColors { text: look.muted, ..UiColors::new(dark) };
 
                                     ui.vertical(|ui| {
                                         let room = ui.available_width();
@@ -199,6 +204,12 @@ impl DrawingApp {
 
             let pinned = ui.scope_builder(egui::UiBuilder::new().max_rect(bottom), |ui| {
                 ui.set_max_width(inner.width());
+                // the plan in what the work band (or "Pronto") leaves of the card (chat/todos.rs)
+                let rows = todo_rows(inner.height() - if working { 62.0 } else { 24.0 });
+
+                if todo_band(ui, transcript.map_or(&[], |transcript| &transcript.todos), working, rows, &look, time) {
+                    ui.add_space(6.0);
+                }
 
                 if working {
                     interrupt = self.work_band(ui, &row, transcript, &look, true, time);

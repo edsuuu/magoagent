@@ -59,7 +59,7 @@ pub(crate) struct PersonAsk {
 }
 
 /// Clicks in the first moments of a new card are ignored: it appears under a pointer busy in another window (600 ms).
-const CLICK_GUARD: f64 = 0.6;
+pub(crate) const CLICK_GUARD: f64 = 0.6;
 
 impl PersonAsk {
     pub(crate) fn new(chat: String, request: &Value, reply: Sender<Result<String, String>>) -> PersonAsk {

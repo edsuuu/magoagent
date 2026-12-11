@@ -973,6 +973,32 @@ fn dados_says_where_the_canvas_the_data_and_the_chats_are() {
     assert!(window.texts.iter().any(|(text, _)| text.contains(&file)), "the drawing's own path: {:?}", window.texts);
 }
 
+/// Dados lists the history of the drawing in use, each version with its Restaurar esta versão, which brings it back.
+#[test]
+fn dados_lists_the_history_and_restores_a_version() {
+    let dir = std::env::temp_dir().join(format!("mago-dados-historico-{}", uuid::Uuid::new_v4().simple()));
+    let mut window = Window::at(tab_of("Dados"));
+
+    window.app.autosave = Some(dir.join("autosave.mago"));
+    window.frame(vec![]);
+    assert!(window.has_under("HISTÓRICO DO DESENHO", "Nenhuma versão guardada ainda") && !window.has("Restaurar esta versão"));
+    window.app.scene.elements.push(window.app.new_element(ElementKind::Rectangle { x: 0.0, y: 0.0, width: 10.0, height: 10.0 }));
+    window.app.dirty = true;
+    window.app.write_autosave();
+    window.app.scene.elements.clear();
+    window.app.history_shown = None;
+    window.frame(vec![]);
+    let label = crate::app::system::files::version_label(versions(&dir.join("autosave.mago"))[0].0);
+
+    assert!(window.has_under("HISTÓRICO DO DESENHO", &label) && window.at_text(&label).top() < window.at_text("DADOS DO APP").top(), "{:?}", window.texts);
+    window.click_text("Restaurar esta versão");
+    assert_eq!(window.app.scene.elements.len(), 1, "the version is the drawing again");
+    assert!(window.app.status.contains("restaurada"), "{}", window.app.status);
+    window.app.undo();
+    assert!(window.app.scene.elements.is_empty(), "and one undo takes it back");
+    let _ = fs::remove_dir_all(dir);
+}
+
 /// Privacy lives in Sobre only: Dados has none, Sobre lists what talks to whom.
 #[test]
 fn privacy_is_in_sobre_only() {
@@ -1075,6 +1101,72 @@ fn skills_has_a_page_with_the_style_skill() {
     let style = std::path::PathBuf::from(&window.app.prefs.style_skill);
 
     assert!(style.ends_with(".magoagent/Skills/estilo/SKILL.md"), "{style:?}");
+}
+
+/// A skill made on the page shows in the list, on; its switch turns it off and on again by renaming its file.
+#[test]
+fn a_skill_is_made_and_turned_on_the_page() {
+    use crate::app::maestro::skills::{list, skills_path};
+    let folder = skills_path().unwrap();
+    let _ = fs::remove_dir_all(folder.join("skills/feita-na-tela"));
+    let mut window = Window::at(tab_of("Skills"));
+
+    // the page as it is once the folder was read (on a thread) and `done` holds
+    let wait = |window: &mut Window, done: &dyn Fn(&Window) -> bool| {
+        for _ in 0..200 {
+            window.frame(vec![]);
+
+            if done(window) {
+                return;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        panic!("{:?}", window.texts);
+    };
+
+    let on = |folder: &std::path::Path| list(folder).into_iter().find(|skill| skill.name == "feita-na-tela").map(|skill| skill.on);
+
+    wait(&mut window, &|window| window.has("Nova skill") && !window.has("Lendo a pasta…"));
+    window.scroll_to("Nova skill");
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.has("Descreva quando o agente deve usar esta skill."));
+    assert_eq!(on(&folder), Some(true), "made on");
+    assert_eq!(window.app.status, "Skill feita-na-tela criada.");
+    assert!(window.has("Descreva quando o agente deve usar esta skill."), "{:?}", window.texts);
+    let typed = |window: &Window| window.ctx.data(|data| data.get_temp::<String>(egui::Id::unique("settings_skill_new"))).unwrap_or_default();
+
+    assert_eq!(typed(&window), "", "made: the field is empty again");
+    // the same name again: refused, with the reason on the page (a small window hides the toast) and the name kept
+    window.click_text("nome-da-skill");
+    window.frame(vec![egui::Event::Text("feita-na-tela".into())]);
+    window.click_text("Criar");
+    wait(&mut window, &|window| window.has("Já existe uma skill chamada feita-na-tela."));
+    assert!(window.app.status.contains("Já existe") && !window.has("nome-da-skill"));
+    assert_eq!(typed(&window), "feita-na-tela", "refused: what was typed stays to be fixed");
+
+    for turned in [false, true] {
+        let switch = window.switch_of("feita-na-tela");
+
+        window.click(switch);
+
+        for _ in 0..200 {
+            if on(&folder) == Some(turned) {
+                break;
+            }
+
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+
+        assert_eq!(on(&folder), Some(turned), "the switch renames the file");
+        assert_eq!(folder.join("skills/feita-na-tela/SKILL.off.md").exists(), !turned, "off, it stays on disk");
+        wait(&mut window, &|_| true);
+    }
+
+    fs::remove_dir_all(folder.join("skills/feita-na-tela")).unwrap();
 }
 
 /// An earlier build's first style skill (`~/Skill/SKILL.md`) moves to today's; one the person chose stays.

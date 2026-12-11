@@ -238,10 +238,10 @@ pub(crate) fn agent_cli(program: &str) -> Option<AgentCli> {
     let wsl = || wsl_distro().filter(|d| d.agents.iter().any(|a| a == program)).map(|d| AgentCli::Wsl(d, program.to_string()));
 
     if cfg!(windows) && !choice.is_empty() && choice != WSL_OFF {
-        return wsl().or_else(|| crate::editor::lsp::which(program).map(AgentCli::Here));
+        return wsl().or_else(|| agent_here(program).map(AgentCli::Here));
     }
 
-    if let Some(path) = crate::editor::lsp::which(program) {
+    if let Some(path) = agent_here(program) {
         return Some(AgentCli::Here(path));
     }
 
@@ -249,7 +249,19 @@ pub(crate) fn agent_cli(program: &str) -> Option<AgentCli> {
 }
 
 fn windows_has_agent() -> bool {
-    ["claude", "codex"].iter().any(|agent| crate::editor::lsp::which(agent).is_some())
+    ["claude", "codex"].iter().any(|agent| agent_here(agent).is_some())
+}
+
+/// The agent `program` on this computer: on the PATH, else in `~/.local/bin`, where the agents' own installers put it
+/// and which the PATH of an app opened from the desktop (or still open since before the install) may not have.
+fn agent_here(program: &str) -> Option<PathBuf> {
+    crate::editor::lsp::which(program).or_else(|| local_bin(&std::env::home_dir()?, program))
+}
+
+fn local_bin(home: &std::path::Path, program: &str) -> Option<PathBuf> {
+    let file = if cfg!(windows) { format!("{program}.exe") } else { program.to_string() };
+
+    Some(home.join(".local").join("bin").join(file)).filter(|path| path.is_file())
 }
 
 impl AgentCli {
@@ -442,6 +454,20 @@ pub(crate) fn wsl_shim_text(exe: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An agent its installer left in `~/.local/bin` is found with that folder off the PATH.
+    #[test]
+    fn an_agent_off_the_path_is_found_in_the_homes_local_bin() {
+        let home = std::env::temp_dir().join(format!("mago-local-bin-{}", std::process::id()));
+        let file = home.join(".local").join("bin").join(if cfg!(windows) { "claude.exe" } else { "claude" });
+
+        assert_eq!(local_bin(&home, "claude"), None);
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(&file, "").unwrap();
+        assert_eq!(local_bin(&home, "claude"), Some(file));
+        assert_eq!(local_bin(&home, "codex"), None);
+        let _ = fs::remove_dir_all(&home);
+    }
 
     #[test]
     fn a_message_to_an_agent_in_wsl_has_its_windows_paths_as_wsl_sees_them() {

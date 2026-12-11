@@ -217,9 +217,6 @@ pub(crate) struct Prefs {
     /// `codex_voice`; not on Linux, which has no page for its sound.
     pub(crate) voice_codex: bool,
     pub(crate) codex_voice: String,
-    /// GNOME on Wayland: the extension that tells the island's eyes where the pointer is (island/gnome.rs), put in at
-    /// the start while this is on; Ajustes › Ilha turns it off (and takes it out).
-    pub(crate) gnome_cursor: bool,
     /// The workspaces' sidebar folded away (ui/sidebar.rs).
     pub(crate) sidebar_hidden: bool,
     /// The sidebar's "Agentes deste espaço" folded to its heading (ui/attention.rs).
@@ -231,6 +228,8 @@ pub(crate) struct Prefs {
     pub(crate) chat_list: crate::app::chat::list::display::ListPrefs,
     /// The right panel's width (app/panes/) as its edge was pulled; none: `PANE_WIDTH` (a double-click on the edge).
     pub(crate) pane_width: Option<f32>,
+    /// Alterações opens over the whole canvas, the files beside the diff (app/panes/changes/full.rs); off: in the panel.
+    pub(crate) changes_full: bool,
     /// Nota rápida's text (app/panes/quick_note.rs), as typed.
     pub(crate) quick_note: String,
     /// Mostrar Tamanho: when a portal's header shows its width × height.
@@ -340,12 +339,12 @@ impl Default for Prefs {
             voice_studio_voice: crate::voice::studio::STUDIO_VOICE.into(),
             voice_codex: true,
             codex_voice: "juniper".into(),
-            gnome_cursor: true,
             sidebar_hidden: false,
             sidebar_agents_closed: false,
             teams_open: Vec::new(),
             chat_list: Default::default(),
             pane_width: None,
+            changes_full: true,
             quick_note: String::new(),
             portal_size: Default::default(),
             zoom_step: 10,
