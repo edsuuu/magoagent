@@ -389,7 +389,6 @@ impl DrawingApp {
             .with_position(origin)
             .with_inner_size(size);
 
-        // the eyes follow the cursor over the whole screen
         let scale = ctx.input(|input| input.viewport().native_pixels_per_point).unwrap_or(1.0);
 
         #[cfg(target_os = "macos")]
@@ -397,7 +396,6 @@ impl DrawingApp {
 
         let shown = island_in(anchor, self.island.dock, origin, size, self.island.anim);
 
-        self.island.pointer = cursor::eye_cursor().and_then(|at| cursor::eye_target(at, scale, origin));
         // outside the island the click goes through to what is under it; on it (a margin around it too), or while a press
         // is held on it, the window takes it (Windows: the cursor is read on the whole screen)
         let cursor = cursor::screen_cursor().map(|at| Pos2::new(at.x / scale - origin.x, at.y / scale - origin.y));
@@ -440,7 +438,6 @@ impl DrawingApp {
         let id = egui::ViewportId::from_hash_of("island_window");
         let (anim, radius) = (self.island.anim, self.island.radius);
 
-        self.island.eyes = Some((scale, origin));
         let rest = self.island.at_rest;
 
         let out = ctx.show_viewport_immediate(id, builder.clone(), |ui, _| {

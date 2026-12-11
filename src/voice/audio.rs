@@ -110,7 +110,9 @@ impl Segmenter {
     }
 }
 
-/// Mono at 16 kHz from `channels` interleaved at `rate`, by linear interpolation.
+/// Mono at 16 kHz from `channels` interleaved at `rate`, by linear interpolation between points that, coming down
+/// from a higher rate, are each the mean of the samples they stand for (what is above 8 kHz would fold into the
+/// voice otherwise).
 pub(crate) fn to_16k(samples: &[f32], channels: usize, rate: u32) -> Vec<f32> {
     let channels = channels.max(1);
     let mono: Vec<f32> = samples.chunks(channels).map(|c| c.iter().sum::<f32>() / channels as f32).collect();
@@ -120,15 +122,22 @@ pub(crate) fn to_16k(samples: &[f32], channels: usize, rate: u32) -> Vec<f32> {
     }
 
     let step = rate as f32 / SAMPLE_RATE as f32;
+    let width = (step as usize).max(1);
     let n = ((mono.len() as f32 - 1.0) / step).floor() as usize + 1;
 
     (0..n)
         .map(|i| {
             let x = i as f32 * step;
             let (k, t) = (x as usize, x.fract());
-            let next = mono.get(k + 1).copied().unwrap_or(mono[k]);
 
-            mono[k] * (1.0 - t) + next * t
+            let mean = |from: usize| {
+                let from = from.min(mono.len() - 1);
+                let window = &mono[from..(from + width).min(mono.len())];
+
+                window.iter().sum::<f32>() / window.len() as f32
+            };
+
+            mean(k) * (1.0 - t) + mean(k + 1) * t
         })
         .collect()
 }

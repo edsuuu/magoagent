@@ -174,6 +174,10 @@ fn ver_no_canvas_goes_to_the_agents_space_and_card() {
 
     assert!(in_list(&texts, "Zelador").is_some_and(|row| row.top() > group.top()));
     assert!(texts.iter().any(|(text, _)| text.ends_with("· Principal")), "the header says its space: {texts:?}");
+    // on the Mac the header's row is the window buttons' row: it ends before Dúvidas', 8 apart
+    let doubts = app.pane_button(SIZE.x, crate::app::panes::PANES.len() - 1);
+
+    assert!(TITLE_BAR > 0.0 || at(&texts, "Ver no canvas").is_some_and(|text| text.right() < doubts.left() - 8.0), "{doubts:?} {texts:?}");
     tap(&mut app, &ctx, at(&texts, "Ver no canvas").expect("the header's button").center());
     assert!(!app.chat_open, "the canvas");
     assert_eq!(app.spaces.current, "principal", "in the agent's space");
@@ -449,6 +453,8 @@ fn exibicao_makes_the_list_compact_one_line_a_chat_from_its_menu() {
         "Agente",
         "Claude Code",
         "Codex",
+        "Todos os espaços",
+        "Só este espaço",
         "Mostrar a Luna",
     ] {
         assert!(at(&texts, words).is_some(), "the menu's {words}: {texts:?}");

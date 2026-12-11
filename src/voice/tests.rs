@@ -86,7 +86,8 @@ fn audio_goes_to_mono_16k_and_wav() {
     let mono = to_16k(&stereo, 2, 48_000);
 
     assert_eq!(mono.len(), 32);
-    assert!((mono[1] - 3.0 / 96.0).abs() < 1e-5, "{}", mono[1]);
+    // each point is the mean of the three samples it stands for: 3, 4 and 5
+    assert!((mono[1] - 4.0 / 96.0).abs() < 1e-5, "{}", mono[1]);
     let file = wav(&[0.0, 0.5, -1.0], 16_000);
 
     assert_eq!(file.len(), 44 + 6);
@@ -160,7 +161,7 @@ fn a_virtual_cable_as_the_systems_input_is_skipped_for_a_microphone() {
 fn with_no_engine_the_ears_say_how_to_set_one_up_and_download_nothing() {
     let events = start(
         VoiceShared::default(),
-        VoiceSetup { language: "pt".into(), pause: 2.0, openai: None, studio: None, dictionary: Default::default(), mic: String::new() },
+        VoiceSetup { language: "pt".into(), pause: 2.0, local: None, openai: None, studio: None, dictionary: Default::default(), mic: String::new() },
     );
 
     match events.recv_timeout(std::time::Duration::from_secs(5)) {

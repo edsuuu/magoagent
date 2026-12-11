@@ -166,8 +166,9 @@ pub(crate) fn chrome(
     let p = ui.painter().with_clip_rect(code.union(stripe).intersect(ui.clip_rect()));
     let mut go = None;
 
-    // the error stripe: a mark per problem, errors over warnings
-    p.rect_filled(stripe, 0, t::ISLAND);
+    // the error stripe: a mark per problem, errors over warnings; it ends at the card's rounded corner, as the
+    // editor's background under it
+    p.rect_filled(stripe, egui::CornerRadius { se: crate::app::filetree::ui::cr(7.0 * z), ..Default::default() }, t::ISLAND);
     p.vline(stripe.left(), stripe.y_range(), Stroke::new(1.0, t::INDENT_GUIDE));
     let y_of = |line: usize| stripe.top() + (line as f32 + 0.5) / lines.max(1) as f32 * stripe.height();
     let mut order: Vec<&Diag> = diags.iter().collect();

@@ -1,6 +1,6 @@
 [package]
 name = "magoagent"
-version = "0.0.42"
+version = "0.0.43"
 edition = "2024"
 authors = ["edsuuu"]
 license = "MIT"
@@ -39,9 +39,14 @@ hayro = "0.8"
 regex = "1"
 # the voice call: the microphone and the speaker (the engines are HTTP servers, see src/voice/)
 cpal = "0.16"
+# Ditar's own ears: Parakeet TDT v3 on the CPU (src/voice/local.rs); links statically, its build script brings
+# the prebuilt library for the target
+sherpa-onnx = "2.0.4"
 # portals (web pages on the canvas) use the system's own webview: WebKit on macOS, WebView2 on Windows, WebKitGTK on
 # Linux (X11 only, on GTK's thread: app/browser/webkit.rs); the .deb depends on libwebkit2gtk-4.1-0
-wry = "0.57"
+wry = "0.58"
+# the interface's texts (src/i18n, locales/*.ftl): Project Fluent without a loader, the files are built in by include_str!
+fluent-bundle = "0.16"
 
 # the spacing test (src/tests/spacing.rs) reads the code with the lines of its statements
 [dev-dependencies]
@@ -57,7 +62,7 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-app-kit", "block2", "WKWebView", "WKSnapshotConfiguration"] }
 block2 = "0.6"
 # Fechar mantém em segundo plano: the icon in the menu bar (app/system/tray.rs)
-tray-icon = "0.21"
+tray-icon = "0.28"
 # a scripted test window that does not take the person's focus (already in eframe's tree; its
 # default features would add Wayland decorations and a font rasterizer eframe doesn't use)
 winit = { version = "0.30", default-features = false }
@@ -65,7 +70,7 @@ raw-window-handle = "0.6"
 
 # Fechar mantém em segundo plano: the icon by the clock (app/system/tray.rs)
 [target.'cfg(windows)'.dependencies]
-tray-icon = "0.21"
+tray-icon = "0.28"
 # Ajustes › Integrações › Spotify: what plays, by the system's media controls (already in the tree through wry), and
 # the volume by the Windows mixer (Core Audio, the session of Spotify.exe)
 windows = { version = "0.62", features = [
@@ -90,14 +95,13 @@ x11rb = { version = "0.13", default-features = false, features = ["randr", "shap
 # whether the libraries winit's X11 opens are there, before asking for it (already in the tree through winit)
 libloading = "0.8"
 # Fechar mantém em segundo plano: the icon in the top bar, an AppIndicator (its library is opened at run time) that GTK
-# runs on its own thread (system/gtk.rs, with the portals' pages); without libxdo, which only the copy and paste items of
-# menus use
-tray-icon = { version = "0.21", default-features = false }
-gtk = "0.18"
+# runs on its own thread (system/gtk.rs, with the portals' pages)
+tray-icon = "0.28"
+gtk = "0.19"
 # the picture of a portal's page (WebKitGTK's snapshot) at wry's own version, and the X11 window that holds the page
 # (its id, for the holes the app's menus cut in it): both already in the tree through wry
-webkit2gtk = { version = "=2.0.2", features = ["v2_38"] }
-gdkx11 = "0.18"
+webkit2gtk = { version = "=3.1.0", features = ["v2_38"] }
+gdkx11 = "0.19"
 
 # the CI runs clippy with `-D warnings`; these are the style lints this codebase goes against on purpose
 [lints.clippy]

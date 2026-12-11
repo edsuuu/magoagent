@@ -32,17 +32,22 @@ fn descends(parents: &HashMap<u32, u32>, mut pid: u32, roots: &HashSet<u32>) -> 
     false
 }
 
+/// `roots` and every process that comes from one of them.
+pub(crate) fn tree_pids(parents: &HashMap<u32, u32>, roots: &HashSet<u32>) -> Vec<u32> {
+    let mut pids = parents.keys().copied().filter(|pid| descends(parents, *pid, roots)).collect::<Vec<_>>();
+
+    pids.extend(roots.iter().copied());
+    pids.sort_unstable();
+    pids.dedup();
+    pids
+}
+
 /// The app's memory and each terminal's (its name, its shell's pid), read now: the process table and the size of the
 /// shells and of what comes from them, not of every process of the system. It reads `/proc` (Linux) or runs `ps`
 /// (macOS): never on the interface's thread.
 pub(crate) fn measure(terminals: &[(String, u32)]) -> Snapshot {
     let parents = crate::transcript::process::parents();
-    let roots: HashSet<u32> = terminals.iter().map(|(_, pid)| *pid).collect();
-    let mut pids = parents.keys().copied().filter(|pid| descends(&parents, *pid, &roots)).collect::<Vec<_>>();
-
-    pids.extend(roots.iter().copied());
-    pids.sort_unstable();
-    pids.dedup();
+    let pids = tree_pids(&parents, &terminals.iter().map(|(_, pid)| *pid).collect());
     let sizes = pids.into_iter().filter_map(|pid| process_memory(pid).map(|bytes| (pid, bytes))).collect::<HashMap<_, _>>();
 
     Snapshot { app_bytes: process_memory(std::process::id()), terminals: summarize(&parents, &sizes, terminals) }
@@ -71,32 +76,125 @@ impl DrawingApp {
     }
 }
 
-pub(crate) fn summarize(parents: &HashMap<u32, u32>, sizes: &HashMap<u32, u64>, terminals: &[(String, u32)]) -> Vec<TerminalMemory> {
+/// The processes of each terminal (its shell and what comes from it), a process two terminals share only in the first.
+pub(crate) fn trees(parents: &HashMap<u32, u32>, terminals: &[(String, u32)]) -> Vec<Vec<u32>> {
     let mut claimed = HashSet::new();
 
     terminals
         .iter()
-        .map(|(name, root)| {
+        .map(|(_, root)| {
             let mut todo = vec![*root];
-            let mut bytes = 0;
-            let mut processes = 0;
+            let mut pids = Vec::new();
 
             while let Some(pid) = todo.pop() {
                 if !claimed.insert(pid) {
                     continue;
                 }
 
-                if let Some(size) = sizes.get(&pid) {
-                    bytes += size;
-                    processes += 1;
-                }
-
+                pids.push(pid);
                 todo.extend(parents.iter().filter_map(|(&child, &parent)| (parent == pid && child != pid).then_some(child)));
             }
 
-            TerminalMemory { name: name.clone(), bytes, processes }
+            pids
         })
         .collect()
+}
+
+pub(crate) fn summarize(parents: &HashMap<u32, u32>, sizes: &HashMap<u32, u64>, terminals: &[(String, u32)]) -> Vec<TerminalMemory> {
+    trees(parents, terminals)
+        .into_iter()
+        .zip(terminals)
+        .map(|(pids, (name, _))| {
+            let sizes = pids.iter().filter_map(|pid| sizes.get(pid)).collect::<Vec<_>>();
+
+            TerminalMemory { name: name.clone(), bytes: sizes.iter().copied().sum(), processes: sizes.len() }
+        })
+        .collect()
+}
+
+/// Each process's resident bytes and the CPU seconds it took since it started.
+pub(crate) type Costs = HashMap<u32, (u64, f64)>;
+
+/// What each of `pids` costs so far (a process that is gone, or that the system does not let read, is left out). The
+/// Desempenho panel's reading and the MCP's `performance`: never on the interface's thread.
+#[cfg(target_os = "macos")]
+pub(crate) fn costs(pids: &[u32]) -> Costs {
+    let list = pids.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
+    // one `ps` for the processes asked about: listing every process of the system costs ten times as much
+    // ponytail: no timeout: a `ps` that hangs stops the panel's numbers (its thread waits), never the app; kill it
+    // after a second if one ever does
+    let out = crate::editor::command("ps").args(["-o", "pid=,rss=,time=", "-p", &list]).output();
+
+    ps_costs(&out.map(|out| String::from_utf8_lossy(&out.stdout).into_owned()).unwrap_or_default())
+}
+#[cfg(not(target_os = "macos"))]
+pub(crate) fn costs(pids: &[u32]) -> Costs {
+    pids.iter().filter_map(|&pid| Some((pid, (process_memory(pid)?, cpu_seconds(pid)?)))).collect()
+}
+
+/// The lines of `ps -o pid=,rss=,time=`: the resident size in KiB, the CPU time as `minutes:seconds.hundredths`
+/// (`hours:minutes:seconds` on other `ps`). A line that does not read is left out.
+#[cfg(any(target_os = "macos", test))]
+fn ps_costs(output: &str) -> Costs {
+    let mut costs = Costs::new();
+
+    for line in output.lines() {
+        let mut fields = line.split_whitespace();
+        let mut number = || fields.next().and_then(|field| field.parse::<u64>().ok());
+        let (pid, kib) = (number(), number());
+        let seconds = fields.next().and_then(|time| time.split(':').try_fold(0.0, |total, part| Some(total * 60.0 + part.parse::<f64>().ok()?)));
+
+        if let (Some(pid), Some(kib), Some(seconds)) = (pid, kib, seconds) {
+            costs.insert(pid as u32, (kib * 1024, seconds));
+        }
+    }
+
+    costs
+}
+
+#[cfg(target_os = "linux")]
+fn cpu_seconds(pid: u32) -> Option<f64> {
+    stat_cpu_seconds(&std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?)
+}
+/// `/proc/<pid>/stat`: after the name in parentheses (which may hold spaces and parentheses), the 12th and 13th fields
+/// are the clock ticks spent in user and in kernel mode.
+#[cfg(any(target_os = "linux", test))]
+fn stat_cpu_seconds(stat: &str) -> Option<f64> {
+    let mut ticks = stat.rsplit_once(')')?.1.split_whitespace().skip(11).map(|field| field.parse::<u64>().ok());
+
+    // ponytail: 100 ticks a second, as every common kernel reports (USER_HZ); `sysconf(_SC_CLK_TCK)` if one differs
+    Some((ticks.next()?? + ticks.next()??) as f64 / 100.0)
+}
+
+#[cfg(windows)]
+fn cpu_seconds(pid: u32) -> Option<f64> {
+    unsafe extern "system" {
+        fn OpenProcess(access: u32, inherit: i32, pid: u32) -> isize;
+        fn GetProcessTimes(process: isize, created: *mut u64, exited: *mut u64, kernel: *mut u64, user: *mut u64) -> i32;
+        fn CloseHandle(handle: isize) -> i32;
+    }
+
+    const QUERY_LIMITED: u32 = 0x1000;
+
+    // SAFETY: each FILETIME is 64 bits, low half first, as a u64 is here; the handle is checked and closed once
+    unsafe {
+        let handle = OpenProcess(QUERY_LIMITED, 0, pid);
+
+        if handle == 0 {
+            return None;
+        }
+
+        let (mut created, mut exited, mut kernel, mut user) = (0u64, 0u64, 0u64, 0u64);
+        let ok = GetProcessTimes(handle, &mut created, &mut exited, &mut kernel, &mut user) != 0;
+
+        CloseHandle(handle);
+        ok.then(|| filetime_seconds(kernel, user))
+    }
+}
+/// `GetProcessTimes` counts the kernel and the user time in units of 100 nanoseconds.
+#[cfg(any(windows, test))]
+fn filetime_seconds(kernel: u64, user: u64) -> f64 {
+    (kernel + user) as f64 / 1e7
 }
 
 #[cfg(windows)]
@@ -182,6 +280,39 @@ mod tests {
         assert_eq!(rss_bytes("  2048\n"), Some(2 * 1024 * 1024));
         assert_eq!(rss_bytes(""), None);
         assert!(process_memory(std::process::id()).is_some_and(|bytes| bytes > 0));
+    }
+    #[test]
+    fn ps_lines_give_each_process_its_memory_and_cpu_seconds() {
+        let costs = ps_costs("    1  12345   3:07.25\n  812   2048   0:00.03\n 9000     16 1:02:03\nruim\n  7 x 0:01.00\n  8 5\n");
+
+        assert_eq!(costs.len(), 3, "{costs:?}");
+        assert_eq!(costs[&1], (12345 * 1024, 187.25));
+        assert_eq!(costs[&812], (2048 * 1024, 0.03));
+        assert_eq!(costs[&9000], (16 * 1024, 3723.0), "hours:minutes:seconds too");
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn the_one_ps_tells_this_process_and_skips_one_that_is_gone() {
+        let mut gone = std::process::Command::new("true").spawn().unwrap();
+
+        gone.wait().unwrap();
+        let costs = costs(&[std::process::id(), gone.id()]);
+
+        assert_eq!(costs.len(), 1, "{costs:?}");
+        assert!(costs.get(&std::process::id()).is_some_and(|(bytes, seconds)| *bytes > 0 && *seconds >= 0.0));
+    }
+    #[test]
+    fn proc_stat_gives_the_user_and_kernel_ticks_as_seconds() {
+        // a name with spaces and parentheses; utime 250 and stime 50 ticks
+        let stat = "4242 (tmux: server (1)) S 1 4242 4242 0 -1 4194560 1200 0 3 0 250 50 7 9 20 0 1 0 5000 12345678 900 18446744073709551615";
+
+        assert_eq!(stat_cpu_seconds(stat), Some(3.0));
+        assert_eq!(stat_cpu_seconds("4242 (sh) S 1 2 3"), None);
+        assert_eq!(stat_cpu_seconds(""), None);
+    }
+    #[test]
+    fn process_times_come_in_tenths_of_a_microsecond() {
+        assert_eq!(filetime_seconds(15_000_000, 5_000_000), 2.0);
     }
     #[test]
     fn sums_descendants_and_two_terminals_once() {

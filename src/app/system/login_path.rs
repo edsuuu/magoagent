@@ -12,11 +12,28 @@ fn join_paths(lists: &[&str]) -> String {
     std::env::join_paths(folders).map(|joined| joined.to_string_lossy().into_owned()).unwrap_or_default()
 }
 
+unsafe extern "C" {
+    fn setsid() -> i32;
+}
+
+/// The command in a session of its own, with no terminal. An interactive shell takes the foreground of the terminal it
+/// finds, and the `claude` that started `magoagent mcp` there is suspended on its next read ("suspended (tty input)").
+fn without_terminal(command: &mut std::process::Command) -> &mut std::process::Command {
+    // SAFETY: setsid is async-signal-safe, the only call between fork and exec
+    unsafe {
+        std::os::unix::process::CommandExt::pre_exec(command, || {
+            setsid();
+
+            Ok(())
+        })
+    }
+}
+
 /// The PATH of the person's login shell, None if it fails or takes more than `limit` (a shell that asks something).
 fn shell_path(limit: std::time::Duration) -> Option<String> {
     let shell = std::env::var("SHELL").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/bin/zsh".into());
 
-    let mut child = crate::editor::command(shell)
+    let mut child = without_terminal(&mut crate::editor::command(shell))
         .args(["-lic", "printf '\\n%s' \"$PATH\""])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
@@ -63,6 +80,23 @@ mod tests {
     fn paths_join_without_repeating_folders() {
         assert_eq!(join_paths(&["/a:/b", "/b:/c::/a", ""]), "/a:/b:/c");
         assert_eq!(join_paths(&[]), "");
+    }
+
+    #[test]
+    fn the_login_shell_gets_a_session_of_its_own() {
+        unsafe extern "C" {
+            fn getsid(pid: i32) -> i32;
+        }
+
+        let mut child = without_terminal(std::process::Command::new("/bin/sleep").arg("5")).spawn().expect("sleep");
+        let id = child.id() as i32;
+        // SAFETY: getsid only reads the process table
+        let session = unsafe { getsid(id) };
+
+        let _ = child.kill();
+        let _ = child.wait();
+
+        assert_eq!(session, id);
     }
 
     #[test]

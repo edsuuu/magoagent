@@ -19,12 +19,14 @@ cat > MagoAgent.app/Contents/Info.plist <<PLIST
   <key>CFBundleExecutable</key><string>magoagent</string>
   <key>CFBundleIdentifier</key><string>com.edsuuu.magoagent</string>
   <key>CFBundleName</key><string>MagoAgent</string>
-  <key>CFBundleDisplayName</key><string>MagoAgent AlphaVersion</string>
+  <key>CFBundleDisplayName</key><string>MagoAgent</string>
   <key>CFBundleIconFile</key><string>icon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>$version</string>
-  <key>LSMinimumSystemVersion</key><string>12.0</string>
+  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- the whole interface in SwiftUI (docs/swiftui.md); a run from target/ keeps egui unless MAGOAGENT_SWIFTUI says -->
+  <key>LSEnvironment</key><dict><key>MAGOAGENT_SWIFTUI</key><string>all</string></dict>
   <key>NSMicrophoneUsageDescription</key><string>O MagoAgent usa o microfone para a chamada de voz e o ditado.</string>
   <key>NSAppleEventsUsageDescription</key><string>O MagoAgent mostra na ilha a música que toca no Spotify e a pausa ou pula a pedido.</string>
 </dict>

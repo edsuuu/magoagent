@@ -28,7 +28,6 @@ Claude Code, Codex and any CLI, side by side. Native, written in Rust, for Windo
 
 ![MagoAgent's infinite canvas: a terminal leading the team, connected to the sprint plan and to two agents](docs/canvas.png)
 
-> **Alpha:** MagoAgent changes fast and can still break. Keep a copy of anything that matters.
 > The app's interface is currently in Brazilian Portuguese.
 
 ## What is MagoAgent?

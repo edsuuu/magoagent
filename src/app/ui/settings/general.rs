@@ -5,7 +5,7 @@ use crate::prelude::*;
 
 impl DrawingApp {
     pub(super) fn settings_general(&mut self, ui: &mut egui::Ui, k: &K) {
-        title(ui, k, "APARÊNCIA");
+        title(ui, k, t("ajustes-aparencia"));
 
         let now = match self.prefs.theme {
             Theme::System => 0,
@@ -13,35 +13,40 @@ impl DrawingApp {
             Theme::Dark => 2,
         };
 
-        if let Some(i) = row(ui, k, "Tema", "Sistema segue o do seu sistema operacional.", |ui| choice(ui, k, "Tema", &["Sistema", "Claro", "Escuro"], now)) {
+        let (name, themes) = (t("ajustes-tema"), [t("ajustes-tema-sistema"), t("ajustes-tema-claro"), t("ajustes-tema-escuro")]);
+
+        if let Some(i) = row(ui, k, name, t("ajustes-tema-dica"), |ui| choice(ui, k, name, &themes, now)) {
             self.prefs.theme = [Theme::System, Theme::Light, Theme::Dark][i];
         }
 
-        let hint = "A Luna fala no idioma em que você fala com ela; aqui você fixa um.";
+        // in the order of `Prefs.language`
+        let (name, languages) = (t("ajustes-idioma"), [t("idioma-automatico"), t("idioma-portugues"), t("idioma-ingles")]);
 
-        if let Some(i) = row(ui, k, "Idioma", hint, |ui| select(ui, k, "Idioma", &super::LANGUAGES, self.prefs.language)) {
+        if let Some(i) = row(ui, k, name, t("ajustes-idioma-dica"), |ui| select(ui, k, name, &languages, self.prefs.language)) {
             self.prefs.language = i;
         }
 
         let now = FRAME_RATES.iter().position(|rate| *rate == self.prefs.frame_rate).unwrap_or(1);
-        let hint = "Da ilha e das animações. Mais fica mais suave e gasta mais processador; acima da taxa da sua tela não muda nada.";
         let rates = FRAME_RATES.map(|rate| rate.to_string());
         let rates: Vec<&str> = rates.iter().map(String::as_str).collect();
 
-        if let Some(i) = row(ui, k, "Quadros por segundo", hint, |ui| choice(ui, k, "Quadros por segundo", &rates, now)) {
+        let name = t("ajustes-quadros");
+
+        if let Some(i) = row(ui, k, name, t("ajustes-quadros-dica"), |ui| choice(ui, k, name, &rates, now)) {
             self.prefs.frame_rate = FRAME_RATES[i];
         }
 
-        title(ui, k, "INÍCIO");
+        title(ui, k, t("ajustes-inicio"));
         let now = usize::from(self.prefs.start_in_chat);
+        let (name, places) = (t("ajustes-abrir-em"), [t("ajustes-abrir-em-canvas"), t("ajustes-abrir-em-chat")]);
 
-        if let Some(i) = row(ui, k, "Abrir o app em", "", |ui| choice(ui, k, "Abrir o app em", &["Canvas", "Chat"], now)) {
+        if let Some(i) = row(ui, k, name, "", |ui| choice(ui, k, name, &places, now)) {
             self.prefs.start_in_chat = i == 1;
         }
 
         let was_enabled = self.prefs.run_at_login;
-        let system = crate::app::system::run_at_login::system_name();
-        let (label, hint) = (format!("Iniciar com o {system}"), format!("Abre o MagoAgent ao entrar na sua conta do {system}."));
+        let system = [("system", crate::app::system::run_at_login::system_name())];
+        let (label, hint) = (t_args("ajustes-iniciar-com", &system), t_args("ajustes-iniciar-com-dica", &system));
 
         toggle(ui, k, &label, &hint, &mut self.prefs.run_at_login);
 
@@ -52,12 +57,9 @@ impl DrawingApp {
             self.toast(error);
         }
 
-        let hint = "Fechar a janela deixa o MagoAgent rodando, com os terminais e os agentes. Ele volta pelo ícone perto do relógio; Ctrl+Q sai de verdade.";
+        toggle(ui, k, t("ajustes-segundo-plano"), t("ajustes-segundo-plano-dica"), &mut self.prefs.close_to_background);
 
-        toggle(ui, k, "Fechar mantém em segundo plano", hint, &mut self.prefs.close_to_background);
-        let hint = "O passo a passo que mostra onde fica cada parte do app.";
-
-        if row(ui, k, "Apresentação", hint, |ui| button(ui, k, "Ver a apresentação de novo")).clicked() {
+        if row(ui, k, t("ajustes-apresentacao"), t("ajustes-apresentacao-dica"), |ui| button(ui, k, t("ajustes-apresentacao-ver"))).clicked() {
             self.start_tour();
         }
     }

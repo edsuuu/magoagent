@@ -13,12 +13,12 @@ use std::path::Path;
 
 type Shown = Vec<(Role, String, Rect)>;
 
-fn has_git() -> bool {
+pub(super) fn has_git() -> bool {
     crate::editor::command("git").arg("--version").output().is_ok()
 }
 
 /// A repository whose first commit has `files` (name, text).
-fn repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
+pub(super) fn repo(name: &str, files: &[(&str, &str)]) -> PathBuf {
     let dir = temp(name);
 
     git(&dir, &["init", "-q"]);
@@ -44,7 +44,7 @@ fn panel_on(dir: &Path) -> (Context, DrawingApp, String) {
 }
 
 /// Frames until `done` (the panel reads git on a thread of its own), 5 s at most.
-fn until(app: &mut DrawingApp, ctx: &Context, done: impl Fn(&DrawingApp) -> bool) -> Shown {
+pub(super) fn until(app: &mut DrawingApp, ctx: &Context, done: impl Fn(&DrawingApp) -> bool) -> Shown {
     for _ in 0..500 {
         let shown = pane_frame(app, ctx, vec![]);
 
@@ -68,7 +68,7 @@ fn files(shown: &Shown) -> Vec<String> {
     rows.into_iter().map(|(_, text, _)| text.clone()).collect()
 }
 
-fn chat(id: &str, name: &str, cwd: &Path) -> crate::app::chat::direct::Chat {
+pub(super) fn chat(id: &str, name: &str, cwd: &Path) -> crate::app::chat::direct::Chat {
     crate::app::chat::direct::Chat {
         id: id.into(),
         agent: "claude".into(),
@@ -213,7 +213,7 @@ fn an_agents_worktree_is_picked_and_shows_its_own_changes() {
 
     assert!(listed.contains("* Todos") && listed.contains(&format!("revisor-ab12cd · {branch}")), "{listed}");
     // the picker on top: Todos, then each worktree
-    let picker = shown.iter().find(|(_, text, _)| text.starts_with("Worktree: Todos")).map(|(.., rect)| *rect).expect("the worktree picker");
+    let picker = shown.iter().find(|(_, text, _)| text.starts_with("Projeto: Todos")).map(|(.., rect)| *rect).expect("the worktree picker");
     let shown = pane_click(&mut app, &ctx, picker.center());
     let shown = if texts(&shown).iter().any(|t| t.starts_with("revisor-ab12cd")) { shown } else { pane_frame(&mut app, &ctx, vec![]) };
     let item = shown.iter().find(|(_, text, _)| text.starts_with("revisor-ab12cd")).map(|(.., rect)| *rect).expect("the worktree in the list");
@@ -223,7 +223,7 @@ fn an_agents_worktree_is_picked_and_shows_its_own_changes() {
     let shown = until(&mut app, &ctx, |app| app.panes.changes.worktree_git.is_some());
 
     assert_eq!(files(&shown), ["a.txt", "novo.txt"], "{:?}", texts(&shown));
-    assert!(texts(&shown).iter().any(|t| t.starts_with(&format!("Worktree: revisor-ab12cd · {branch}"))), "{:?}", texts(&shown));
+    assert!(texts(&shown).iter().any(|t| t.starts_with(&format!("Projeto: revisor-ab12cd · {branch}"))), "{:?}", texts(&shown));
     let row = find(&shown, Role::Button, "a.txt").unwrap();
 
     pane_click(&mut app, &ctx, row.center());
@@ -240,9 +240,9 @@ fn an_agents_worktree_is_picked_and_shows_its_own_changes() {
     assert_eq!(app.panes.changes.worktree, None);
     let picked = app.act("panel", &json!({ "worktree": branch })).unwrap();
 
-    assert!(picked.contains("Worktree revisor-ab12cd"), "{picked}");
+    assert!(picked.contains("Projeto revisor-ab12cd"), "{picked}");
     assert_eq!(app.panes.changes.worktree.as_deref(), Some(worktree.as_path()));
-    assert!(app.act("panel", &json!({ "worktree": "outro" })).unwrap_err().contains("Nenhum worktree outro"));
+    assert!(app.act("panel", &json!({ "worktree": "outro" })).unwrap_err().contains("Nenhum projeto outro"));
     let _ = crate::editor::run_git(&dir, &["worktree", "remove", "--force", &worktree.to_string_lossy()]);
     let _ = fs::remove_dir_all(&dir);
 }

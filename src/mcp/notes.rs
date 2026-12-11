@@ -116,6 +116,8 @@ pub(crate) fn note_call(scene: &mut Scene, args: &Value, caller: Option<&str>) -
         (*width, *height) = (num("width", *width).max(NOTE_MIN.x), num("height", *height).max(NOTE_MIN.y));
     }
 
+    scene.elements[index].keep_finite();
+
     if let Some(paper) = paper {
         scene.elements[index].style.fill = Some(paper);
     }

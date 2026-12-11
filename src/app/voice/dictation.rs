@@ -1,6 +1,6 @@
-//! Ditar: the microphone of the chat's box. What is said is written down by the call's own ears
-//! (the VoiceStudio server, or the OpenAI API with its key, as Ajustes › Voz has it) and lands in the
-//! box, not sent; nothing is spoken back. One microphone at a time: the call stops it.
+//! Ditar: the microphone of the chat's box. What is said is written down by the app's own model (voice/local.rs,
+//! the default) or by the call's ears (the VoiceStudio server, or the OpenAI API with its key, as Ajustes › Voz
+//! has it) and lands in the box, not sent; nothing is spoken back. One microphone at a time: the call stops it.
 
 use crate::prelude::*;
 use crate::voice::{VoiceEvent, VoiceShared};
@@ -13,6 +13,8 @@ pub(crate) struct Dictation {
     pub(crate) ready: bool,
     pub(crate) hearing: bool,
     pub(crate) status: String,
+    /// What is being said, as it stands at the end of the box until the stretch ends (`dictated_live`).
+    shown: String,
     /// The tick heard when it starts listening, kept while it plays.
     tone: Option<cpal::Stream>,
 }
@@ -55,7 +57,7 @@ const HEARING_DONE: &str = "Entendendo…";
 pub(crate) fn dictation_engine(api_chosen: bool, key: Option<String>) -> Result<Option<String>, &'static str> {
     match (api_chosen, key) {
         (true, Some(key)) => Ok(Some(key)),
-        (true, None) => Err("Para ditar, ponha a chave da OpenAI ou escolha o VoiceStudio em Ajustes › Voz. O app não baixa modelos de voz."),
+        (true, None) => Err("Para ditar, ponha a chave da OpenAI, escolha o VoiceStudio ou volte o motor do ditado para Neste computador em Ajustes › Voz."),
         (false, _) => Ok(None),
     }
 }
@@ -73,6 +75,19 @@ pub(crate) fn dictated_into(draft: &mut String, text: &str) {
     }
 
     draft.push_str(text);
+}
+
+/// `text` in place of `shown`, the earlier reading of the same stretch at the end of the box (left alone when the
+/// person wrote after it); `shown` becomes what was put there now.
+pub(crate) fn dictated_live(draft: &mut String, shown: &mut String, text: &str) {
+    if !shown.is_empty() && draft.ends_with(shown.as_str()) {
+        draft.truncate(draft.len() - shown.len());
+    }
+
+    let before = draft.len();
+
+    dictated_into(draft, text);
+    *shown = draft[before..].to_string();
 }
 
 impl DrawingApp {
@@ -93,8 +108,12 @@ impl DrawingApp {
             self.voice_toggle();
         }
 
+        // the app's own model unless Ajustes › Voz says the call's engine
+        let local = self.prefs.dictation_local.then(|| crate::voice::local::Model::for_language(self.voice_language())).flatten();
+
         // Codex's voice has no dictation: with it chosen the API hears, as it does when chosen itself
         let openai = match dictation_engine(self.prefs.voice_openai || self.prefs.voice_codex, crate::voice::openai::key(&self.prefs)) {
+            _ if local.is_some() => None,
             Ok(openai) => openai,
             Err(why) => return self.toast(why),
         };
@@ -102,8 +121,9 @@ impl DrawingApp {
         let setup = VoiceSetup {
             language: self.voice_language().into(),
             pause: self.prefs.voice_pause,
-            studio: openai.is_none().then(|| crate::voice::studio::StudioServer::from_prefs(&self.prefs)),
+            studio: (local.is_none() && openai.is_none()).then(|| crate::voice::studio::StudioServer::from_prefs(&self.prefs)),
             openai,
+            local,
             dictionary: self.prefs.dictionary.clone(),
             mic: self.prefs.voice_mic.clone(),
         };
@@ -111,7 +131,7 @@ impl DrawingApp {
         let shared = VoiceShared::default();
         let events = crate::voice::start(shared.clone(), setup);
 
-        self.dictation = Some(Dictation { shared, events, ready: false, hearing: false, status: String::new(), tone: None });
+        self.dictation = Some(Dictation { shared, events, ready: false, hearing: false, status: String::new(), shown: String::new(), tone: None });
     }
 
     /// Every frame while dictating: what was heard goes into the box; an error ends it, said in a toast.
@@ -130,14 +150,25 @@ impl DrawingApp {
                 }
                 VoiceEvent::Status(text) => dictation.status = text,
                 VoiceEvent::Hearing(on) => dictation.hearing = on,
-                VoiceEvent::Heard(text) => heard.push(text),
+                VoiceEvent::Heard(text) => heard.push((text, true)),
+                VoiceEvent::Partial(text) => heard.push((text, false)),
                 VoiceEvent::Failed(why) => failed = Some(why),
                 VoiceEvent::Interrupt => {}
             }
         }
 
-        for text in heard {
-            dictated_into(&mut self.chat_draft, &text);
+        let mut shown = std::mem::take(&mut dictation.shown);
+
+        for (text, done) in heard {
+            dictated_live(&mut self.chat_draft, &mut shown, &text);
+
+            if done {
+                shown.clear();
+            }
+        }
+
+        if let Some(dictation) = self.dictation.as_mut() {
+            dictation.shown = shown;
         }
 
         if let Some(why) = failed {
@@ -149,13 +180,31 @@ impl DrawingApp {
 
 #[cfg(test)]
 mod tests {
-    use super::{dictated_into, dictation_engine};
+    use super::{dictated_into, dictated_live, dictation_engine};
 
     #[test]
     fn dictating_without_an_engine_says_how_to_set_one_up_and_starts_nothing() {
         assert!(dictation_engine(true, None).unwrap_err().contains("VoiceStudio"));
         assert_eq!(dictation_engine(true, Some("sk-1".into())), Ok(Some("sk-1".into())));
         assert_eq!(dictation_engine(false, Some("sk-1".into())), Ok(None), "VoiceStudio chosen: the key isn't used");
+    }
+
+    #[test]
+    fn what_is_being_said_is_rewritten_in_the_box_until_the_stretch_ends() {
+        let (mut draft, mut shown) = ("Oi.".to_string(), String::new());
+
+        dictated_live(&mut draft, &mut shown, "abre o");
+        assert_eq!(draft, "Oi. abre o");
+        dictated_live(&mut draft, &mut shown, "Abre o arquivo");
+        assert_eq!(draft, "Oi. Abre o arquivo");
+        // the stretch ended: the next one starts after it
+        shown.clear();
+        dictated_live(&mut draft, &mut shown, "e roda");
+        assert_eq!(draft, "Oi. Abre o arquivo e roda");
+        // written after it by hand: what is there stays, the new reading goes at the end
+        draft.push('!');
+        dictated_live(&mut draft, &mut shown, "e roda os testes");
+        assert_eq!(draft, "Oi. Abre o arquivo e roda! e roda os testes");
     }
 
     #[test]

@@ -7,7 +7,7 @@ use crate::prelude::*;
 
 /// Who made the app, as on GitHub, and the page its button opens.
 pub(crate) const AUTHOR: &str = "edsuuu";
-const AUTHOR_PAGE: &str = "https://github.com/edsuuu";
+pub(super) const AUTHOR_PAGE: &str = "https://github.com/edsuuu";
 
 impl DrawingApp {
     pub(super) fn settings_about(&mut self, ui: &mut egui::Ui, k: &K) {
@@ -101,7 +101,10 @@ impl DrawingApp {
             ("O app", "Não envia nada por conta própria. Olha por uma versão nova no GitHub como Procurar atualizações manda."),
             ("Agentes", "O Claude Code e o Codex instalados falam com os serviços deles, com o login de cada um."),
             ("Navegadores", "Sites comuns, cada navegador com o seu perfil."),
-            ("Microfone", "Só fica aberto durante a chamada; o que você diz vai ao motor de Ajustes › Voz (o VoiceStudio do seu computador ou a OpenAI)."),
+            (
+                "Microfone",
+                "Só fica aberto enquanto você dita; o que você diz é transcrito neste computador, ou pelo motor que você escolher em Ajustes › Voz (o VoiceStudio ou a OpenAI).",
+            ),
         ];
 
         for (label, hint) in rows {

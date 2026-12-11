@@ -151,8 +151,8 @@ impl DrawingApp {
         }
 
         let (mut pressed, mut folded) = (None, None);
-        // the rows under a repository's header and its first folder's
-        let tallest = LIST_ROWS as f32 * (ROW + ROW_GAP) + 2.0 * (HEADER + ROW_GAP);
+        // the rows under a repository's header and its first folder's; over the whole canvas, all of them (the column scrolls)
+        let tallest = if self.panes.changes.full { f32::INFINITY } else { LIST_ROWS as f32 * (ROW + ROW_GAP) + 2.0 * (HEADER + ROW_GAP) };
         // a search shows every file it found, folded or not
         let open = |section: &String| !query.trim().is_empty() || !self.panes.changes.collapsed.contains(section);
 
