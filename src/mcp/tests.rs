@@ -311,43 +311,14 @@ fn every_app_action_is_a_tool_once() {
     let list = handle(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" })).unwrap();
     let names: Vec<&str> = list["result"]["tools"].as_array().unwrap().iter().filter_map(|t| t["name"].as_str()).collect();
 
-    for action in [
-        "ide_folder",
-        "open_path",
-        "open_default",
-        "canvas_drop",
-        "chat_send",
-        "chat_queue",
-        "open_as_note",
-        "mini_chat",
-        "chats_view",
-        "chat_command",
-        "voice_call",
-        "portal_tab",
-        "canvas_group",
-        "organize_canvas",
-        "history",
-        "demands",
-        "outside_message",
-        "connection_history",
-        "tasks",
-        "doubts",
-        "stop_all",
-        "flow",
-        "binder",
-        "minimap",
-        "sidebar",
-        "panel",
-        "changes_review",
-        "terminal_menu",
-        "terminal_find",
-        "terminal_look",
-        "terminal_processes",
-        "file_tree",
-    ] {
+    // every action of the app the server knows; the interface's own actions are held against them in coverage.rs
+    for tool in super::app_tools::app_tools() {
+        let action = tool["name"].as_str().unwrap();
+
         assert_eq!(names.iter().filter(|n| **n == action).count(), 1, "{action}");
-        assert!(super::app_tools::is_action(action));
     }
+
+    assert!(super::app_tools::is_action("history"));
 
     assert!(!super::app_tools::is_action("view"));
     let unique: std::collections::HashSet<&&str> = names.iter().collect();
@@ -649,4 +620,57 @@ fn memory_is_measured_when_asked_off_the_interface_thread() {
     assert!(report.starts_with("MagoAgent: ") && report.ends_with("Agentes: 0,0 MiB em 0 terminais"), "{report}");
     // the app's own memory, read from the system
     assert!(!report.contains("indisponível"), "{report}");
+}
+
+/// The MCP's `performance` reads the processes twice, half a second apart, on the action's own thread; asked from the
+/// frame (a note's button) it reads them once and waits for nothing, so it has no CPU to tell.
+#[test]
+fn performance_is_measured_when_asked_off_the_interface_thread() {
+    let mut app = crate::app::DrawingApp::default();
+    let job = app.act_later("performance", &json!({})).expect("the processes are read by a job, not the frame");
+    let report = std::thread::spawn(job).join().unwrap().unwrap();
+
+    // the app's own CPU and memory, read twice from the system
+    assert!(report.starts_with("MagoAgent: CPU ") && report.lines().next().is_some_and(|line| line.ends_with(" MiB")), "{report}");
+    assert!(!report.contains("indisponível") && !report.contains("medindo"), "{report}");
+    assert!(report.contains("Quadros: ainda sem leitura"), "no frame was painted: {report}");
+    let started = std::time::Instant::now();
+    let at_once = app.act("performance", &json!({})).unwrap();
+
+    assert!(at_once.starts_with("MagoAgent: CPU medindo…, ") && started.elapsed() < std::time::Duration::from_millis(400), "{at_once}");
+}
+
+#[test]
+fn a_line_with_a_short_kept_end_is_not_a_panic() {
+    let mut scene = Scene::default();
+
+    add_elements(&mut scene, &[json!({ "type": "line", "id": "l", "_end": [7] }), json!({ "type": "arrow", "id": "a", "_end": [] })]).unwrap();
+    update_elements(&mut scene, &[json!({ "id": "l", "start": null, "_end": "x" })]).unwrap();
+    assert_eq!(by_id(&scene, "l").kind, ElementKind::Line { points: vec![[0.0, 0.0], [7.0, 0.0]], arrow: false });
+    // a line with no points, tied again
+    add_elements(&mut scene, &[json!({ "type": "line", "id": "empty", "points": [] })]).unwrap();
+    update_elements(&mut scene, &[json!({ "id": "empty", "start": null })]).unwrap();
+}
+
+#[test]
+fn a_number_too_big_for_the_format_still_saves_a_drawing_that_reads() {
+    let mut scene = Scene::default();
+    let huge = json!({ "type": "rectangle", "id": "r", "x": 1e308, "y": -1e308, "width": 1e39, "angle": 1e308, "fontSize": 1e308, "strokeWidth": 1e39 });
+
+    add_elements(&mut scene, &[huge, json!({ "type": "line", "id": "l", "points": [[0, 0], [1e308, -1e39]] })]).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+
+    assert!(parse_scene(&saved).is_ok_and(|read| read == scene), "{saved}");
+    // the `note` tool sets its box itself
+    note_call(&mut scene, &json!({ "text": "oi", "x": 1e39, "y": -1e308, "width": 1e308 }), None).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+
+    // (it then moves to a free place, farther than a file keeps: read, not the same)
+    assert!(parse_scene(&saved).is_ok(), "{saved}");
+    // a file that brings one: read, saved and read again
+    let file = r#"{"version":1,"elements":[{"id":"a","kind":{"type":"rectangle","x":1e39,"y":-1e39,"width":3,"height":4},"angle":1e39}]}"#;
+    let read = parse_scene(file).unwrap();
+
+    assert_eq!(read.elements[0].kind, ElementKind::Rectangle { x: 1e7, y: -1e7, width: 3.0, height: 4.0 });
+    assert_eq!(parse_scene(&serde_json::to_string(&read).unwrap()).unwrap(), read);
 }

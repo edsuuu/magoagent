@@ -18,8 +18,6 @@ pub(super) mod feed;
 mod forms;
 mod fsm;
 mod github;
-#[cfg(target_os = "linux")]
-pub(crate) mod gnome;
 pub(crate) mod home;
 mod icons;
 mod integrations;
@@ -428,10 +426,7 @@ pub(crate) struct Island {
     pub(crate) session: Option<session::SessionView>,
     /// Where the menus open from the island were last frame (`window::menus`): they take the clicks too.
     menus: Option<Rect>,
-    /// Where the eyes look (window coordinates), the sounds playing, and what the last frame was, to tell what changed.
-    pointer: Option<Pos2>,
-    /// Where the eyes looked when the last frame was asked for: a cursor at rest asks for few.
-    looked: Option<Pos2>,
+    /// The sounds playing, and what the last frame was, to tell what changed.
     tones: Vec<(cpal::Stream, f64)>,
     last_shape: Option<Shape>,
     /// How many sounds were asked for (tests: the hover of a pill asks for none).
@@ -507,8 +502,6 @@ pub(crate) struct Island {
     at_rest: bool,
     replay: std::sync::Arc<std::sync::Mutex<replay::Replay>>,
     replaying: bool,
-    /// The screen's scale and the window's place, for the eyes of what the window draws again by itself.
-    eyes: Option<(f32, Pos2)>,
 }
 
 /// The form of a new chat.
@@ -905,12 +898,10 @@ impl DrawingApp {
             ctx.request_repaint_after(delay);
         }
 
-        // the window lets the clicks through, so only the frames see the cursor: often while it moves (the eyes follow
-        // it), seldom while it rests (`cursor::watch` wakes it when the cursor comes onto the island)
+        // the window lets the clicks through, so only the frames see the cursor: seldom (`cursor::watch` wakes it when
+        // the cursor comes onto the island)
         if cfg!(any(windows, target_os = "macos")) && !ctx.embed_viewports() && !self.island.replaying {
-            let moved = std::mem::replace(&mut self.island.looked, self.island.pointer) != self.island.pointer;
-
-            ctx.request_repaint_after(std::time::Duration::from_millis(if moved { 33 } else { 250 }));
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
         }
 
         // the clicks of the buttons; the pointer over a pill makes no sound

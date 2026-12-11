@@ -92,7 +92,7 @@ fn spaced(text: &str, after: &[usize]) -> String {
 }
 
 /// Every `.rs` under `folder`.
-fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
+pub(super) fn sources(folder: &Path, found: &mut Vec<PathBuf>) {
     for entry in fs::read_dir(folder).unwrap().flatten() {
         let path = entry.path();
 

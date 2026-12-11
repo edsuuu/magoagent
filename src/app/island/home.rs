@@ -84,7 +84,7 @@ impl DrawingApp {
             let waving = if pose.waving { MagoState::Waving } else { state };
 
             crate::app::mascot::mago::paint_scaled(ui.painter(), at, pose.scale, |painter| {
-                mago(painter, view.pointer, "island-main", at, pose.size, waving, time);
+                mago(painter, "island-main", at, pose.size, waving, time);
             });
 
             aim(view, rect.min + entry::CENTER + Vec2::new(0.0, entry::SHIFT), 0.0, state);

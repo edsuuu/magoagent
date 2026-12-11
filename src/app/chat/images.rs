@@ -109,7 +109,7 @@ impl DrawingApp {
         let response = ui.allocate_rect(rect, Sense::click());
 
         pics.last = Some((ui.scope_id(), pass, ui.cursor().min.y, rect, *user));
-        let dark = self.dark();
+        let dark = ui.visuals().dark_mode;
         let p = ui.painter();
         let frame = Rect::from_min_size(rect.min, CARD + Vec2::splat(2.0));
 
@@ -194,7 +194,7 @@ impl DrawingApp {
     /// came from and its size in the tip; a click opens it in the viewer); their count and weight at the right.
     pub(crate) fn attached_row(&self, ui: &mut egui::Ui, c: &UiColors) {
         let Some(total) = self.attached_summary() else { return };
-        let dark = self.dark();
+        let dark = ui.visuals().dark_mode;
 
         let (border, under) =
             if dark { (Color32::from_rgb(0x48, 0x48, 0x4a), Color32::from_rgb(0xa8, 0xa8, 0xa8)) } else { (Color32::from_black_alpha(36), c.muted) };

@@ -11,6 +11,8 @@ pub(crate) fn is_action(name: &str) -> bool {
 pub(crate) fn app_tools() -> Vec<Value> {
     let name = |what: &str| json!({ "type": "string", "description": what });
     let chat = name("o nome do chat (ou parte dele), como chat_list mostra; vazio: o chat aberto");
+    // the palette's commands, but the ones that wait for the person
+    let commands: Vec<&str> = crate::app::ui::palette::Command::ALL.into_iter().filter(|command| !command.asks()).map(|command| command.id()).collect();
 
     let mut tools = vec![
         json!({
@@ -67,6 +69,11 @@ pub(crate) fn app_tools() -> Vec<Value> {
             } },
         }),
         json!({ "name": "memory", "description": "Mostra a memória do MagoAgent e dos processos dos agentes por terminal.", "inputSchema": { "type": "object", "properties": {} } }),
+        json!({
+            "name": "performance",
+            "description": "O desempenho agora, o mesmo do painel Desempenho (panel performance o abre): a CPU (em % de um núcleo, medida por meio segundo) e a memória do MagoAgent e dos processos de cada terminal, os quadros pintados por segundo com o tempo médio e o pior de um quadro, e as leituras da cena por segundo. Para saber qual terminal pesa antes de recrutar mais um agente.",
+            "inputSchema": { "type": "object", "properties": {} },
+        }),
         json!({
             "name": "ide_folder",
             "description": "Abre uma pasta na Árvore de Arquivos do canvas, ampliada, com o painel de código (usa a árvore que já está nela, ou cria uma), e devolve a estrutura de pastas e arquivos (3 níveis).",
@@ -238,8 +245,10 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "chat_list",
-            "description": "Os chats do MagoAgent: nome, agente, pasta, se está respondendo e qual está aberto.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "description": "Os chats do MagoAgent: nome, agente, pasta, espaço, se está respondendo e qual está aberto. Com `space`, só os desse espaço (o histórico dele); chat_open reabre um.",
+            "inputSchema": { "type": "object", "properties": {
+                "space": { "type": "string", "description": "o nome do espaço (workspaces list); vazio: todos" },
+            } },
         }),
         json!({
             "name": "chat_new",
@@ -247,6 +256,14 @@ pub(crate) fn app_tools() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {
                 "agent": { "type": "string", "enum": ["claude", "codex"] },
                 "folder": { "type": "string" },
+            } },
+        }),
+        json!({
+            "name": "agent_setup",
+            "description": "Configurar um agente (o que o app mostra quando não há claude nem codex instalado): `action` status (o padrão) diz quais estão instalados e o comando oficial que instala cada um neste sistema; open abre o diálogo na tela; install abre um terminal no canvas com o comando de instalação de `agent` DIGITADO, sem rodar: só a pessoa o roda, apertando Enter nele depois de conferir (o app nunca roda um instalador sozinho, e você também não deve mandar o Enter); login faz o mesmo com o comando de login de um agente já instalado (claude, codex login). Achado o primeiro agente com o diálogo aberto, ele fecha e o chat abre; com o diálogo fechado, o app só avisa. Pedir de novo o mesmo comando mostra o terminal que já existe.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["status", "open", "install", "login"] },
+                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "install e login: qual agente" },
             } },
         }),
         json!({
@@ -341,9 +358,11 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "skills",
-            "description": "Lista as skills disponíveis para a Luna ou abre a pasta delas no gerenciador de arquivos; action list (padrão) ou open.",
+            "description": "As skills que o Claude Code iniciado pelo app recebe: list (padrão) lista, com as desligadas; open abre a pasta delas no gerenciador de arquivos; show abre o SKILL.md de `name` numa Árvore de Arquivos; enable e disable ligam e desligam `name` (desligada, fica no disco e fora dos próximos agentes); create faz a skill `name` de um modelo, sem nunca trocar uma que existe, e ela nasce desligada: só a pessoa (em Ajustes › Skills) ou um enable a liga. A pessoa é avisada de todo create, enable e disable. Vale para os agentes iniciados depois.",
             "inputSchema": { "type": "object", "properties": {
-                "action": { "type": "string", "enum": ["list", "open"], "default": "list" },
+                "action": { "type": "string", "enum": ["list", "open", "show", "enable", "disable", "create"], "default": "list" },
+                "name": { "type": "string", "description": "A skill, como na lista; em create, só letras minúsculas, números e hífen (não no começo nem no fim), até 48 caracteres" },
+                "description": { "type": "string", "description": "Só em create: para que a skill serve, numa linha de até 160 caracteres visíveis (todo agente novo lê essa linha das skills ligadas); o corpo se escreve no arquivo" },
             } },
         }),
         json!({
@@ -362,19 +381,20 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "set_setting",
-            "description": "Muda um ajuste do app: theme (light, dark, system), voice (voicestudio, openai, codex: o motor da chamada; com o Codex a chamada não liga), island (on, off: a ilha da Luna, um notch no topo da tela por cima de tudo com o resumo dos agentes, as perguntas pendentes, o chat novo e a voz), island_sound (on, off: os sons da ilha), island_volume (0 a 0.2; padrão 0.1), island_close_after (5, 10, 15 ou 30 segundos: quanto a ilha aberta espera para ficar compacta), island_compact_after (15, 30, 60, 300 ou 0 segundos: quanto a ilha compacta espera para virar o notch pequeno; 0 nunca), run_at_login (on, off: o MagoAgent abre ao entrar na conta do Windows, do macOS ou do Linux), island_place (top, bottom, left, right: a ilha no topo, embaixo crescendo para cima, ou grudada na lateral esquerda ou direita, onde fechada ou compacta fica em pé; reset: volta ao lugar padrão, o meio do topo do monitor do app, quando ela sumiu ou ficou fora da tela), island_page (home, chats, chat, new, github, spotify: abre a ilha nessa aba; home é o resumo, chats os agentes do app e as sessões do Claude Code de fora dele), island_feed (hide_all: oculta as linhas do resumo da aba Início até mudarem; show_hidden: traz as ocultas de volta), frame_rate (30, 60, 120, 144 ou 240: os quadros por segundo da ilha e das animações; mais fica mais suave e gasta mais processador), gnome_cursor (install, remove, status: no Linux com GNOME, a extensão do GNOME que diz onde o mouse está para os olhos da ilha seguirem ele fora das janelas do app; o GNOME a carrega no próximo login; ligada por padrão, o app a instala ao abrir enquanto não for removida), island_color (cor #rrggbb), island_tabs (a ordem dos botões do topo da ilha aberta, separados por vírgula, entre home, chat, chats, github, music e new, como new,home,chats; os que faltarem vêm depois na ordem padrão; vazio volta ao padrão),claude_hooks (install, remove, status: os hooks do MagoAgent no settings.json do Claude Code da pessoa, com backup e sem apagar nada, para a ilha mostrar as perguntas e permissões de qualquer sessão, o Claude Desktop incluso; só a pedido dela), register_mcp (claude ou codex: registra o MCP do MagoAgent no Claude Code, com --scope user, ou no Codex da pessoa, trocando um registro anterior de mesmo nome, para as sessões de fora do app usarem o canvas; no WSL quando o agente roda lá; só a pedido dela), unregister_mcp (claude ou codex: tira esse registro; só a pedido dela), voice_studio_url (o endereço do servidor do VoiceStudio, padrão http://127.0.0.1:3900), voice_studio_voice (o id da voz dele, da lista de Ajustes › Voz; alloy é a padrão), voice_studio_key (a chave de API dele, se pedir; vazio tira), terminal_history (1000, 5000, 10000), avatar (on, off: a barra da Luna por cima de tudo na tela), avatar_follow (on: a barra segue a janela em uso; off: fica onde está) zoom_step (de 2 a 50: quantos pontos de zoom um passo da roda do mouse muda) voice_mic (o microfone que a chamada e o Ditar ouvem, por parte do nome; auto usa o do sistema, menos um cabo virtual), ou favorite_folder (o caminho de uma pasta: entra nas favoritas do campo de pasta, no topo da lista Recentes, ou sai delas se já estava). Consumo: max_agents (quantos agentes podem rodar para a Luna recrutar mais um; 0 tira o teto), usage_stop (a porcentagem da janela de 5 horas do plano a partir da qual o app não recruta; 0 nunca para) e agent_mode (terminal ou chat: como os agentes recrutados rodam, num terminal com o Claude Code completo ou num chat leve do app); work_outside_temp (on, off: Ajustes › Agentes › Trabalho fora da pasta temporária; ligado, os agentes do app, os chats, a Luna e os recrutados, são instruídos a não guardar trabalho que precisa durar em /tmp ou na pasta temporária do sistema, que some ao reiniciar, e a usar a pasta do projeto, com os worktrees em <repo>/.magoagent/worktrees; ligado por padrão) update_check (sempre, ao abrir ou nunca: quando o app procura sozinho uma versão nova no GitHub; sempre é ao abrir e a cada hora) e recruit_model (o modelo dos agentes recrutados, por exemplo sonnet ou haiku; cli usa o da CLI). style_skill (o caminho do SKILL.md do seu estilo de código, que a etapa Padronização do fluxo manda o agente ler). Chat novo (Ajustes › Chat): chat_agent (claude ou codex), chat_folder (a pasta de trabalho; vazio: a padrão), chat_mode (auto ou bypass: o que o agente pode), chat_autocompact (100k a 1M: onde o Claude Code compacta sozinho; padrão volta ao do modelo), chat_panel (on, off: o painel Contexto). No Windows, wsl (auto: a distro padrão do WSL quando o Windows não tem o claude nem o codex; off: nunca; ou o nome de uma distro, como Ubuntu, para os agentes rodarem sempre nela). Voz (Ajustes › Ok Mago): ok_mago (on, off: dizer Ok Mago chama a Luna na chamada) e speak_answers (on, off: a chamada começa com os alto-falantes ligados). Seleção: window_outline (a borda azul de uma janela selecionada: animated, still ou none). Árvore de Arquivos: hidden_shown (os ocultos que ela ainda lista com os ocultos escondidos, separados por vírgula, como .claude, .idea; a .git fica oculta). Atalhos globais da ilha, que valem com qualquer programa na frente: shortcut_openChat (abre o chat da ilha), shortcut_goToAlert (vai à pergunta ou permissão pendente), shortcut_jumpToTerminal (abre o terminal da sessão), shortcut_nextPill, shortcut_prevPill e shortcut_muteToggle; o valor são as teclas (Ctrl+Alt+K: Ctrl, Alt ou Win com uma tecla), off ou on para desligar e ligar, ou default para voltar ao padrão. wipe_data (Limpar todos os dados) não é feito por aqui: só a pessoa, em Ajustes › Dados.",
+            "description": "Muda um ajuste do app: theme (light, dark, system), language (auto, pt ou en: o idioma da interface e o da Luna; em auto a interface fica em português e a Luna fala no idioma em que a pessoa fala), voice (voicestudio, openai, codex: o motor da chamada; com o Codex a chamada não liga), island (on, off: a ilha da Luna, um notch no topo da tela por cima de tudo com o resumo dos agentes, as perguntas pendentes, o chat novo e a voz), island_sound (on, off: os sons da ilha), island_volume (0 a 0.2; padrão 0.1), island_close_after (5, 10, 15 ou 30 segundos: quanto a ilha aberta espera para ficar compacta), island_compact_after (15, 30, 60, 300 ou 0 segundos: quanto a ilha compacta espera para virar o notch pequeno; 0 nunca), run_at_login (on, off: o MagoAgent abre ao entrar na conta do Windows, do macOS ou do Linux), island_place (top, bottom, left, right: a ilha no topo, embaixo crescendo para cima, ou grudada na lateral esquerda ou direita, onde fechada ou compacta fica em pé; reset: volta ao lugar padrão, o meio do topo do monitor do app, quando ela sumiu ou ficou fora da tela), island_page (home, chats, chat, new, github, spotify: abre a ilha nessa aba; home é o resumo, chats os agentes do app e as sessões do Claude Code de fora dele), island_feed (hide_all: oculta as linhas do resumo da aba Início até mudarem; show_hidden: traz as ocultas de volta), frame_rate (30, 60, 120, 144 ou 240: os quadros por segundo da ilha e das animações; mais fica mais suave e gasta mais processador), island_color (cor #rrggbb), island_tabs (a ordem dos botões do topo da ilha aberta, separados por vírgula, entre home, chat, chats, github, music e new, como new,home,chats; os que faltarem vêm depois na ordem padrão; vazio volta ao padrão), claude_hooks (install, remove, status: os hooks do MagoAgent no settings.json do Claude Code da pessoa, com backup e sem apagar nada, para a ilha mostrar as perguntas e permissões de qualquer sessão, o Claude Desktop incluso; só a pedido dela), register_mcp (claude ou codex: registra o MCP do MagoAgent no Claude Code, com --scope user, ou no Codex da pessoa, trocando um registro anterior de mesmo nome, para as sessões de fora do app usarem o canvas; no WSL quando o agente roda lá; só a pedido dela), unregister_mcp (claude ou codex: tira esse registro; só a pedido dela), voice_studio_url (o endereço do servidor do VoiceStudio, padrão http://127.0.0.1:3900), voice_studio_voice (o id da voz dele, da lista de Ajustes › Voz; alloy é a padrão), voice_studio_key (a chave de API dele, se pedir; vazio tira), terminal_history (1000, 5000, 10000), avatar (on, off: a barra da Luna por cima de tudo na tela), avatar_follow (on: a barra segue a janela em uso; off: fica onde está) zoom_step (de 2 a 50: quantos pontos de zoom um passo da roda do mouse muda) voice_mic (o microfone que a chamada e o Ditar ouvem, por parte do nome; auto usa o do sistema, menos um cabo virtual), ou favorite_folder (o caminho de uma pasta: entra nas favoritas do campo de pasta, no topo da lista Recentes, ou sai delas se já estava). Consumo: max_agents (quantos agentes podem rodar para a Luna recrutar mais um; 0 tira o teto), usage_stop (a porcentagem da janela de 5 horas do plano a partir da qual o app não recruta; 0 nunca para) e agent_mode (terminal ou chat: como os agentes recrutados rodam, num terminal com o Claude Code completo ou num chat leve do app); work_outside_temp (on, off: Ajustes › Agentes › Trabalho fora da pasta temporária; ligado, os agentes do app, os chats, a Luna e os recrutados, são instruídos a não guardar trabalho que precisa durar em /tmp ou na pasta temporária do sistema, que some ao reiniciar, e a usar a pasta do projeto, com os worktrees em <repo>/.magoagent/worktrees; ligado por padrão) update_check (sempre, ao abrir ou nunca: quando o app procura sozinho uma versão nova no GitHub; sempre é ao abrir e a cada hora) e recruit_model (o modelo dos agentes recrutados, por exemplo sonnet ou haiku; cli usa o da CLI). style_skill (o caminho do SKILL.md do seu estilo de código, que a etapa Padronização do fluxo manda o agente ler). Chat novo (Ajustes › Chat): chat_agent (claude ou codex), chat_folder (a pasta de trabalho; vazio: a padrão), chat_mode (auto ou bypass: o que o agente pode), chat_autocompact (100k a 1M: onde o Claude Code compacta sozinho; padrão volta ao do modelo), chat_panel (on, off: o painel Contexto). No Windows, wsl (auto: a distro padrão do WSL quando o Windows não tem o claude nem o codex; off: nunca; ou o nome de uma distro, como Ubuntu, para os agentes rodarem sempre nela). Voz (Ajustes › Ok Mago): ok_mago (on, off: dizer Ok Mago chama a Luna na chamada) e speak_answers (on, off: a chamada começa com os alto-falantes ligados). Seleção: window_outline (a borda azul de uma janela selecionada: animated, still ou none). Árvore de Arquivos: hidden_shown (os ocultos que ela ainda lista com os ocultos escondidos, separados por vírgula, como .claude, .idea; a .git fica oculta). Atalhos globais da ilha, que valem com qualquer programa na frente: shortcut_openChat (abre o chat da ilha), shortcut_goToAlert (vai à pergunta ou permissão pendente), shortcut_jumpToTerminal (abre o terminal da sessão), shortcut_nextPill, shortcut_prevPill e shortcut_muteToggle; o valor são as teclas (Ctrl+Alt+K: Ctrl, Alt ou Win com uma tecla), off ou on para desligar e ligar, ou default para voltar ao padrão. wipe_data (Limpar todos os dados) não é feito por aqui: só a pessoa, em Ajustes › Dados.",
             "inputSchema": { "type": "object", "properties": {
-                "name": { "type": "string", "enum": ["theme", "voice", "voice_studio_url", "voice_studio_voice", "voice_studio_key", "terminal_history", "avatar", "avatar_follow", "island", "island_sound", "island_volume", "island_close_after", "island_compact_after", "run_at_login", "island_place", "island_page", "wipe_data", "island_feed", "frame_rate", "gnome_cursor", "island_color", "island_tabs", "favorite_folder", "zoom_step", "max_agents", "usage_stop", "agent_mode", "work_outside_temp", "update_check", "recruit_model", "voice_mic", "hidden_shown", "window_outline", "style_skill", "chat_agent", "chat_folder", "chat_mode", "chat_autocompact", "chat_panel", "wsl", "ok_mago", "speak_answers", "claude_hooks", "codex_hooks", "register_mcp", "unregister_mcp", "shortcut_openChat", "shortcut_goToAlert", "shortcut_jumpToTerminal", "shortcut_nextPill", "shortcut_prevPill", "shortcut_muteToggle"] },
+                "name": { "type": "string", "enum": ["theme", "language", "voice", "voice_studio_url", "voice_studio_voice", "voice_studio_key", "terminal_history", "avatar", "avatar_follow", "island", "island_sound", "island_volume", "island_close_after", "island_compact_after", "run_at_login", "island_place", "island_page", "wipe_data", "island_feed", "frame_rate", "island_color", "island_tabs", "favorite_folder", "zoom_step", "max_agents", "usage_stop", "agent_mode", "work_outside_temp", "update_check", "recruit_model", "voice_mic", "hidden_shown", "window_outline", "style_skill", "chat_agent", "chat_folder", "chat_mode", "chat_autocompact", "chat_panel", "wsl", "ok_mago", "speak_answers", "claude_hooks", "codex_hooks", "register_mcp", "unregister_mcp", "shortcut_openChat", "shortcut_goToAlert", "shortcut_jumpToTerminal", "shortcut_nextPill", "shortcut_prevPill", "shortcut_muteToggle"] },
                 "value": { "type": "string" },
             }, "required": ["name", "value"] },
         }),
         json!({
             "name": "demands",
-            "description": "O que espera a pessoa, do mais urgente ao menos: pedidos de permissão, perguntas, erros, agentes que terminaram ou encerraram; cada um com os pontos de atenção calculados dos dados (comando destrutivo, caminho fora da pasta do agente, rede, credenciais, parado há muito tempo). Com `agent` e `answer` (allow ou deny) responde ao pedido de permissão desse agente, se ele ainda espera pelo app (`reason` vai ao agente quando nega); só com `agent`, traz também os últimos eventos dele. No fim vêm as sessões de fora do app (as que os hooks do Claude Code avisam), cada uma com o estado e a última atividade.",
+            "description": "O que espera a pessoa, do mais urgente ao menos: pedidos de permissão, perguntas, erros, agentes que terminaram ou encerraram; cada um com os pontos de atenção calculados dos dados (comando destrutivo, caminho fora da pasta do agente, rede, credenciais, parado há muito tempo). Com `agent` e `answer` (allow ou deny) responde ao pedido de permissão desse agente, se ele ainda espera pelo app (`reason` vai ao agente quando nega); com `choice`, escolhe uma opção da pergunta dele ou do menu na tela do terminal dele, de qualquer espaço, pelo texto ou pelo número (a lista mostra as opções), ou Permitir e Negar; só com `agent`, traz também os últimos eventos dele. No fim vêm as sessões de fora do app (as que os hooks do Claude Code avisam), cada uma com o estado e a última atividade.",
             "inputSchema": { "type": "object", "properties": {
                 "agent": { "type": "string", "description": "o nome do terminal ou do chat" },
                 "answer": { "type": "string", "enum": ["allow", "deny"] },
                 "reason": { "type": "string" },
+                "choice": { "type": "string", "description": "o texto ou o número (de 1) da opção, como a lista mostra" },
             } },
         }),
         json!({
@@ -415,9 +435,20 @@ pub(crate) fn app_tools() -> Vec<Value> {
             } },
         }),
         json!({
+            "name": "command",
+            "description": "Roda um comando da paleta de comandos (Ctrl+/), como a pessoa ao escolher a linha: dark_mode (alterna o tema), export (abre o diálogo Exportar imagem), undo, redo, zoom_in, zoom_out, zoom_reset (100%), zoom_fit (ver tudo), select_all, clear (limpa o canvas; dá para desfazer), tool_* (escolhe a ferramenta de desenho da pessoa), grid (liga ou desliga a grade), show_hints (as dicas), lock_all, unlock_all e new_chat. Os de elementos valem para os `elements`, que passam a ser a seleção da pessoa, ou sem eles para o que ela tem selecionado: zoom_selection (ver a seleção), duplicate, delete, ungroup, lock_selection (trava ou destrava), remove_connections (corta todas as cordas deles) e layer_front, layer_forward, layer_backward, layer_back (a ordem das camadas). Salvar, abrir, conectar, desconectar e agrupar ficam em save_file, open_file, connect, disconnect e canvas_group. No meio de um gesto da pessoa no canvas (arrastar, girar, redimensionar) o comando é recusado: tente de novo.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": commands },
+                "elements": { "type": "array", "items": { "type": "string" }, "description": "nos comandos de elementos: em quais ele vale (ids ou nomes de nós), que viram a seleção; vazio: o que está selecionado" },
+            }, "required": ["action"] },
+        }),
+        json!({
             "name": "history",
-            "description": "Desfaz (undo) ou refaz (redo) a última mudança no canvas.",
-            "inputSchema": { "type": "object", "properties": { "action": { "type": "string", "enum": ["undo", "redo"] } }, "required": ["action"] },
+            "description": "Desfaz (undo) ou refaz (redo) a última mudança no canvas. `versions` lista o histórico do desenho em uso (as últimas 20 versões salvas, no máximo uma a cada 5 minutos, as de Ajustes › Dados) e `restore` troca o desenho pela versão `version` (o número que `versions` mostra); undo desfaz a restauração.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["undo", "redo", "versions", "restore"] },
+                "version": { "type": "integer", "description": "restore: o número da versão, como versions mostra" },
+            }, "required": ["action"] },
         }),
         json!({
             "name": "minimap",
@@ -434,12 +465,13 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "panel",
-            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas, com o diff colorido, a busca por nome ou trecho de código e a revisão) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review worktrees.",
+            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas ou de um projeto, com o diff colorido, a busca por nome ou trecho de código e a revisão; abre em tela cheia, por cima do canvas, com a lista de arquivos à esquerda e o diff à direita) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel), ou performance (Desempenho: a CPU e a memória do app e de cada terminal, os quadros por segundo e as leituras da cena, ao vivo; os números em si ficam na ferramenta performance). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review projects. `fullscreen` true mostra Alterações em tela cheia (o padrão ao abrir) e false no painel lateral, como o botão Restaurar; fica salvo.",
             "inputSchema": { "type": "object", "properties": {
-                "name": { "type": "string", "enum": ["changes", "commands", "note", "doubts"] },
+                "name": { "type": "string", "enum": ["changes", "commands", "note", "performance", "doubts"] },
                 "open": { "type": "boolean" },
                 "width": { "type": "number", "description": "a largura do painel em pixels (de 300 até deixar 360 ao canvas); 0 volta à padrão" },
                 "worktree": name("Alterações: o worktree a mostrar (nome da pasta, ramo ou caminho); todos: as Árvores do canvas"),
+                "fullscreen": { "type": "boolean", "description": "Alterações: true em tela cheia, false no painel lateral" },
             } },
         }),
         json!({
@@ -452,16 +484,19 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "changes_review",
-            "description": "A revisão do painel Alterações, como num pull request. worktrees lista os worktrees dos repositórios das Árvores do canvas (o principal e os dos agentes, em .magoagent/worktrees) com o ramo, o escolhido com *; com `worktree`, escolhe um (todos volta às Árvores). comment junta à revisão um comentário nas linhas `from` a `to` do arquivo alterado `path` (o caminho a partir da pasta, ou o fim dele), com o trecho do diff e o que está errado em `note`; list mostra os comentários numerados; remove tira o de número `index`; clear tira todos. send manda a revisão ao agente `agent` (nome ou id; vazio: o escolhido no painel ou o primeiro que trabalha na pasta) numa mensagem só: cada comentário com arquivo:linhas, o trecho e a nota, e a observação geral `note`; usa os comentários juntados ou, com `comments`, só esses (e os juntados ficam). pr pede ao agente uma análise de PR de todo o diff do worktree escolhido (ou das pastas das Árvores): bugs, riscos, testes faltando, por arquivo:linha. `worktree` em qualquer ação escolhe antes o worktree.",
+            "description": "A revisão do painel Alterações, como num pull request. projects (ou worktrees) lista os projetos: os checkouts dos repositórios das Árvores do canvas, das pastas dos agentes e das pastas recentes e favoritas (o principal e os worktrees dos agentes, em .magoagent/worktrees) com o ramo, o escolhido com *; com `project`, escolhe um (o nome da pasta, o ramo ou o caminho de qualquer pasta git; todos volta às Árvores). branches lista os ramos locais do projeto escolhido, com * no que serve de comparação; `base` em qualquer ação compara o projeto com esse ramo (tudo o que mudou desde que o projeto saiu dele, commitado ou não, como num pull request) e HEAD volta ao último commit (só o que não foi commitado). fullscreen mostra Alterações em tela cheia, a lista de arquivos à esquerda e o diff à direita (`on` false volta ao painel lateral; sem `on` alterna). comment junta à revisão um comentário nas linhas `from` a `to` do arquivo alterado `path` (o caminho a partir da pasta, ou o fim dele), com o trecho do diff e o que está errado em `note`; list mostra os comentários numerados; remove tira o de número `index`; clear tira todos. send manda a revisão ao agente `agent` (nome ou id; vazio: o escolhido no painel ou o primeiro que trabalha na pasta) numa mensagem só: cada comentário com arquivo:linhas, o trecho e a nota, e a observação geral `note`; usa os comentários juntados ou, com `comments`, só esses (e os juntados ficam). pr pede ao agente uma análise de PR de todo o diff do worktree escolhido (ou das pastas das Árvores): bugs, riscos, testes faltando, por arquivo:linha. validate avisa o agente `agent` que o diff foi revisado e está validado, com a pasta, o ramo, a comparação e quantos arquivos (e a observação geral, se houver); não commita nada e é recusado enquanto a revisão tem comentários a enviar. `project` (ou `worktree`) em qualquer ação escolhe antes o projeto.",
             "inputSchema": { "type": "object", "properties": {
-                "action": { "type": "string", "enum": ["worktrees", "comment", "list", "remove", "clear", "send", "pr"] },
-                "worktree": name("o worktree (nome da pasta, ramo ou caminho); todos: as Árvores do canvas"),
+                "action": { "type": "string", "enum": ["projects", "worktrees", "branches", "fullscreen", "comment", "list", "remove", "clear", "send", "validate", "pr"] },
+                "project": name("o projeto (nome da pasta, ramo ou caminho de uma pasta git); todos: as Árvores do canvas"),
+                "worktree": name("o mesmo que project"),
+                "base": name("o ramo com que o projeto escolhido é comparado; HEAD: o último commit"),
+                "on": { "type": "boolean", "description": "fullscreen: true em tela cheia, false no painel lateral (vazio: alterna)" },
                 "path": name("comment: o arquivo alterado"),
                 "from": { "type": "integer", "description": "comment: a primeira linha (a primeira do arquivo é 1)" },
                 "to": { "type": "integer", "description": "comment: a última linha (vazio: só `from`)" },
                 "note": name("comment: o que está errado; send: a observação geral"),
                 "index": { "type": "integer", "description": "remove: o número do comentário, como list mostra" },
-                "agent": name("send, pr: o agente que recebe (nome ou id)"),
+                "agent": name("send, validate, pr: o agente que recebe (nome ou id)"),
                 "comments": { "type": "array", "description": "send: os comentários a mandar no lugar dos juntados", "items": { "type": "object", "properties": {
                     "path": { "type": "string" }, "from": { "type": "integer" }, "to": { "type": "integer" }, "note": { "type": "string" },
                 }, "required": ["path", "from", "note"] } },
@@ -613,13 +648,15 @@ fn add_chat_list_settings(tools: &mut [Value]) {
     let Some(tool) = tools.iter_mut().find(|tool| tool["name"] == "set_setting") else { return };
 
     if let Some(names) = tool["inputSchema"]["properties"]["name"]["enum"].as_array_mut() {
-        names.extend(["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_luna"].map(|name| json!(name)));
+        names.extend(
+            ["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_space", "chat_list_luna"].map(|name| json!(name)),
+        );
     }
 
     let more = " Conversas, a lista da página Chats (o botão Exibição dela): chat_list_density (comfortable ou compact: compacta é uma linha por \
                 chat, sem a última mensagem), chat_list_group (space, folder ou day: seções recolhíveis por espaço, por pasta de trabalho ou \
                 por dia; off: uma lista só; on: volta a agrupar), chat_list_order (created, recent ou name: a ordem de criação, a atividade mais \
-                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente) e chat_list_luna (on, off: a Luna, \
+                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente), chat_list_space (this: só o que é do espaço na tela; all: de todos) e chat_list_luna (on, off: a Luna, \
                 o mini mago à esquerda de cada linha).";
 
     if let Some(description) = tool["description"].as_str().map(|text| format!("{text}{more}")) {

@@ -21,6 +21,23 @@ fn click_click_creates_multi_point_arrow() {
 }
 
 #[test]
+fn undo_or_clear_in_the_middle_of_a_line_lets_go_of_it() {
+    for take_away in [DrawingApp::undo as fn(&mut DrawingApp), DrawingApp::clear_canvas] {
+        let ctx = Context::default();
+        let mut app = DrawingApp::default();
+
+        app.tool = Tool::Line;
+        frame(&mut app, &ctx, vec![]);
+        click(&mut app, &ctx, Pos2::new(400.0, 200.0));
+        frame(&mut app, &ctx, vec![egui::Event::PointerMoved(Pos2::new(500.0, 200.0))]);
+        take_away(&mut app);
+        assert!(app.scene.elements.is_empty() && app.multi.is_none());
+        // Esc ends a line being drawn: it used to remove one that was no longer there, and the app closed
+        frame(&mut app, &ctx, vec![key_press(Key::Escape)]);
+    }
+}
+
+#[test]
 fn line_points_drag_insert_and_delete() {
     let ctx = Context::default();
     let mut app = DrawingApp::default();

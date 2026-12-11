@@ -233,6 +233,9 @@ pub(crate) fn arrowheads(element: &Element) -> Vec<(Vec<[f32; 2]>, Head)> {
     out
 }
 
+/// The most lines one hatching angle draws: a shape far bigger than any drawing gets them farther apart.
+pub(crate) const MAX_HATCH_LINES: usize = 4000;
+
 /// Hachure / cross-hatch lines clipped to the shape (rough.js: gap = 4 × stroke, angle −41°).
 pub(crate) fn fill_strokes(element: &Element) -> Vec<Vec<[f32; 2]>> {
     let (Some(poly), true) = (shape_polygon(element), element.style.fill_style != FillStyle::Solid) else {
@@ -254,9 +257,16 @@ pub(crate) fn fill_strokes(element: &Element) -> Vec<Vec<[f32; 2]>> {
         let rot = |p: [f32; 2], s: f32| [p[0] * cos + p[1] * s * sin, -p[0] * s * sin + p[1] * cos];
         let rotated: Vec<[f32; 2]> = poly.iter().map(|p| rot(*p, 1.0)).collect();
         let (min_y, max_y) = rotated.iter().fold((f32::MAX, f32::MIN), |(lo, hi), p| (lo.min(p[1]), hi.max(p[1])));
-        let mut y = min_y + gap / 2.0;
+        let step = gap.max((max_y - min_y) / MAX_HATCH_LINES as f32);
 
-        while y < max_y {
+        // counted, not walked: far from the origin `y += step` stops moving an `f32` and the loop would never end
+        for line in 0..MAX_HATCH_LINES {
+            let y = min_y + step * (line as f32 + 0.5);
+
+            if y >= max_y {
+                break;
+            }
+
             let n = rotated.len();
 
             let mut xs: Vec<f32> = (0..n)
@@ -275,8 +285,6 @@ pub(crate) fn fill_strokes(element: &Element) -> Vec<Vec<[f32; 2]>> {
 
                 out.push(rough_line(a, b, &mut rng, element.style.roughness as f32 * 0.5));
             }
-
-            y += gap;
         }
     }
 

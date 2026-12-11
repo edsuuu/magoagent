@@ -6,35 +6,16 @@ fn parse_island_color(value: &str) -> Option<[u8; 3]> {
     (hex.len() == 6).then(|| u32::from_str_radix(hex, 16).ok()).flatten().map(|rgb| [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8])
 }
 
-/// The GNOME extension that tells the island's eyes where the pointer is (island/gnome.rs): put in, taken out or how it is.
-fn gnome_cursor(action: &str) -> Result<String, String> {
-    #[cfg(target_os = "linux")]
-    if crate::app::island::gnome::wanted() {
-        use crate::app::island::gnome::{Status, install, remove, status};
-
-        return match action {
-            "install" | "instalar" => install(),
-            "remove" | "remover" => remove(),
-            _ => Ok(match status() {
-                Status::On => "A extensão do GNOME está ativa: os olhos da ilha seguem o mouse na tela toda.",
-                Status::Installed => "A extensão do GNOME está instalada; o GNOME a carrega no próximo login.",
-                Status::Missing => "A extensão do GNOME não está instalada.",
-            }
-            .into()),
-        };
-    }
-
-    let _ = action;
-
-    Err("A extensão é do GNOME com Wayland; nos outros sistemas os olhos já veem o mouse.".into())
-}
-
 impl DrawingApp {
     pub(super) fn act_setting(&mut self, name: &str, value: &str) -> Result<String, String> {
         match (name, value) {
             ("theme", "light" | "claro") => self.prefs.theme = Theme::Light,
             ("theme", "dark" | "escuro") => self.prefs.theme = Theme::Dark,
             ("theme", "system" | "sistema") => self.prefs.theme = Theme::System,
+            ("language", "auto" | "automático" | "automatico") => self.prefs.language = 0,
+            ("language", "pt" | "português" | "portugues") => self.prefs.language = 1,
+            ("language", "en" | "english" | "inglês" | "ingles") => self.prefs.language = 2,
+            ("language", _) => return Err(format!("valor inválido para language: {value}. Use auto, pt ou en.")),
             ("terminal_history", "1000" | "1.000") => self.prefs.terminal_history = 1_000,
             ("terminal_history", "5000" | "5.000") => self.prefs.terminal_history = 5_000,
             ("terminal_history", "10000" | "10.000") => self.prefs.terminal_history = 10_000,
@@ -67,13 +48,6 @@ impl DrawingApp {
                 self.prefs.island_volume = volume.parse().unwrap_or(0.1)
             }
             ("frame_rate", rate) if rate.parse::<u16>().is_ok_and(|rate| FRAME_RATES.contains(&rate)) => self.prefs.frame_rate = rate.parse().unwrap_or(60),
-            // the preference follows: on, the app puts the extension back at the next start
-            ("gnome_cursor", action @ ("install" | "instalar" | "remove" | "remover")) => {
-                self.prefs.gnome_cursor = matches!(action, "install" | "instalar");
-
-                return gnome_cursor(action);
-            }
-            ("gnome_cursor", "status") => return gnome_cursor("status"),
             ("island_place", "top" | "topo") => self.put_island(crate::app::island::Place::Top),
             ("island_place", "bottom" | "embaixo" | "baixo") => self.put_island(crate::app::island::Place::Bottom),
             ("island_place", "left" | "esquerda") => self.put_island(crate::app::island::Place::Left),
@@ -143,7 +117,7 @@ impl DrawingApp {
             ("chat_panel", "on" | "ligado") => self.prefs.chat_panel = true,
             ("chat_panel", "off" | "desligado") => self.prefs.chat_panel = false,
             // Conversas' Exibição (chat/list/display.rs)
-            ("chat_list_density" | "chat_list_group" | "chat_list_order" | "chat_list_agent" | "chat_list_luna", _) => {
+            ("chat_list_density" | "chat_list_group" | "chat_list_order" | "chat_list_agent" | "chat_list_space" | "chat_list_luna", _) => {
                 return self.prefs.chat_list.set(name, value);
             }
             ("wsl", choice) => {

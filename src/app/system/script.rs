@@ -35,6 +35,30 @@ pub(crate) struct Script {
     aside: bool,
 }
 
+/// The frames painted in a stretch of time and the CPU they took, in ms: MAGOAGENT_PERF's line and the Desempenho
+/// panel's (panes/performance.rs).
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub(crate) struct Frames {
+    pub(crate) count: u32,
+    cpu_ms: f32,
+    pub(crate) worst_ms: f32,
+}
+
+impl Frames {
+    /// One more frame, with what the last one cost (eframe's `cpu_usage`, in seconds).
+    pub(crate) fn add(&mut self, cpu: Option<f32>) {
+        let milliseconds = cpu.unwrap_or(0.0) * 1000.0;
+
+        self.count += 1;
+        self.cpu_ms += milliseconds;
+        self.worst_ms = self.worst_ms.max(milliseconds);
+    }
+
+    pub(crate) fn mean_ms(&self) -> f32 {
+        self.cpu_ms / self.count.max(1) as f32
+    }
+}
+
 /// MAGOAGENT_PERF=<file>: once a second, the frames painted, the CPU they took (mean and worst,
 /// in ms), the jobs sent to GTK's thread (Linux: the portals' pages and the tray; `-` elsewhere), the frames the island's
 /// window drew by itself (`island/replay.rs`) and what asked for the frames (`file:line`), appended to the file as a
@@ -43,9 +67,7 @@ pub(crate) struct Script {
 pub(crate) struct Perf {
     pub(crate) path: std::path::PathBuf,
     since: f64,
-    frames: u32,
-    cpu_ms: f32,
-    worst_ms: f32,
+    frames: Frames,
     /// GTK's count of jobs at the last line.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     jobs: u64,
@@ -59,11 +81,7 @@ impl Perf {
 
     /// One frame at `now`: what the last one cost (eframe's `cpu_usage`) and who asked for it.
     pub(crate) fn frame(&mut self, now: f64, cpu: Option<f32>, causes: &[egui::RepaintCause]) {
-        let milliseconds = cpu.unwrap_or(0.0) * 1000.0;
-
-        self.frames += 1;
-        self.cpu_ms += milliseconds;
-        self.worst_ms = self.worst_ms.max(milliseconds);
+        self.frames.add(cpu);
         self.causes.extend(causes.iter().map(|cause| format!("{}:{}", cause.file, cause.line)));
 
         if now - self.since < 1.0 {
@@ -84,11 +102,11 @@ impl Perf {
         let jobs = "-";
 
         let island = crate::app::island::replay::FRAMES.swap(0, std::sync::atomic::Ordering::Relaxed);
-        let line = format!("{head}{now:.1}\t{}\t{:.2}\t{:.2}\t{jobs}\t{island}\t{causes}\n", self.frames, self.cpu_ms / self.frames as f32, self.worst_ms);
+        let line = format!("{head}{now:.1}\t{}\t{:.2}\t{:.2}\t{jobs}\t{island}\t{causes}\n", self.frames.count, self.frames.mean_ms(), self.frames.worst_ms);
         use std::io::Write;
         let _ = std::fs::OpenOptions::new().create(true).append(true).open(&self.path).and_then(|mut file| file.write_all(line.as_bytes()));
 
-        (self.since, self.frames, self.cpu_ms, self.worst_ms) = (now, 0, 0.0, 0.0);
+        (self.since, self.frames) = (now, Frames::default());
     }
 }
 

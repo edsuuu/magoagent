@@ -98,6 +98,7 @@ impl DrawingApp {
         if let Some(previous) = self.undo.pop() {
             self.redo.push(std::mem::replace(&mut self.scene, previous));
             self.selected.clear();
+            self.let_go_of_the_drawing();
             self.dirty = true;
         }
     }
@@ -106,8 +107,15 @@ impl DrawingApp {
         if let Some(next) = self.redo.pop() {
             self.undo.push(std::mem::replace(&mut self.scene, next));
             self.selected.clear();
+            self.let_go_of_the_drawing();
             self.dirty = true;
         }
+    }
+
+    /// The line being drawn point by point and the text being typed go by their place in the drawing: with the
+    /// drawing swapped or emptied that place holds something else, or nothing (ending such a line closed the app).
+    pub(crate) fn let_go_of_the_drawing(&mut self) {
+        (self.multi, self.editing) = (None, None);
     }
 
     pub(crate) fn new_element(&self, kind: ElementKind) -> Element {

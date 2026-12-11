@@ -1,5 +1,4 @@
-//! Ajustes › Ilha: where the island is, when it closes and shrinks, and, on GNOME, the extension that lets the Luna's
-//! eyes follow the pointer on the whole screen.
+//! Ajustes › Ilha: where the island is, and when it closes and shrinks.
 
 use super::kit::*;
 use crate::app::island::Place;
@@ -47,11 +46,6 @@ impl DrawingApp {
         }
 
         self.settings_island_tabs(ui, k);
-
-        #[cfg(target_os = "linux")]
-        if crate::app::island::gnome::wanted() {
-            self.settings_gnome_cursor(ui, k);
-        }
     }
 
     /// The order of the buttons at the top of the open island, one row each with ▲ ▼ (the same arrows as the quick
@@ -85,25 +79,6 @@ impl DrawingApp {
         if let Some(at) = moved {
             order.swap(at - 1, at);
             self.prefs.island_tabs = order.into_iter().map(String::from).collect();
-        }
-    }
-
-    /// GNOME on Wayland: the extension that tells the island's eyes where the pointer is off the app's windows. On by
-    /// default (put in at the start); the switch takes it out or puts it back.
-    #[cfg(target_os = "linux")]
-    fn settings_gnome_cursor(&mut self, ui: &mut egui::Ui, k: &K) {
-        use crate::app::island::gnome::{Status, install, remove, status};
-
-        let hint = match status() {
-            Status::On => "Ativa: uma extensão pequena do GNOME diz onde o mouse está, e os olhos da Luna seguem ele na tela toda.",
-            Status::Installed => "Instalada: o GNOME a carrega quando você sair e entrar de novo na sessão.",
-            Status::Missing => "No GNOME o app só vê o mouse sobre as janelas dele. Ligado, uma extensão pequena do GNOME diz onde ele está.",
-        };
-
-        if toggle(ui, k, "Olhos seguem o mouse na tela toda", hint, &mut self.prefs.gnome_cursor) {
-            let done = if self.prefs.gnome_cursor { install() } else { remove() };
-
-            self.toast(done.unwrap_or_else(|error| error));
         }
     }
 }
