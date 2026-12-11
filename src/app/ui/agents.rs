@@ -458,7 +458,14 @@ impl DrawingApp {
             return;
         }
 
-        let Some(i) = self.scene.elements.iter().position(|e| e.id == id) else { return };
+        let Some(i) = self.scene.elements.iter().position(|e| e.id == id) else {
+            // a chat with no card on this canvas: its conversation
+            if self.is_chat(id) {
+                self.chat_on(id);
+            }
+
+            return;
+        };
 
         self.glide_to(element_bounds(&self.scene.elements[i]).center());
         self.selected = vec![i];

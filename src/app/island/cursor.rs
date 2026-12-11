@@ -1,16 +1,7 @@
-//! Where the cursor is on the whole screen, for the wizard's eyes: they follow
-//! it wherever it is, with no zone around the island; and whether the island's window takes the click.
+//! Where the cursor is on the whole screen, and whether the island's window takes the click.
 
 use crate::prelude::*;
 use std::sync::OnceLock;
-
-/// The cursor in the island window's own coordinates, from the cursor on the screen in pixels, the window's top left
-/// on the screen in points and the screen's scale: where the eyes look, however far it is.
-pub(crate) fn eye_target(cursor: Pos2, scale: f32, window: Pos2) -> Option<Pos2> {
-    let local = Pos2::new(cursor.x / scale - window.x, cursor.y / scale - window.y);
-
-    (local.x.is_finite() && local.y.is_finite()).then_some(local)
-}
 
 /// A margin around the island that still counts as on it, in points.
 pub(crate) const HIT_MARGIN: f32 = 14.0;
@@ -35,21 +26,9 @@ pub(crate) fn parse_cursor(text: &str) -> Option<Pos2> {
 }
 
 /// The cursor on the screen, in pixels (Windows and macOS; elsewhere the egui pointer is all there is). In a test scene
-/// (`MAGOAGENT_SCENE`), `MAGOAGENT_FAKE_CURSOR=x,y` stands in for it: the eyes and the hover are seen without the mouse.
+/// (`MAGOAGENT_SCENE`), `MAGOAGENT_FAKE_CURSOR=x,y` stands in for it: the hover is seen without the mouse.
 pub(crate) fn screen_cursor() -> Option<Pos2> {
     screen_cursor_fake().or_else(system_cursor)
-}
-
-/// The cursor on the screen for the mascot's eyes: `screen_cursor`, and on X11 the X server's (only for the eyes: under
-/// XWayland it is known only over the windows of X11, so it never says whether the cursor is on the island; off them
-/// there is none and the eyes look around by themselves).
-pub(crate) fn eye_cursor() -> Option<Pos2> {
-    #[cfg(target_os = "linux")]
-    if crate::app::island::x11::active() {
-        return screen_cursor_fake().or_else(crate::app::island::x11::cursor);
-    }
-
-    screen_cursor()
 }
 
 /// The cursor a test puts in the real one's place (`MAGOAGENT_FAKE_CURSOR`, in a test scene).
@@ -158,13 +137,7 @@ mod tests {
     }
 
     #[test]
-    fn the_eyes_have_the_cursor_wherever_it_is_on_the_screen() {
-        // a cursor on the screen at 1.5x, the window at 1000, 0 (points): in the window's coordinates
-        assert_eq!(eye_target(Pos2::new(2400.0, 30.0), 1.5, Pos2::new(1000.0, 0.0)), Some(Pos2::new(600.0, 20.0)));
-        // far from the island, on another monitor to the left: followed all the same
-        assert_eq!(eye_target(Pos2::new(-1900.0, 3000.0), 1.0, Pos2::new(1000.0, 0.0)), Some(Pos2::new(-2900.0, 3000.0)));
-        assert_eq!(eye_target(Pos2::new(f32::NAN, 0.0), 1.0, Pos2::ZERO), None);
-        // the cursor a test puts in the real one's place
+    fn a_test_puts_a_cursor_in_the_real_ones_place() {
         assert_eq!(parse_cursor("1200, 300"), Some(Pos2::new(1200.0, 300.0)));
         assert_eq!(parse_cursor("-40,8.5"), Some(Pos2::new(-40.0, 8.5)));
         assert_eq!(parse_cursor("aqui"), None);

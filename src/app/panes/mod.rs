@@ -120,7 +120,7 @@ impl DrawingApp {
 
         let counts = PANES.map(|(pane, ..)| match pane {
             Pane::Changes => self.changed_file_count(),
-            Pane::Doubts => self.doubts.unanswered(),
+            Pane::Doubts => self.pending_count(),
             Pane::Commands => self.docked_ids().len(),
             Pane::QuickNote => 0,
         });

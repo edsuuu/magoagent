@@ -274,8 +274,8 @@ fn motion_key(id: &str) -> u64 {
     fnv1a(id)
 }
 
-/// `paint_mago_for` with the eyes looking at `pointer` (in the painter's own coordinates; none: ahead): for a place whose
-/// pointer is not the window's own, like the island following the cursor over the whole screen.
+/// `paint_mago_for` with the eyes looking at `pointer` (in the painter's own coordinates; none: around, by
+/// themselves): for a place that says where she looks, or that she looks at nothing (the island).
 pub(crate) fn paint_mago_toward(painter: &Painter, id: &str, center: Pos2, size: f32, state: MagoState, time: f64, pointer: Option<Pos2>) {
     paint_mago_tinted(painter, id, LUME, center, size, state, time, pointer);
 }

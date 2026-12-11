@@ -409,26 +409,6 @@ pub(crate) fn startup_done(id: &str) {
     }
 }
 
-/// The cursor on the screen, in pixels, for the wizard's eyes. Under XWayland the X server knows it only over a window
-/// of X11 (the app's own included); off them GNOME's extension tells it (`gnome::cursor`), when installed.
-pub(crate) fn cursor() -> Option<Pos2> {
-    let guard = link().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let link = guard.as_ref()?;
-    let reply = link.connection.query_pointer(link.root).ok()?.reply().ok()?;
-    static XWAYLAND: OnceLock<bool> = OnceLock::new();
-    let xwayland = *XWAYLAND.get_or_init(|| std::env::var_os("WAYLAND_DISPLAY").is_some_and(|display| !display.is_empty()));
-    let known = known_cursor(xwayland, reply.child, reply.root_x, reply.root_y);
-
-    drop(guard);
-    known.or_else(super::gnome::cursor)
-}
-
-/// The cursor the X server gave, when it can be trusted: under XWayland it only follows the cursor over a window of
-/// X11 (`over` is none off them) and stays where it last was over the others, which the eyes would stare at.
-fn known_cursor(xwayland: bool, over: u32, x: i16, y: i16) -> Option<Pos2> {
-    (!xwayland || over != x11rb::NONE).then(|| Pos2::new(x as f32, y as f32))
-}
-
 /// The usable part of each monitor (left, top, right, bottom; pixels), read again at most every 2 s: the island asks at
 /// every frame, and monitors and panels seldom change.
 pub(crate) fn monitor_works() -> Vec<[i32; 4]> {
@@ -507,13 +487,6 @@ fn monitors_less_panels(monitors: &[[i32; 4]], desktop: Option<[i32; 4]>) -> Vec
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn under_xwayland_the_cursor_off_its_windows_is_unknown_and_on_x11_it_is_always_known() {
-        assert_eq!(known_cursor(true, 0x0120_0003, 640, 12), Some(Pos2::new(640.0, 12.0)), "over a window of X11 (the island)");
-        assert_eq!(known_cursor(true, x11rb::NONE, 640, 12), None, "over a Wayland window: where it last was, not where it is");
-        assert_eq!(known_cursor(false, x11rb::NONE, 640, 12), Some(Pos2::new(640.0, 12.0)), "X11 alone: over the desktop too");
-    }
 
     #[test]
     fn each_monitor_has_its_own_work_area() {

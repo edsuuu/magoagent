@@ -10,7 +10,7 @@ pub(crate) mod actions;
 pub(crate) mod app_tools;
 pub(crate) mod bridge;
 pub(crate) mod calls;
-mod elements;
+pub(crate) mod elements;
 mod notes;
 
 use calls::*;

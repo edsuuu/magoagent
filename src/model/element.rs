@@ -102,7 +102,33 @@ pub(crate) const NOTE_MIN: Vec2 = Vec2::new(250.0, 100.0);
 /// The size a click makes a note.
 pub(crate) const NOTE_SIZE: Vec2 = Vec2::new(260.0, 160.0);
 
+/// The farthest a coordinate or a size read from outside goes: what is computed from it (a center, a rotation) stays
+/// finite too, and an `f32` still tells one pixel from the next there.
+const FAR: f32 = 1e7;
+
 impl Element {
+    /// Keeps the numbers of an element read from outside (a file, the clipboard, an agent) finite. JSON has no
+    /// infinity: saved, one is a `null`, and the next read refuses the whole drawing for it.
+    pub(crate) fn keep_finite(&mut self) {
+        let tame = |number: &mut f32| *number = if number.is_nan() { 0.0 } else { number.clamp(-FAR, FAR) };
+
+        match &mut self.kind {
+            ElementKind::Rectangle { x, y, width, height } | ElementKind::Ellipse { x, y, width, height } | ElementKind::Diamond { x, y, width, height } => {
+                [x, y, width, height].into_iter().for_each(tame)
+            }
+            ElementKind::Line { points, .. } | ElementKind::FreeDraw { points } => points.iter_mut().flatten().for_each(tame),
+            ElementKind::Text { x, y, .. } => [x, y].into_iter().for_each(tame),
+        }
+
+        let fixed = [&mut self.ends.start, &mut self.ends.end].into_iter().flatten().flat_map(|binding| &mut binding.fixed);
+        let tree_width = self.filetree.as_mut().and_then(|tree| tree.tree_width.as_mut());
+        let folded = self.chat.as_mut().and_then(|chat| chat.folded.as_mut());
+        let look = self.terminal.as_mut().and_then(|terminal| terminal.look.font_size.as_mut());
+        let own = [&mut self.angle, &mut self.style.stroke_width, &mut self.style.font_size, &mut self.note.font_size];
+
+        fixed.chain(own).chain(tree_width).chain(folded).chain(look).for_each(tame);
+    }
+
     /// A terminal without its shell or a portal without its page (Descarregar).
     pub(crate) fn unloaded(&self) -> bool {
         self.terminal.as_ref().is_some_and(|t| t.unloaded) || self.portal.as_ref().is_some_and(|p| p.unloaded)
@@ -131,8 +157,9 @@ impl Element {
             Some(TERMINAL_MIN)
         } else if self.portal.is_some() {
             Some(PORTAL_MIN)
-        } else if self.filetree.is_some() {
-            Some(FILETREE_MIN)
+        } else if let Some(tree) = &self.filetree {
+            // with the editor shown, room for the tree and the pane
+            Some(if tree.editor { Vec2::new(crate::app::filetree::pane::SPLIT_MIN, FILETREE_MIN.y) } else { FILETREE_MIN })
         } else if let Some(chat) = &self.chat {
             Some(if chat.folded.is_some() { Vec2::new(CHAT_NODE_MIN.x, crate::app::chat::recruit_card::FOLDED_HEIGHT) } else { CHAT_NODE_MIN })
         } else {

@@ -368,7 +368,10 @@ impl eframe::App for DrawingApp {
 
         self.finish_autosave(false);
 
-        if self.dirty && idle && now - self.dirty_since >= 0.4 {
+        // and at once when the window loses the focus
+        let unfocused = ctx.input(|i| i.events.iter().any(|event| matches!(event, egui::Event::WindowFocused(false))));
+
+        if self.dirty && idle && (unfocused || now - self.dirty_since >= 0.4) {
             self.write_autosave_in_background();
         }
 

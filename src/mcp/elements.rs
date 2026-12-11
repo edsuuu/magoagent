@@ -192,7 +192,7 @@ pub(crate) fn prepare_line(scene: &Scene, v: &mut Map<String, Value>) -> Result<
         let x = v.get("x").and_then(Value::as_f64).map(|x| x as f32);
         let y = v.get("y").and_then(Value::as_f64).map(|y| y as f32);
         let start = ends[0].or(x.zip(y).map(|(x, y)| Pos2::new(x, y))).unwrap_or(Pos2::ZERO);
-        let kept_end = v.get("_end").and_then(Value::as_array).map(|p| Pos2::new(p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32));
+        let kept_end = v.get("_end").filter(|p| p.is_array()).map(|p| Pos2::new(p[0].as_f64().unwrap_or(0.0) as f32, p[1].as_f64().unwrap_or(0.0) as f32));
 
         let end = ends[1].or(kept_end).unwrap_or_else(|| {
             let w = v.get("width").and_then(Value::as_f64).unwrap_or(100.0) as f32;
@@ -292,7 +292,7 @@ pub(crate) fn update_elements(scene: &mut Scene, patches: &[Value]) -> Result<Ve
 
             if rebinding && !patch.contains_key("points") {
                 // re-aim only the ends being re-bound; the other end stays where it was
-                let (first, last) = (points[0], points[points.len() - 1]);
+                let (first, last) = (points.first().copied().unwrap_or_default(), points.last().copied().unwrap_or_default());
 
                 combined.remove("points");
 

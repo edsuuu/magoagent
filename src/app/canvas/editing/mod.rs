@@ -67,6 +67,8 @@ impl DrawingApp {
         self.scene.elements.clear();
         self.scene.groups.clear();
         self.selected.clear();
+        self.let_go_of_the_drawing();
+        self.line_editor = None;
         (self.pan, self.zoom, self.glide) = (Vec2::ZERO, 1.0, None);
     }
 
