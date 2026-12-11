@@ -534,6 +534,9 @@ impl DrawingApp {
         let menu_keys = slash.is_some() && (focused || had);
         let over = ctx.input(|i| i.pointer.hover_pos()).is_some_and(|p| rect.contains(p));
 
+        // the mini chat's own window has its own keys (chat/autoscroll.rs)
+        crate::app::chat::autoscroll::stop_autoscroll(ctx);
+
         let esc = !menu_keys
             && !egui::Popup::is_any_open(ctx)
             && !self.dialog_open()

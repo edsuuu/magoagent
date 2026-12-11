@@ -161,6 +161,7 @@ struct Conversation: View {
     let width: CGFloat
     private let store = MagoStore.shared
     @Environment(\.chatLook) private var look
+    @State private var autoscroll = AutoscrollState()
 
     var body: some View {
         ScrollViewReader { reader in
@@ -190,11 +191,13 @@ struct Conversation: View {
                 .padding(.trailing, 14)
                 .frame(width: width)
                 .frame(maxWidth: .infinity)
+                // inside the scroll view, which it finds from there
+                .background(Autoscroll(state: autoscroll))
             }
             .defaultScrollAnchor(snapshot.items.isEmpty ? .top : .bottom)
             // ponytail: always follows the end as words stream, even when scrolled up; keep the place once macOS 15's
             // onScrollGeometryChange can tell the bottom is off screen
-            .onChange(of: snapshot.items.last) { _, _ in reader.scrollTo("end", anchor: .bottom) }
+            .onChange(of: snapshot.items.last) { _, _ in if !autoscroll.on { reader.scrollTo("end", anchor: .bottom) } }
             .onChange(of: snapshot.queue) { _, _ in withAnimation(.smooth) { reader.scrollTo("end", anchor: .bottom) } }
         }
     }
