@@ -513,7 +513,7 @@ impl DrawingApp {
     /// `wsl`: for a Claude Code inside WSL, which runs this exe by its `/mnt/c/…` path (system/wsl.rs).
     pub(crate) fn hook_settings(&self, wsl: bool) -> Option<PathBuf> {
         let path = self.autosave.as_ref()?.with_file_name(if wsl { "hooks-claude-wsl.json" } else { "hooks-claude.json" });
-        let exe = std::env::current_exe().ok()?.to_string_lossy().replace('\\', "/");
+        let exe = std::env::current_exe().ok()?.to_string_lossy().into_owned();
         let exe = if wsl { linux_path(&exe) } else { exe };
 
         write_atomic(&path, serde_json::to_string_pretty(&hook_settings_json(&exe)).ok()?).ok()?;

@@ -232,7 +232,8 @@ pub(crate) fn parse_wsl_probe(text: &str) -> Option<WslDistro> {
 }
 
 /// Where the agent `program` runs: with WSL off or not chosen, this computer's (`which`); with a distro chosen, that
-/// distro's when it has it; with WSL automatic, the default distro's only when Windows has neither agent.
+/// distro's when it has it; with WSL automatic, the default distro's only when Windows' PATH has neither agent, and
+/// before one off the PATH (`found_in_order`).
 pub(crate) fn agent_cli(program: &str) -> Option<AgentCli> {
     let choice = state().choice.clone();
     let wsl = || wsl_distro().filter(|d| d.agents.iter().any(|a| a == program)).map(|d| AgentCli::Wsl(d, program.to_string()));
@@ -241,15 +242,22 @@ pub(crate) fn agent_cli(program: &str) -> Option<AgentCli> {
         return wsl().or_else(|| agent_here(program).map(AgentCli::Here));
     }
 
-    if let Some(path) = agent_here(program) {
-        return Some(AgentCli::Here(path));
-    }
+    let automatic = cfg!(windows) && choice.is_empty();
+    let local = || std::env::home_dir().and_then(|home| local_bin(&home, program));
 
-    if cfg!(windows) && choice.is_empty() && !windows_has_agent() { wsl() } else { None }
+    found_in_order(crate::editor::lsp::which(program), || if automatic && !windows_has_agent() { wsl() } else { None }, local)
 }
 
+/// Automatic: the PATH's, then the default distro's, then one off the PATH in `~/.local/bin`. A distro that has the
+/// agent wins over that folder: a Windows install left there would take the chats the distro's agent started, and
+/// `--resume` would find none of their sessions (they live in the distro's `~/.claude`).
+fn found_in_order(on_path: Option<PathBuf>, wsl: impl FnOnce() -> Option<AgentCli>, local: impl FnOnce() -> Option<PathBuf>) -> Option<AgentCli> {
+    on_path.map(AgentCli::Here).or_else(wsl).or_else(|| local().map(AgentCli::Here))
+}
+
+/// Whether Windows' PATH has either agent: automatic looks in WSL only when it has neither (`~/.local/bin` doesn't count).
 fn windows_has_agent() -> bool {
-    ["claude", "codex"].iter().any(|agent| agent_here(agent).is_some())
+    ["claude", "codex"].iter().any(|agent| crate::editor::lsp::which(agent).is_some())
 }
 
 /// The agent `program` on this computer: on the PATH, else in `~/.local/bin`, where the agents' own installers put it
@@ -467,6 +475,18 @@ mod tests {
         assert_eq!(local_bin(&home, "claude"), Some(file));
         assert_eq!(local_bin(&home, "codex"), None);
         let _ = fs::remove_dir_all(&home);
+    }
+
+    /// The agent of a distro wins over one off the PATH in `~/.local/bin`; one on the PATH wins over both.
+    #[test]
+    fn automatic_takes_the_distros_agent_before_one_off_the_path() {
+        let distro = WslDistro { name: "Ubuntu".into(), agents: vec!["claude".into()], ..Default::default() };
+        let in_wsl = || Some(AgentCli::Wsl(distro.clone(), "claude".into()));
+        let (local, on_path) = (PathBuf::from("C:/Users/eu/.local/bin/claude.exe"), PathBuf::from("C:/npm/claude.cmd"));
+
+        assert_eq!(found_in_order(None, in_wsl, || Some(local.clone())), in_wsl());
+        assert_eq!(found_in_order(None, || None, || Some(local.clone())), Some(AgentCli::Here(local.clone())));
+        assert_eq!(found_in_order(Some(on_path.clone()), in_wsl, || Some(local.clone())), Some(AgentCli::Here(on_path)));
     }
 
     #[test]
