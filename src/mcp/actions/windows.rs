@@ -88,6 +88,7 @@ impl DrawingApp {
     /// Enlarges the tree above the canvas.
     pub(crate) fn show_tree(&mut self, index: usize) {
         self.chat_open = false;
+        self.uncover_canvas();
         self.enlarge(index);
     }
 
