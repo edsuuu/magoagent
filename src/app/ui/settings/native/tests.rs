@@ -222,3 +222,26 @@ fn closing_clears_the_questions_and_the_tab_moves() {
     app.native_settings_act("close", &json!({})).unwrap();
     assert!(!app.settings_open && !app.wipe_confirm);
 }
+
+#[test]
+fn sobre_lists_the_older_versions_and_warns_before_going_back() {
+    use crate::app::system::downgrade::OlderState;
+    use crate::app::system::updates::Release;
+
+    let mut app = app_on("Sobre");
+    let ids = |app: &DrawingApp| -> Vec<String> { values(&app.settings_snapshot(app.settings_tab)).into_iter().map(|(id, _)| id.to_string()).collect() };
+
+    assert!(ids(&app).contains(&"older".to_string()));
+    let release = Release { version: "0.0.30".into(), notes: String::new(), page: String::new(), installer: None, digest: None, size: Some(1) };
+
+    app.updates.older.state = OlderState::Listed(vec![release]);
+    assert!(ids(&app).contains(&"older-0.0.30".to_string()));
+    app.updates.older.confirming = Some("0.0.30".into());
+    let snapshot = app.settings_snapshot(app.settings_tab);
+    let items: Vec<&Item> = snapshot.groups.iter().flat_map(|group| &group.items).collect();
+
+    assert!(items.iter().any(|item| item.kind == "note" && item.hint.contains("reabre na versão 0.0.30")));
+    assert!(items.iter().flat_map(|item| &item.buttons).any(|button| button.id == "older_go" && button.arg.as_deref() == Some("0.0.30")));
+    app.native_settings_act("press", &json!({ "id": "older_cancel" })).unwrap();
+    assert_eq!(app.updates.older.confirming, None);
+}

@@ -2,6 +2,7 @@
 //! notas da última release (changelog), o autor e a privacidade, que fica só aqui.
 
 use super::kit::*;
+use crate::app::system::downgrade::{OlderState, downgrade_warning, older_hint, size_hint};
 use crate::app::system::updates::{CLOSES_AND_REOPENS, RELEASES_PAGE, UpdateState, installs_in_place, plain_notes};
 use crate::prelude::*;
 
@@ -55,6 +56,8 @@ impl DrawingApp {
                 });
             });
         }
+
+        self.settings_about_older(ui, k);
 
         let release = match &self.updates.state {
             UpdateState::Available(r) | UpdateState::UpToDate(r) | UpdateState::Downloading(r) | UpdateState::Started(r) => Some(r.clone()),
@@ -112,5 +115,41 @@ impl DrawingApp {
         }
 
         note(ui, k, "Tudo roda neste computador: o desenho, os chats e os dados do app ficam na pasta de Ajustes › Dados.");
+    }
+
+    /// "Voltar para uma versão anterior" (system/downgrade.rs): the list, a version picked, the warning and the go-ahead.
+    fn settings_about_older(&mut self, ui: &mut egui::Ui, k: &K) {
+        let state = self.updates.older.state.clone();
+        let loading = state == OlderState::Loading;
+
+        if row(ui, k, "Voltar para uma versão anterior", &older_hint(&state), |ui| !loading && button(ui, k, "Ver versões").clicked()) {
+            self.downgrade_list();
+        }
+
+        let OlderState::Listed(list) = state else { return };
+
+        for release in &list {
+            if row(ui, k, &format!("Versão {}", release.version), &size_hint(release), |ui| button(ui, k, "Voltar para esta").clicked()) {
+                self.downgrade_pick(&release.version);
+            }
+        }
+
+        let Some(version) = self.updates.older.confirming.clone() else { return };
+
+        note(ui, k, &downgrade_warning(&version));
+
+        block(ui, k, |ui| {
+            ui.horizontal(|ui| {
+                if button(ui, k, &format!("Voltar para a {version} e reiniciar")).clicked() {
+                    let said = self.downgrade_start(&version);
+
+                    self.toast(said.unwrap_or_else(|why| why));
+                }
+
+                if button(ui, k, "Cancelar").clicked() {
+                    self.updates.older.confirming = None;
+                }
+            });
+        });
     }
 }

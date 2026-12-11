@@ -200,6 +200,8 @@ impl DrawingApp {
             version.push(button_block("block", vec![button("update_install_now", "Atualizar e reiniciar", None), button("update_cancel", "Cancelar", None)]));
         }
 
+        self.settings_swift_older(&mut version);
+
         let release = match state {
             UpdateState::Available(r) | UpdateState::UpToDate(r) | UpdateState::Downloading(r) | UpdateState::Started(r) => Some(r.clone()),
             _ => None,
@@ -250,6 +252,31 @@ impl DrawingApp {
         privacy.push(note("Tudo roda neste computador: o desenho, os chats e os dados do app ficam na pasta de Ajustes › Dados."));
         groups.push(group("PRIVACIDADE", privacy));
         groups
+    }
+
+    /// "Voltar para uma versão anterior", as the egui page has it (settings/about.rs).
+    fn settings_swift_older(&self, version: &mut Vec<Item>) {
+        use crate::app::system::downgrade::{OlderState, downgrade_warning, older_hint, size_hint};
+
+        let state = &self.updates.older.state;
+        let buttons = if *state == OlderState::Loading { vec![] } else { vec![button("older_list", "Ver versões", None)] };
+
+        version.push(row("older", "Voltar para uma versão anterior", &older_hint(state), buttons));
+
+        let OlderState::Listed(list) = state else { return };
+
+        for release in list {
+            let pick = button("older_pick", "Voltar para esta", Some(&release.version));
+
+            version.push(row(&format!("older-{}", release.version), &format!("Versão {}", release.version), &size_hint(release), vec![pick]));
+        }
+
+        let Some(chosen) = &self.updates.older.confirming else { return };
+
+        version.push(note(&downgrade_warning(chosen)));
+        let go = button("older_go", &format!("Voltar para a {chosen} e reiniciar"), Some(chosen));
+
+        version.push(button_block("block", vec![go, button("older_cancel", "Cancelar", None)]));
     }
 }
 

@@ -2,6 +2,7 @@
 
 pub(crate) mod close_ask;
 pub(crate) mod deb_update;
+pub(crate) mod downgrade;
 pub(crate) mod download;
 pub(crate) mod files;
 #[cfg(target_os = "linux")]
