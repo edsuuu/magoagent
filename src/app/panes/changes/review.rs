@@ -139,12 +139,18 @@ pub(crate) struct PrScope {
     pub(crate) files: Vec<(String, Status, Option<(usize, usize)>)>,
 }
 
-/// "Pedir análise de PR": the agent reviews the uncommitted diff of the folders as a pull request's reviewer would.
-pub(crate) fn pr_message(scopes: &[PrScope]) -> String {
+/// "Pedir análise de PR": the agent reviews the diff of the folders as a pull request's reviewer would: what is not
+/// committed yet, or, compared with a branch (`base`), all that changed since the work left it.
+pub(crate) fn pr_message(scopes: &[PrScope], base: Option<&str>) -> String {
     let places: Vec<String> = scopes.iter().map(|s| s.root.display().to_string()).collect();
 
+    let (what, diff) = match base {
+        Some(base) => (format!("das alterações contra {base}, commitadas ou não,"), format!("git diff --merge-base {base}")),
+        None => ("das alterações ainda não commitadas".to_string(), "git diff HEAD".to_string()),
+    };
+
     let mut out = format!(
-        "Faça uma análise de PR das alterações ainda não commitadas em {}, como quem revisa um pull request: leia o `git diff HEAD` e os \
+        "Faça uma análise de PR {what} em {}, como quem revisa um pull request: leia o `{diff}` e os \
          arquivos novos do `git status` ali. Aponte bugs, casos esquecidos, riscos, testes que faltam e problemas de nome ou de estilo, \
          cada um com arquivo:linha, do mais grave ao menos grave, e diga como corrigir. Não altere nada antes de eu responder.",
         places.join(" e ")
@@ -292,7 +298,7 @@ impl DrawingApp {
 
     /// The PR analysis' message for the folders of `groups` that have changes.
     pub(crate) fn pr_text(&self, groups: &[ChangeGroup]) -> String {
-        pr_message(&self.pr_scopes(groups))
+        pr_message(&self.pr_scopes(groups), self.panes.changes.base.as_deref())
     }
 
     /// "Validar": tells the agent `agent` the diff of `groups` was read and is good (nothing is committed), and
@@ -409,10 +415,16 @@ mod tests {
             files: vec![("src/a.rs".into(), Status::Modified, Some((3, 1))), ("novo.rs".into(), Status::Untracked, None)],
         };
 
-        let message = pr_message(&[scope]);
+        let message = pr_message(std::slice::from_ref(&scope), None);
 
         assert!(message.starts_with("Faça uma análise de PR das alterações ainda não commitadas em /repo/.magoagent/worktrees/revisor"), "{message}");
         assert!(message.contains("Não altere nada antes de eu responder."));
         assert!(message.ends_with("/repo/.magoagent/worktrees/revisor (ramo mago/revisor), 2 arquivos alterados:\nM src/a.rs (+3 −1)\nU novo.rs"), "{message}");
+        assert!(message.contains("leia o `git diff HEAD`"), "{message}");
+        // compared with a branch, the commits are part of it
+        let message = pr_message(&[scope], Some("main"));
+
+        assert!(message.starts_with("Faça uma análise de PR das alterações contra main, commitadas ou não, em /repo"), "{message}");
+        assert!(message.contains("leia o `git diff --merge-base main`"), "{message}");
     }
 }

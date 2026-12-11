@@ -190,3 +190,24 @@ fn a_project_no_tree_shows_is_compared_with_a_branch_and_validated_to_an_agent()
     assert_eq!((app.panes.changes.worktrees.clone(), app.panes.changes.worktree.is_some()), (listed, true));
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn going_to_the_canvas_or_to_a_tree_takes_the_review_off_the_whole_of_it() {
+    let mut app = DrawingApp::default();
+    let id = tree_on(&mut app, &PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("docs"));
+    let tree = app.scene.elements.iter().position(|element| element.id == id).unwrap();
+
+    app.show_changes_full(true);
+    app.show_canvas();
+    // in the panel, and over the whole canvas again the next time it opens
+    assert_eq!((app.changes_is_full(), app.prefs.changes_full, app.panes.open), (false, true, Some(Pane::Changes)));
+    // from the chat, which was over it
+    app.show_changes_full(true);
+    app.show_chat();
+    app.maestro_show("canvas");
+    assert!(!app.chat_open && !app.changes_is_full());
+    app.show_changes_full(true);
+    app.show_tree(tree);
+    assert!(!app.changes_is_full());
+    assert_eq!(app.terminal_elevated, Some(id));
+}

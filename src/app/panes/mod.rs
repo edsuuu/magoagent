@@ -186,6 +186,12 @@ impl DrawingApp {
         if on { "Alterações em tela cheia.".into() } else { "Alterações no painel lateral.".into() }
     }
 
+    /// What is about to be shown on the canvas would be under Alterações over the whole of it: it goes to the panel
+    /// (and covers it all again the next time it opens).
+    pub(crate) fn uncover_canvas(&mut self) {
+        self.panes.changes.full = false;
+    }
+
     /// Where the open panel sits in a window of `screen`: on its right, or, Alterações over the whole canvas, all
     /// that is beside the sidebar.
     pub(crate) fn pane_rect(&self, screen: Rect) -> Rect {

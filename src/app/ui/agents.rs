@@ -393,6 +393,7 @@ impl DrawingApp {
     /// ⌘2: the canvas itself; an enlarged IDE goes back to its card.
     pub(crate) fn show_canvas(&mut self) {
         self.chat_open = false;
+        self.uncover_canvas();
 
         if self.terminal_elevated.as_ref().is_some_and(|id| self.scene.elements.iter().any(|e| &e.id == id && e.filetree.is_some())) {
             self.set_elevated(None);
