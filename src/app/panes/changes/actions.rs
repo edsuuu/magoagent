@@ -1,10 +1,10 @@
 //! The MCP's `changes_review`: what the person does in Alterações' review, by voice through the Maestro: list and pick
-//! the worktrees, comment lines of a changed file, see and take comments away, send the review to an agent, or ask an
-//! agent for a PR analysis of the whole diff.
+//! the projects and the branch one is compared with, show it over the whole canvas, comment lines of a changed file,
+//! see and take comments away, send the review to an agent, tell it the diff is validated, or ask an agent for a PR
+//! analysis of the whole diff.
 
 use super::{ChangeGroup, ReviewComment, comment_on, file_diff, key, rows_for};
 use crate::app::chat::code_comment::relative;
-use crate::app::filetree::view::TreeGit;
 use crate::prelude::*;
 
 impl DrawingApp {
@@ -12,20 +12,41 @@ impl DrawingApp {
         let text = |key: &str| args[key].as_str().unwrap_or_default().trim().to_string();
         let number = |value: &Value| value.as_u64().map(|n| n as usize);
         let action = text("action");
+        // `project` is the picker's name; `worktree`, the one it had
+        let project = if text("project").is_empty() { text("worktree") } else { text("project") };
+        let lists = matches!(action.as_str(), "worktrees" | "projects");
 
-        if !text("worktree").is_empty() && action != "worktrees" {
-            self.choose_worktree(&text("worktree"))?;
+        if !project.is_empty() && !lists {
+            self.choose_worktree(&project)?;
         }
 
+        // the branch compared with, after its project
+        let based = match args["base"].as_str().filter(|_| !lists) {
+            Some(base) => Some(self.set_base(base)?),
+            None => None,
+        };
+
         match action.as_str() {
-            "worktrees" => {
-                if !text("worktree").is_empty() {
-                    let picked = self.choose_worktree(&text("worktree"))?;
+            "worktrees" | "projects" => {
+                if !project.is_empty() {
+                    let picked = self.choose_worktree(&project)?;
 
                     return Ok(format!("{picked}\n{}", self.describe_worktrees()));
                 }
 
                 Ok(self.describe_worktrees())
+            }
+            "branches" => {
+                let list = self.describe_branches()?;
+
+                Ok(based.into_iter().chain([list]).collect::<Vec<_>>().join("\n"))
+            }
+            "fullscreen" => Ok(self.show_changes_full(args["on"].as_bool().unwrap_or(!self.changes_is_full()))),
+            "validate" => {
+                let groups = self.review_groups_now();
+                let agent = self.review_agent(&text("agent"), &groups)?;
+
+                self.validate_changes(&agent, &groups)
             }
             "comment" => {
                 let comment = self.review_comment_at(&text("path"), number(&args["from"]), number(&args["to"]), &text("note"))?;
@@ -103,7 +124,7 @@ impl DrawingApp {
 
                 self.send_to_agent(&agent, message).map(|said| format!("Análise de PR pedida. {said}"))
             }
-            _ => Err("Diga a ação (action): worktrees, comment, list, remove, clear, send ou pr.".into()),
+            _ => Err("Diga a ação (action): projects, branches, fullscreen, comment, list, remove, clear, send, validate ou pr.".into()),
         }
     }
 
@@ -112,9 +133,7 @@ impl DrawingApp {
         let changes = &mut self.panes.changes;
 
         if let Some(path) = changes.worktree.clone().filter(|_| changes.worktree_git.is_none()) {
-            let read = TreeGit::read(&path);
-
-            changes.worktree_git = Some((read.branch.clone(), crate::app::filetree::changes::sorted(&path, &read.files)));
+            changes.worktree_git = Some(super::worktree_files(&path, changes.rev.as_deref()));
         }
 
         self.shown_groups()
@@ -155,7 +174,7 @@ impl DrawingApp {
         let from = from.filter(|n| *n > 0).ok_or("Diga a primeira linha (from; a primeira do arquivo é 1).")?;
         let to = to.unwrap_or(from).max(from);
         let (root, file) = self.change_path(path)?;
-        let lines = file_diff(&file);
+        let lines = file_diff(&file, self.panes.changes.rev.as_deref().unwrap_or("HEAD"));
 
         if let Some(comment) = rows_for(&lines, from, to).and_then(|rows| comment_on(&root, &file, &lines, rows, note)) {
             return Ok(comment);

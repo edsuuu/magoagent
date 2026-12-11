@@ -148,6 +148,7 @@ impl Default for DrawingApp {
             chat_draft: String::new(),
             maestro_note: None,
             chat_installed: None,
+            setup: Default::default(),
             chat_titles: Default::default(),
             chats: Vec::new(),
             chat_runs: Default::default(),

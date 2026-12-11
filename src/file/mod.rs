@@ -42,7 +42,11 @@ pub(crate) fn parse_scene(data: &str) -> Result<Scene, SceneError> {
     }
 
     let newer = serde_json::from_str::<Stamp>(data).is_ok_and(|s| s.version > SCENE_VERSION);
-    let parsed = serde_json::from_str::<Scene>(data);
+
+    let parsed = serde_json::from_str::<Scene>(data).map(|mut scene| {
+        scene.elements.iter_mut().for_each(Element::keep_finite);
+        scene
+    });
 
     if newer {
         return Err(SceneError::Newer(parsed.ok()));

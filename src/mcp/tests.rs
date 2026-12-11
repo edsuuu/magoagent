@@ -621,3 +621,38 @@ fn memory_is_measured_when_asked_off_the_interface_thread() {
     // the app's own memory, read from the system
     assert!(!report.contains("indisponível"), "{report}");
 }
+
+#[test]
+fn a_line_with_a_short_kept_end_is_not_a_panic() {
+    let mut scene = Scene::default();
+
+    add_elements(&mut scene, &[json!({ "type": "line", "id": "l", "_end": [7] }), json!({ "type": "arrow", "id": "a", "_end": [] })]).unwrap();
+    update_elements(&mut scene, &[json!({ "id": "l", "start": null, "_end": "x" })]).unwrap();
+    assert_eq!(by_id(&scene, "l").kind, ElementKind::Line { points: vec![[0.0, 0.0], [7.0, 0.0]], arrow: false });
+    // a line with no points, tied again
+    add_elements(&mut scene, &[json!({ "type": "line", "id": "empty", "points": [] })]).unwrap();
+    update_elements(&mut scene, &[json!({ "id": "empty", "start": null })]).unwrap();
+}
+
+#[test]
+fn a_number_too_big_for_the_format_still_saves_a_drawing_that_reads() {
+    let mut scene = Scene::default();
+    let huge = json!({ "type": "rectangle", "id": "r", "x": 1e308, "y": -1e308, "width": 1e39, "angle": 1e308, "fontSize": 1e308, "strokeWidth": 1e39 });
+
+    add_elements(&mut scene, &[huge, json!({ "type": "line", "id": "l", "points": [[0, 0], [1e308, -1e39]] })]).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+
+    assert!(parse_scene(&saved).is_ok_and(|read| read == scene), "{saved}");
+    // the `note` tool sets its box itself
+    note_call(&mut scene, &json!({ "text": "oi", "x": 1e39, "y": -1e308, "width": 1e308 }), None).unwrap();
+    let saved = serde_json::to_string(&scene).unwrap();
+
+    // (it then moves to a free place, farther than a file keeps: read, not the same)
+    assert!(parse_scene(&saved).is_ok(), "{saved}");
+    // a file that brings one: read, saved and read again
+    let file = r#"{"version":1,"elements":[{"id":"a","kind":{"type":"rectangle","x":1e39,"y":-1e39,"width":3,"height":4},"angle":1e39}]}"#;
+    let read = parse_scene(file).unwrap();
+
+    assert_eq!(read.elements[0].kind, ElementKind::Rectangle { x: 1e7, y: -1e7, width: 3.0, height: 4.0 });
+    assert_eq!(parse_scene(&serde_json::to_string(&read).unwrap()).unwrap(), read);
+}

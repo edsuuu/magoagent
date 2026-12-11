@@ -4,6 +4,7 @@ mod agents;
 mod drawing;
 mod editing;
 mod files;
+pub(crate) mod fuzz;
 mod interface;
 mod scripted;
 mod shells;

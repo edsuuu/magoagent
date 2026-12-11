@@ -303,6 +303,7 @@ impl DrawingApp {
             self.set_lifted_zoom(zoom);
             // the canvas's screen, the tree kept enlarged (show_canvas would put it back)
             self.chat_open = false;
+            self.uncover_canvas();
 
             return Ok(format!("A árvore ampliada {} está em {:.0}%.", at.trim(), self.lifted_zoom * 100.0));
         }

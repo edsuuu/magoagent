@@ -44,8 +44,8 @@ pub(crate) struct Chat {
     /// Renamed by the person (Renomear on its row): `name` is its title, not the conversation's own.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub(crate) named: bool,
-    /// The workspace a recruit was born in (its recruiter's, the one on screen): the lists group it there with its card
-    /// off view. Empty: the space whose canvas shows its card.
+    /// The workspace it was made in or moved to (a recruit's: its recruiter's): the lists group it there, whatever canvas
+    /// shows its card. Empty (kept by an earlier build, in a folder of no space's): the space whose canvas shows its card.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) space: String,
     /// Opened by the chat screen and not talked to yet: only that screen shows it, with no card on the canvas and
@@ -297,11 +297,18 @@ pub(crate) fn codex_event(transcript: &mut Transcript, event: &Value, now: f64) 
 
 impl DrawingApp {
     /// The quick starts that run an agent found on this machine (a shell isn't one), looked up
-    /// again every 10 s: one installed meanwhile shows up.
+    /// again every 10 s: one installed meanwhile shows up. Every 2 s while the setup waits for one (ui/setup.rs).
     pub(crate) fn installed_agents(&mut self) -> Vec<Preset> {
-        if self.chat_installed.as_ref().is_none_or(|(at, _)| self.now - at > 10.0) {
+        use crate::app::ui::setup::{SETUP_AGENTS, SETUP_LOOK, no_agents};
+        let every = if self.setup.open || self.setup.watch.is_some() { SETUP_LOOK } else { 10.0 };
+
+        if self.chat_installed.as_ref().is_none_or(|(at, _)| self.now - at > every) {
             // on Windows, also the ones inside WSL (system/wsl.rs)
-            let found = |p: &Preset| p.command.split_whitespace().next().is_some_and(|program| agent_cli(program).is_some());
+            let none = no_agents();
+            let found = |p: &Preset| !none && p.command.split_whitespace().next().is_some_and(|program| agent_cli(program).is_some());
+
+            // the setup's rows: the agent itself, with a quick start or not
+            self.setup.found = SETUP_AGENTS.iter().map(|(agent, ..)| *agent).filter(|agent| !none && agent_cli(agent).is_some()).collect();
 
             self.chat_installed = Some((self.now, self.prefs.presets.iter().filter(|p| found(p)).cloned().collect()));
         }
@@ -338,7 +345,7 @@ impl DrawingApp {
     /// or what is typed would go to another's: the one left open there (`pick_space`), else a chat of it, Claude's first.
     pub(crate) fn default_chat(&self) -> Option<String> {
         let one = self.spaces.list.len() <= 1;
-        let here = |row: &AgentRow| one || self.home_space(row) == self.spaces.current;
+        let here = |row: &AgentRow| one || self.row_space(row) == self.spaces.current;
         let left = self.space_chats.get(&self.spaces.current);
 
         if let Some(row) = self.agent_rows().into_iter().find(|row| Some(&row.id) == left && here(row)) {
@@ -348,17 +355,6 @@ impl DrawingApp {
         let chats: Vec<AgentRow> = self.chat_rows().into_iter().filter(|row| here(row)).collect();
 
         chats.iter().find(|row| row.spec.command.contains("claude")).or(chats.first()).map(|row| row.id.clone())
-    }
-
-    /// The workspace a row is at home in: a chat's is the one it was made in or moved to, even with a card that what it
-    /// built put on another's canvas; one from before that was kept, and a terminal, where it is (`row_space`).
-    fn home_space(&self, row: &AgentRow) -> String {
-        let kept = self.chats.iter().find(|chat| chat.id == row.id).map(|chat| chat.space.as_str());
-
-        match kept.filter(|space| self.spaces.list.iter().any(|w| w.id == *space)) {
-            Some(space) => space.to_string(),
-            None => self.row_space(row),
-        }
     }
 
     fn chat_row(&self, chat: &Chat) -> AgentRow {
@@ -387,8 +383,8 @@ impl DrawingApp {
         })
     }
 
-    /// A new chat right away, as Ajustes presets it (no form); false when no agent is installed,
-    /// said out loud unless `quiet`.
+    /// A new chat right away, as Ajustes presets it (no form); false when no agent is installed:
+    /// the setup opens then (ui/setup.rs), unless `quiet`.
     pub(crate) fn start_chat(&mut self, quiet: bool) -> bool {
         self.start_chat_as(quiet, false)
     }
@@ -403,7 +399,7 @@ impl DrawingApp {
 
         if installed.is_empty() {
             if !quiet {
-                self.toast("Nenhum agente instalado: instale o claude ou o codex e volte aqui.");
+                self.open_setup();
             }
 
             return false;

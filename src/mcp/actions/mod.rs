@@ -138,13 +138,23 @@ impl DrawingApp {
             "chat_node" => self.act_chat_node(args),
             "chat_decide" => self.act_chat_decide(args),
             "disconnect" => self.act_disconnect(&text("a"), &text("b")),
-            "chat_list" => Ok(self.act_chat_list()),
+            "chat_list" => self.act_chat_list(&text("space")),
             "chats_view" => {
                 let team = Some(text("team")).filter(|team| !team.is_empty());
 
                 self.act_chats_view(&text("state"), args["query"].as_str(), team.as_deref().map(|team| (team, args["team_open"] != false)))
             }
             "chat_new" => self.act_chat_new(&text("agent"), &text("folder")),
+            "agent_setup" => match text("action").as_str() {
+                "" | "status" => Ok(self.setup_status()),
+                "open" => {
+                    self.open_setup();
+                    Ok(format!("Configurar um agente aberto na tela.\n{}", self.setup_status()))
+                }
+                "install" => self.setup_install(&text("agent")),
+                "login" => self.setup_login(&text("agent")),
+                other => Err(format!("action desconhecida: {other}. Use status, open, install ou login.")),
+            },
             "chat_provider" => {
                 let id = if text("chat").is_empty() { self.chat_agent.clone().ok_or("nenhum chat aberto")? } else { self.chat_named(&text("chat"))? };
 
