@@ -1,0 +1,21 @@
+Architectures: amd64
+Date: Fri, 11 Dec 2026 16:33:22 +0000
+Label: MagoAgent
+Origin: MagoAgent
+Suite: stable
+MD5Sum:
+ 9decdc3a9e2ffdfb2debd3daacd86bd3             1382 Packages
+ 7f4758d3a713740e21aed340c36ebb9d              840 Packages.gz
+ 9c50e8852fafeed3e6fe92b36d25e014              108 Release
+SHA1:
+ 518bf953d801774feeb1cc7df9118f53aea2baaf             1382 Packages
+ 2a7c16aa7b8b6a06b7f205241735d281966b5ed2              840 Packages.gz
+ 710680bfdd8398b84ec685ae39432a93bfc09c45              108 Release
+SHA256:
+ 41626f3159c110e40a68a5e25e23304a41f06a962ecd603a3f42afd5a9353821             1382 Packages
+ d103c6fcfb9d8b7f19f97dbc056755610181ab5c08e5f8731cf0c7c6ee403214              840 Packages.gz
+ 6d19b875900bd51edd01e8ff1d54891664e6642aeb341c19bc2905067b413764              108 Release
+SHA512:
+ bf17b34f78ccf85534c80ca4d8a44dcb998b88abf257abb67759d50bdceaab9d4df6558cc8a82e50d10483d94acd96b5a276ef2ca3ee28257ceb2475419b904a             1382 Packages
+ 47e170e9ab7e75ccf00c8b0a5b1413b0b2b1af172ff959a012b4ae09036514b20e62f161baaa6e86e82650a422a1c45354d506ae89946e4584c9bf5bd7c5ff14              840 Packages.gz
+ 9a1b208d83046665500263d8d783e5030a8a9367a9a08bdacf91bb585d0c8a37eaf86187315e1aa3dcd3604ee8b337797a727fa26ea7caa734835fa553050bc6              108 Release

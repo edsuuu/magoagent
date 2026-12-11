@@ -1,0 +1,20 @@
+Package: magoagent
+Architecture: amd64
+Version: 0.0.44
+Priority: optional
+Section: devel
+Maintainer: edsuuu <111332935+edsuuu@users.noreply.github.com>
+Installed-Size: 85040
+Depends: libasound2 (>= 1.0.29), libc6 (>= 2.35), libcairo2 (>= 1.2.4), libgcc-s1 (>= 4.2), libgdk-pixbuf-2.0-0 (>= 2.22.0), libglib2.0-0 (>= 2.65.1), libgtk-3-0 (>= 3.21.5), libjavascriptcoregtk-4.1-0, libsoup-3.0-0 (>= 3.0.3), libstdc++6 (>= 12), libwebkit2gtk-4.1-0 (>= 2.35.1), libegl1, libgl1, libfontconfig1, libwayland-client0, libwayland-egl1, libx11-6, libx11-xcb1, libxcb1, libxcursor1, libxi6, libxrender1, libxkbcommon0, libxkbcommon-x11-0, libwebkit2gtk-4.1-0
+Recommends: xdg-desktop-portal, git, libayatana-appindicator3-1, gstreamer1.0-libav
+Filename: ./magoagent_0.0.44_amd64.deb
+Size: 25161828
+MD5sum: 12a606196806eedf9c9ec2d038e84950
+SHA1: bcc12f1094553fa50a80f99e22cc3ef8e0d0f71d
+SHA256: f49ea3ab6ebb0af30b564d8fa8fa7806372ff60bd121c118867bd1bee842bd61
+SHA512: 99fa96c9afa21d1f7f9570e94d89b903f48a265f649f99dc4870a848425e6df33175cab62e8aa4cb50471e29e7c92fe074aed26b09de0f20e5d6b554f3febb83
+Homepage: https://github.com/edsuuu/magoagent
+Description: Quadro branco nativo com terminais, chats e agentes de IA
+ MagoAgent é um quadro branco em Rust (egui) com terminais, chats do Claude Code e do
+ Codex, árvore de arquivos com editor, a ilha dos agentes no topo da tela e um servidor MCP.
+
