@@ -682,6 +682,6 @@ fn a_number_too_big_for_the_format_still_saves_a_drawing_that_reads() {
     let file = r#"{"version":1,"elements":[{"id":"a","kind":{"type":"rectangle","x":1e39,"y":-1e39,"width":3,"height":4},"angle":1e39}]}"#;
     let read = parse_scene(file).unwrap();
 
-    assert_eq!(read.elements[0].kind, ElementKind::Rectangle { x: 1e15, y: -1e15, width: 3.0, height: 4.0 });
+    assert_eq!(read.elements[0].kind, ElementKind::Rectangle { x: 1e7, y: -1e7, width: 3.0, height: 4.0 });
     assert_eq!(parse_scene(&serde_json::to_string(&read).unwrap()).unwrap(), read);
 }

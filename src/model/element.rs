@@ -103,8 +103,8 @@ pub(crate) const NOTE_MIN: Vec2 = Vec2::new(250.0, 100.0);
 pub(crate) const NOTE_SIZE: Vec2 = Vec2::new(260.0, 160.0);
 
 /// The farthest a coordinate or a size read from outside goes: what is computed from it (a center, a rotation) stays
-/// finite too.
-const FAR: f32 = 1e15;
+/// finite too, and an `f32` still tells one pixel from the next there.
+const FAR: f32 = 1e7;
 
 impl Element {
     /// Keeps the numbers of an element read from outside (a file, the clipboard, an agent) finite. JSON has no
