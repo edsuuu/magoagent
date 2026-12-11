@@ -77,9 +77,9 @@ pub(crate) struct Updates {
     pub(crate) held_told: Option<String>,
     /// When a key was last pressed while a card waited (egui's seconds): it waits 2 s more.
     pub(crate) typed_at: Option<f64>,
-    /// "Voltar para uma versão anterior" (downgrade.rs).
-    pub(crate) older: super::downgrade::Older,
-    /// On Windows, while going back to an older version: the MSI of this one, downloaded and checked, that the updater
+    /// "Escolher versão" (versions.rs).
+    pub(crate) versions: super::versions::Versions,
+    /// On Windows, while going to an older version: the MSI of this one, downloaded and checked, that the updater
     /// installs again when the older one fails (updater.rs).
     pub(crate) fallback: Option<PathBuf>,
 }
@@ -418,7 +418,7 @@ impl DrawingApp {
         }
 
         self.poll_updates_at(now_ms());
-        self.poll_downgrade();
+        self.poll_versions();
     }
 
     /// The check on opening (unless "Nunca") and, with "Sempre", the next one when it is due.

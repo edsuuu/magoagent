@@ -1110,14 +1110,14 @@ Atualizações do MagoAgent: pede a verificação da última release no GitHub e
 | `later` | boolean | Atualizar depois: o aviso volta em 6 horas ou quando o computador reiniciar |
 | `skip` | boolean | Pular esta versão: o aviso só volta numa versão mais nova |
 
-### `downgrade`
+### `choose_version`
 
-Voltar para uma versão anterior do MagoAgent (Ajustes › Sobre), para quando a versão nova quebrou algo. Sem `version`, lista as últimas releases publicadas do GitHub mais velhas que a atual e com o pacote deste sistema (mais novas primeiro; a lista vem em segundo plano: pergunte de novo em instantes). Com `version`, guarda uma cópia da pasta de dados ao lado dela (a versão antiga pode não ler o que a nova gravou), baixa e confere o instalador e instala aquela versão: o app SALVA o trabalho, ENCERRA os terminais e agentes (inclusive este chat/agente), FECHA e REABRE na versão escolhida; no Windows a versão atual é desinstalada antes (a pasta data fica). A versão de que a pessoa saiu fica pulada: só volta a ser oferecida atualização quando sair uma mais nova que ela. Por isso `version` sozinho só avisa; avise a pessoa e, com o aval dela, chame de novo com `confirmed` true.
+Escolher versão do MagoAgent (Ajustes › Sobre): instala qualquer versão publicada no GitHub que tenha o pacote deste sistema, mais nova ou mais antiga que a instalada. Sem `version`, lista as versões (mais novas primeiro, a instalada marcada; a lista vem em segundo plano: pergunte de novo em instantes). Com `version`, baixa e confere o instalador e instala: o app SALVA o trabalho, ENCERRA os terminais e agentes (inclusive este chat/agente), FECHA e REABRE na versão escolhida. Uma mais nova é uma atualização comum. Uma mais antiga, para quando a nova quebrou algo: antes, guarda uma cópia da pasta de dados ao lado dela (a antiga pode não ler o que a nova gravou); no Windows a versão atual é desinstalada antes (a pasta data fica); e a versão de que a pessoa saiu fica pulada, só voltando a ser oferecida atualização quando sair uma mais nova que ela. Por isso `version` sozinho só avisa; avise a pessoa e, com o aval dela, chame de novo com `confirmed` true.
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
-| `version` | string | a versão para voltar, uma da lista (ex.: 0.0.42); sem ela, a lista |
-| `confirmed` | boolean | a pessoa soube que o app vai fechar e reabrir na versão anterior e aceitou |
+| `version` | string | a versão para instalar, uma da lista (ex.: 0.0.42); sem ela, a lista |
+| `confirmed` | boolean | a pessoa soube que o app vai fechar e reabrir na versão escolhida e aceitou |
 
 ### `tour`
 

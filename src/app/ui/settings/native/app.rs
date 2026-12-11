@@ -200,7 +200,7 @@ impl DrawingApp {
             version.push(button_block("block", vec![button("update_install_now", "Atualizar e reiniciar", None), button("update_cancel", "Cancelar", None)]));
         }
 
-        self.settings_swift_older(&mut version);
+        self.settings_swift_versions(&mut version);
 
         let release = match state {
             UpdateState::Available(r) | UpdateState::UpToDate(r) | UpdateState::Downloading(r) | UpdateState::Started(r) => Some(r.clone()),
@@ -254,29 +254,30 @@ impl DrawingApp {
         groups
     }
 
-    /// "Voltar para uma versão anterior", as the egui page has it (settings/about.rs).
-    fn settings_swift_older(&self, version: &mut Vec<Item>) {
-        use crate::app::system::downgrade::{OlderState, downgrade_warning, older_hint, size_hint};
+    /// "Escolher versão", as the egui page has it (settings/about.rs).
+    fn settings_swift_versions(&self, version: &mut Vec<Item>) {
+        use crate::app::system::versions::{VersionsState, version_hint, version_warning, versions_hint};
 
-        let state = &self.updates.older.state;
-        let buttons = if *state == OlderState::Loading { vec![] } else { vec![button("older_list", "Ver versões", None)] };
+        let state = &self.updates.versions.state;
+        let buttons = if *state == VersionsState::Loading { vec![] } else { vec![button("versions_list", "Ver versões", None)] };
 
-        version.push(row("older", "Voltar para uma versão anterior", &older_hint(state), buttons));
+        version.push(row("versions", "Escolher versão", &versions_hint(state), buttons));
 
-        let OlderState::Listed(list) = state else { return };
+        let VersionsState::Listed(list) = state else { return };
 
         for release in list {
-            let pick = button("older_pick", "Voltar para esta", Some(&release.version));
+            let installed = release.version == env!("CARGO_PKG_VERSION");
+            let pick = if installed { vec![] } else { vec![button("version_pick", "Instalar", Some(&release.version))] };
 
-            version.push(row(&format!("older-{}", release.version), &format!("Versão {}", release.version), &size_hint(release), vec![pick]));
+            version.push(row(&format!("version-{}", release.version), &format!("Versão {}", release.version), &version_hint(release), pick));
         }
 
-        let Some(chosen) = &self.updates.older.confirming else { return };
+        let Some(chosen) = &self.updates.versions.confirming else { return };
 
-        version.push(note(&downgrade_warning(chosen)));
-        let go = button("older_go", &format!("Voltar para a {chosen} e reiniciar"), Some(chosen));
+        version.push(note(&version_warning(chosen)));
+        let go = button("version_go", &format!("Instalar a {chosen} e reiniciar"), Some(chosen));
 
-        version.push(button_block("block", vec![go, button("older_cancel", "Cancelar", None)]));
+        version.push(button_block("block", vec![go, button("version_cancel", "Cancelar", None)]));
     }
 }
 

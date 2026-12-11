@@ -3,7 +3,7 @@
 //! exe fora da pasta instalada (`magoagent atualizar ...`, `cli`), que espera o app sair, encerra o que
 //! sobrou da pasta instalada, roda o MSI, confere o resultado e reabre o app (sempre: na versão nova, ou
 //! na que estava se o MSI falhou). O resultado vai num arquivo que o app lê ao abrir (`result_message`).
-//! Voltar para uma versão anterior (downgrade.rs) passa por aqui também: o MSI antigo recusa instalar por cima de um mais
+//! Escolher uma versão mais antiga (versions.rs) passa por aqui também: o MSI antigo recusa instalar por cima de um mais
 //! novo, então o atualizador desinstala o instalado antes (a pasta data fica: a desinstalação só tira os arquivos que o
 //! MSI pôs) e, se o antigo falhar, reinstala a versão que estava pelo MSI dela, baixado junto.
 

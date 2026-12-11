@@ -272,14 +272,14 @@ impl DrawingApp {
                 }
             }
             "update_cancel" => self.updates.confirming = false,
-            "older_list" => self.downgrade_list(),
-            "older_pick" => self.downgrade_pick(&arg),
-            "older_go" => {
-                let said = self.downgrade_start(&arg);
+            "versions_list" => self.versions_list(),
+            "version_pick" => self.version_pick(&arg),
+            "version_go" => {
+                let said = self.version_install(&arg);
 
                 toast(self, said);
             }
-            "older_cancel" => self.updates.older.confirming = None,
+            "version_cancel" => self.updates.versions.confirming = None,
             other => return Err(format!("botão desconhecido: {other}")),
         }
 

@@ -2,7 +2,6 @@
 
 pub(crate) mod close_ask;
 pub(crate) mod deb_update;
-pub(crate) mod downgrade;
 pub(crate) mod download;
 pub(crate) mod files;
 #[cfg(target_os = "linux")]
@@ -20,5 +19,6 @@ pub(crate) mod tray;
 pub(crate) mod update_flow;
 pub(crate) mod updater;
 pub(crate) mod updates;
+pub(crate) mod versions;
 pub(crate) mod wipe;
 pub(crate) mod wsl;

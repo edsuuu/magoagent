@@ -2,8 +2,8 @@
 //! notas da última release (changelog), o autor e a privacidade, que fica só aqui.
 
 use super::kit::*;
-use crate::app::system::downgrade::{OlderState, downgrade_warning, older_hint, size_hint};
 use crate::app::system::updates::{CLOSES_AND_REOPENS, RELEASES_PAGE, UpdateState, installs_in_place, plain_notes};
+use crate::app::system::versions::{VersionsState, version_hint, version_warning, versions_hint};
 use crate::prelude::*;
 
 /// Who made the app, as on GitHub, and the page its button opens.
@@ -57,7 +57,7 @@ impl DrawingApp {
             });
         }
 
-        self.settings_about_older(ui, k);
+        self.settings_about_versions(ui, k);
 
         let release = match &self.updates.state {
             UpdateState::Available(r) | UpdateState::UpToDate(r) | UpdateState::Downloading(r) | UpdateState::Started(r) => Some(r.clone()),
@@ -117,37 +117,40 @@ impl DrawingApp {
         note(ui, k, "Tudo roda neste computador: o desenho, os chats e os dados do app ficam na pasta de Ajustes › Dados.");
     }
 
-    /// "Voltar para uma versão anterior" (system/downgrade.rs): the list, a version picked, the warning and the go-ahead.
-    fn settings_about_older(&mut self, ui: &mut egui::Ui, k: &K) {
-        let state = self.updates.older.state.clone();
-        let loading = state == OlderState::Loading;
+    /// "Escolher versão" (system/versions.rs): the list, the one installed marked, a version picked, the warning and the
+    /// go-ahead.
+    fn settings_about_versions(&mut self, ui: &mut egui::Ui, k: &K) {
+        let state = self.updates.versions.state.clone();
+        let loading = state == VersionsState::Loading;
 
-        if row(ui, k, "Voltar para uma versão anterior", &older_hint(&state), |ui| !loading && button(ui, k, "Ver versões").clicked()) {
-            self.downgrade_list();
+        if row(ui, k, "Escolher versão", &versions_hint(&state), |ui| !loading && button(ui, k, "Ver versões").clicked()) {
+            self.versions_list();
         }
 
-        let OlderState::Listed(list) = state else { return };
+        let VersionsState::Listed(list) = state else { return };
 
         for release in &list {
-            if row(ui, k, &format!("Versão {}", release.version), &size_hint(release), |ui| button(ui, k, "Voltar para esta").clicked()) {
-                self.downgrade_pick(&release.version);
+            let installed = release.version == env!("CARGO_PKG_VERSION");
+
+            if row(ui, k, &format!("Versão {}", release.version), &version_hint(release), |ui| !installed && button(ui, k, "Instalar").clicked()) {
+                self.version_pick(&release.version);
             }
         }
 
-        let Some(version) = self.updates.older.confirming.clone() else { return };
+        let Some(version) = self.updates.versions.confirming.clone() else { return };
 
-        note(ui, k, &downgrade_warning(&version));
+        note(ui, k, &version_warning(&version));
 
         block(ui, k, |ui| {
             ui.horizontal(|ui| {
-                if button(ui, k, &format!("Voltar para a {version} e reiniciar")).clicked() {
-                    let said = self.downgrade_start(&version);
+                if button(ui, k, &format!("Instalar a {version} e reiniciar")).clicked() {
+                    let said = self.version_install(&version);
 
                     self.toast(said.unwrap_or_else(|why| why));
                 }
 
                 if button(ui, k, "Cancelar").clicked() {
-                    self.updates.older.confirming = None;
+                    self.updates.versions.confirming = None;
                 }
             });
         });
