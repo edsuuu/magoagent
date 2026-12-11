@@ -30,6 +30,10 @@ struct CanvasView: View {
         let lifted = lift.flatMap { lift in entries.last.flatMap { $0.id == lift.id ? $0 : nil } }
         let cards = entries.filter { $0.card && $0 !== lifted }
         let liftedTree = lifted?.drawing.node?.kind == "filetree" ? lift.map { canvasRect($0.frame) } : nil
+        // the windows the canvas takes the wheel over unless clicked (CanvasInputView.cards); an enlarged one keeps it all
+        let wheelCards = lift != nil ? [] : cards.filter { $0.drawing.node != nil }.map {
+            CanvasWheelCard(id: $0.id, rect: camera.screen(canvasRect($0.drawing.rect)))
+        }
         let _ = arrivals
         GeometryReader { geometry in
             let view = geometry.size
@@ -93,6 +97,7 @@ struct CanvasView: View {
         .onChange(of: overlay?.camera.serial, initial: true) { adopt(overlay?.camera) }
         .onChange(of: self.camera) { sendView() }
         .onChange(of: liftedTree, initial: true) { CanvasInputView.liftedTree = liftedTree }
+        .onChange(of: wheelCards, initial: true) { CanvasInputView.cards = wheelCards }
         .task { await CanvasFonts.register(store: store); arrivals += 1 }
         .task(id: list?.version) { await fetchImages(entries) }
     }

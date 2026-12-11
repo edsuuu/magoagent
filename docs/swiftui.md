@@ -113,7 +113,9 @@ SwiftUI: a área do egui deixa de desenhar quando ela é.
    (que registram vistas em `MagoViews`) antes de island e shell.
 3. **Ações**: o que a pessoa faz vai por `MagoStore.shared.act(nome, args)` (ou `send`, sem esperar) com as ações do
    MCP. O que só existe para a janela (posição de um painel, um hover) é um `ui.<area>.<verbo>`, com teste no Rust.
-4. **Teste**: a struct do tópico e as ações novas ganham teste no Rust (`cargo test --release`).
+4. **Teste**: a struct do tópico e as ações novas ganham teste no Rust (`cargo test --release`). Lógica que só existe no
+   Swift ganha uma checagem em `macos/MagoUI/Checks/<nome>/main.swift` (as Command Line Tools não trazem XCTest nem
+   Testing), compilada junto com o arquivo que ela confere: o comando está no topo de cada uma.
 
 `MagoWindow.make(title:frame:borderless:transparent:level:content:) -> NSWindow` cria a janela com um `NSHostingView` e
 a põe na frente sem ativar o app nem roubar o foco. `borderless: true` é um `NSPanel` sem barra que não ativa o app,
