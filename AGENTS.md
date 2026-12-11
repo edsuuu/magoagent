@@ -4,6 +4,10 @@ Quadro branco nativo em Rust (eframe/egui 0.37, edition 2024) com terminais, cha
 servidor MCP embutido. Alvo: Windows, macOS e Linux. Nada específico de um sistema sem o equivalente dos outros
 (`cfg!(target_os = ...)`; exemplos: `file/mod.rs::data_dir`, `mcp/calls/mod.rs::show_app`, `render/svg.rs::SYMBOL_FONTS`).
 Tudo voltado ao usuário (textos da interface, mensagens do MCP, perguntas e resumos) é em pt-BR.
+A interface está passando para arquivos de tradução (Fluent, `locales/<idioma>/main.ftl`, pt-BR padrão e reserva, inglês):
+num arquivo já migrado (a lista `MIGRATED` de `src/tests/i18n.rs`) texto novo entra como chave no `.ftl` do pt-BR e no do
+inglês e o código usa `t("chave")` (ou `t_args`, com variáveis); o resto segue em pt-BR no código até a vez dele.
+As chaves são em português, sem acento, com o prefixo da página ou do assunto (`ajustes-tema`, `ajustes-tema-dica`).
 A vitrine é em duas línguas, com o inglês como principal: `README.md` e `README.pt-BR.md`, `site/` e `site/pt-br/`.
 Mudou um texto num, muda no outro.
 
@@ -37,6 +41,7 @@ src/
                  arquivos, janelas, chats, ajustes), bridge/ (a ponte local com token entre app, terminais e o MCP;
                  `magoagent list|ask|check|note|portal|recruit|terminal|connect|notify`)
   model/         Element, ElementKind, Style, specs (TerminalSpec, PortalSpec, NoteSpec), Scene, Prefs
+  i18n/          os textos da interface pelo Fluent: `t("chave")`, `t_args`, o idioma atual (`Prefs.language`)
   geometry/      limites, contornos e hit-test (mod), setas presas (binding), rótulos (labels), desenhar para criar forma
                  (recognize), cordas de Verlet (rope); `HAND_FACE` e `ASSISTANT_FONT`
   render/        pintura dos elementos, traço à mão (rough), IA desenhando ao vivo (replay), exportação SVG/PNG, markdown
@@ -47,6 +52,7 @@ src/
   voice/         microfone (cpal), voz pelo VoiceStudio (servidor do usuário) e pela OpenAI, e pelo Codex (realtime); nada de voz é baixado
   install/       o instalador (`MagoAgent-Instalador` / `magoagent instalar`); no Windows é o MSI de installer/
   tests/         testes gerais: formatos, exportação, desenho, transcrições, shells
+locales/         os textos da interface, um `main.ftl` por idioma (pt-BR e en), embutidos no executável
 assets/          fontes (mão = Excalifont do Excalidraw, interface = Assistant; licenças OFL; o negrito das notas = Hack
                  Bold, MIT), editor-icons/ (JetBrains, Apache 2.0, com NOTICE), mascot/, ícones do app
 installer/       MSI do Windows (WiX 3: build-msi.sh, magoagent.wxs)
@@ -112,7 +118,8 @@ perdeu testes num outro PC assim). Worktrees, clones, rascunhos e builds ficam n
 para o que pode sumir: cenas de teste e capturas descartáveis, saídas de comando.
 
 Builds de instalação só quando o dono pedir: suba a versão em `Cargo.toml` e rode `sh installer/build-msi.sh`
-(sai `target/release/MagoAgent-<versão>.msi`, asset da release do GitHub que o Atualizar procura). O MSI instala em
+(sai `target/release/MagoAgent-<versão>.msi`, asset da release do GitHub que o Atualizar procura; com `ARCH=arm64` sai o do Windows ARM, `MagoAgent-<versão>-arm64.msi`,
+que o Atualizar prefere num chip ARM e, sem ele na release, fica com o x64). O MSI instala em
 `C:\Program Files\MagoAgent` com os dados em `data/`. No macOS, `./build-macos-app.sh`.
 
 Um build do repo (o executável dentro de `target/`) é o app em desenvolvimento (`file::development`): janela
@@ -138,6 +145,8 @@ MAGOAGENT_SCENE=/tmp/teste.mago MAGOAGENT_SCRIPT="size 1440 900; wait 2000; clic
 - `shot` só tem o que o egui desenha; páginas do navegador (nativas) não aparecem. `shot-ilha arquivo.png` salva a
   janela da ilha, só enquanto ela se desenha sozinha (em repouso, `island/replay.rs`).
 - No Windows as teclas injetadas de fora não chegam ao app (o mouse chega): teclas vão pelo roteiro.
+- `MAGOAGENT_NO_AGENTS` (só junto de `MAGOAGENT_SCENE`) faz o app não achar nenhum agente, para ver o "Configurar um
+  agente" (`ui/setup.rs`): `1` vale a execução toda; o caminho de um arquivo vale enquanto o arquivo existir.
 
 ## Terminais, agentes e conexões
 
@@ -202,6 +211,11 @@ cargo check --release --target x86_64-unknown-linux-gnu
 cargo check --release --target x86_64-pc-windows-msvc
 cargo check --release --target aarch64-apple-darwin
 ```
+
+Os leitores do que vem de fora (a cena e a mescla, os elementos e o JSON-RPC do MCP, o token da ponte) têm testes de
+propriedade em `src/tests/fuzz.rs`, com gerador próprio por semente: sem `lib.rs`, sem nightly e sem dependência nova
+(a outra opção era o `cargo-fuzz`). Rodam poucos casos no `cargo test`; mais com `MAGOAGENT_FUZZ_CASES=200000 cargo test
+--release fuzz`, e a falha diz a semente (`MAGOAGENT_FUZZ_SEED`). O que acharem vira um teste de regressão comum.
 
 O teste de ponta a ponta do CI roda o app numa cena vazia com `MAGOAGENT_SCRIPT` (size, wait, shot, quit) sob xvfb e
 confere que a captura existe. Rodar local (Linux ou macOS):

@@ -7,6 +7,7 @@ mod app;
 mod editor;
 mod file;
 mod geometry;
+mod i18n;
 mod install;
 mod mcp;
 mod model;
@@ -32,6 +33,7 @@ mod prelude {
         browser::*, canvas::tool::*, notes::stack::hidden_page, system::script::*, system::wsl::*, terminal::*, ui::icons::*, ui::*, *,
     };
     pub(crate) use crate::file::*;
+    pub(crate) use crate::i18n::{set_language, t, t_args};
     pub(crate) use crate::render::{replay::*, rough::*, svg::*, *};
     pub(crate) use crate::{
         geometry::{binding::*, labels::*, recognize::*, rope::*, *},
@@ -126,7 +128,7 @@ fn main() -> eframe::Result {
         .with_title(title.clone())
         .with_app_id(app_id)
         .with_inner_size([1440.0, 920.0])
-        .with_min_inner_size([920.0, 640.0])
+        .with_min_inner_size([960.0, 640.0])
         .with_icon(eframe::icon_data::from_png_bytes(app_icon()).expect("the app's icon is a png"));
 
     // a scripted run (screen tests) opens without taking the keyboard from the person's app
@@ -213,13 +215,6 @@ fn main() -> eframe::Result {
             }
 
             install_fonts(&cc.egui_ctx, app.prefs.ligatures);
-
-            // GNOME on Wayland: the extension for the island's eyes is in by default, unless taken out in Ajustes › Ilha;
-            // never from a test instance (a scene of its own)
-            #[cfg(target_os = "linux")]
-            if app.prefs.gnome_cursor && std::env::var_os("MAGOAGENT_SCENE").is_none() {
-                std::thread::spawn(app::island::gnome::install_if_missing);
-            }
 
             // Linux on X11: the swap does not wait for the screen, so each frame waits for the GPU (system/finish.rs)
             #[cfg(target_os = "linux")]

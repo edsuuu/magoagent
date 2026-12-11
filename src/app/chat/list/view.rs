@@ -87,8 +87,8 @@ impl DrawingApp {
             act.display = Some(display.clone());
         }
 
-        // only the agents Exibição shows; the search over their names and last lines
-        let pool: Vec<&Entry> = entries.iter().filter(|entry| display.agent.keeps(&entry.program)).collect();
+        // only the agents and the spaces Exibição shows; the search over their names and last lines
+        let pool: Vec<&Entry> = entries.iter().filter(|entry| display.agent.keeps(&entry.program) && self.listed_here(entry, &display)).collect();
         let field = Rect::from_min_max(Pos2::new(inner.left() + 2.0, head + 20.0), Pos2::new(inner.right() - 2.0, head + 50.0));
 
         ui.painter().rect_filled(field, 8, look.hover);
@@ -124,7 +124,7 @@ impl DrawingApp {
                 ui.spacing_mut().item_spacing.y = 2.0;
 
                 if shown.is_empty() {
-                    let words = if entries.is_empty() { "Nada rodando agora." } else { "Nada com esse filtro." };
+                    let words = if entries.is_empty() { "Nada rodando agora." } else { self.nothing_listed(entries, &display) };
 
                     ui.add_space(12.0);
                     ui.label(egui::RichText::new(words).size(13.0).color(look.muted));
@@ -235,7 +235,7 @@ impl DrawingApp {
         let (line, x, tall) = if compact { (16.0, indent + 30.0, 32.0) } else { (17.0, indent + 40.0, 54.0) };
         let x = if display.luna { x } else { indent + 12.0 };
         // the answers' buttons, laid out first: the row is as tall as they need
-        let (answers, guarded) = self.row_answers(&entry.id, t);
+        let (answers, guarded) = self.row_answers(&entry.id, Some(t));
         let font = FontId::proportional(12.0);
         let mut buttons: Vec<(Rect, std::sync::Arc<egui::Galley>, bool, Answer)> = Vec::new();
         let (mut bx, mut by) = (x, tall);

@@ -141,7 +141,7 @@ impl DrawingApp {
         fold: &mut Option<String>,
     ) {
         let key = steps[0].id.clone();
-        let c = self.colors();
+        let c = UiColors::new(look.dark);
 
         // its steps, each opening its card on a click, kept open as the runs are (`chat_unfolded`)
         let steps_ui = |ui: &mut egui::Ui, fold: &mut Option<String>| {

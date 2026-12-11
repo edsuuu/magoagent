@@ -191,6 +191,78 @@ fn a_chat_card_keeps_its_box_inside_and_the_conversation_scrolls_above_it() {
     assert!(all.contains("Ferramentas:") && !all.contains("**"), "{all}");
 }
 
+/// A plan of twelve steps, the agent at its fourth.
+fn long_plan() -> Vec<crate::transcript::todos::Todo> {
+    use crate::transcript::todos::{Todo, TodoStatus};
+
+    let status = |n: usize| match n {
+        0..3 => TodoStatus::Completed,
+        3 => TodoStatus::InProgress,
+        _ => TodoStatus::Pending,
+    };
+
+    (0..12).map(|n| Todo { id: n.to_string(), text: format!("etapa {n}"), status: status(n) }).collect()
+}
+
+/// The plan's band takes only the room the card has: at any size the card shows its chat at, working or stopped, what
+/// is pinned (the plan, the work band, the box) stays whole inside and the conversation keeps a few lines above; a
+/// card with room shows the plan, and so does the recruit's.
+#[test]
+fn a_long_plan_never_pushes_the_box_or_the_band_out_of_a_card() {
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+
+    frame(&mut app, &ctx, vec![]);
+    let chat = new_chat(&mut app, "claude");
+    let mut transcript = Transcript::new(PathBuf::new());
+
+    transcript.items.extend([ChatItem::User("faz".into()), ChatItem::Agent("A última resposta.".into())]);
+    transcript.todos = long_plan();
+    app.transcripts.insert(chat.clone(), transcript);
+    let recruit = recruit(&mut app);
+
+    app.transcripts.get_mut(&recruit).unwrap().todos = long_plan();
+
+    for working in [false, true] {
+        if working {
+            app.chat_runs.insert(chat.clone(), ChatRun::held(app.now));
+            app.chat_runs.insert(recruit.clone(), ChatRun::held(app.now));
+        }
+
+        for (id, padding, sizes) in [
+            (&chat, Vec2::new(10.0, 6.0), [CHAT_LIVE_MIN, Vec2::new(300.0, 300.0), Vec2::new(300.0, 360.0), Vec2::new(420.0, 620.0)]),
+            (&recruit, Vec2::new(10.0, 8.0), [RECRUIT_LIVE_MIN, Vec2::new(340.0, 220.0), Vec2::new(300.0, 300.0), Vec2::new(430.0, 620.0)]),
+        ] {
+            for size in sizes {
+                resize(&mut app, id, size);
+                let words = cards(&mut app, &ctx);
+                let (pinned, inner) = pinned_in(&app, &ctx, id, padding);
+
+                assert!((pinned.bottom() - inner.bottom()).abs() < 0.5, "{working} {size:?}: pinned whole in the card ({pinned:?} in {inner:?})");
+
+                // a card too small for its work band and its box alone gives the plan none of what is left: as tall
+                // pinned as with no plan at all
+                if pinned.top() - inner.top() < A_FEW_LINES {
+                    let plan = std::mem::take(&mut app.transcripts.get_mut(id).unwrap().todos);
+
+                    cards(&mut app, &ctx);
+                    let (bare, _) = pinned_in(&app, &ctx, id, padding);
+
+                    assert!((bare.height() - pinned.height()).abs() < 0.5, "{working} {size:?}: room above ({pinned:?} in {inner:?}, {bare:?} with no plan)");
+                    app.transcripts.get_mut(id).unwrap().todos = plan;
+                }
+
+                if size.y >= 600.0 {
+                    let all = words.join(" ");
+
+                    assert!(["Etapas", "3/12", "etapa 2", "etapa 3", "etapa 7"].iter().all(|text| words.iter().any(|word| word == text)), "{all}");
+                    assert!(!all.contains("etapa 8"), "six steps at most: {all}");
+                }
+            }
+        }
+    }
+}
+
 /// A recruit's report, as the user saw it with its marks painted: a list with bold, code and italics.
 const REPORT: &str = "Feito.\n\n- **O que aconteceu:** o clique na caixa *Buscar* não chegou\n- **O que fiz:** rodei `--fechar` e abri de novo";
 /// A command longer than its row.
