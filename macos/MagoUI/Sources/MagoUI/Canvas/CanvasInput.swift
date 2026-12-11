@@ -41,6 +41,8 @@ final class CanvasInputView: NSView {
     /// The enlarged tree's frame (the canvas's points): the pinch and Cmd + wheel over it zoom it, not the canvas, even
     /// over its own view (canvas/wheel.rs).
     static var liftedTree: CGRect?
+    /// The wheel's gesture, shared by every piece: a swipe's momentum goes on where the swipe began.
+    private static var wheel = CanvasWheel()
     private var monitor: Any?
     var onEvent: ((CanvasInputEvent) -> Void)?
     var onWheel: ((CGFloat) -> Bool)?
@@ -130,7 +132,7 @@ final class CanvasInputView: NSView {
         if !panning { pointer("move", event) }
     }
 
-    // the middle button pans, as egui's canvas
+    // the middle button pans, as egui's canvas; turned while pressed, the wheel zooms (scrollWheel)
     override func otherMouseDown(with event: NSEvent) { startPan(event) }
     override func otherMouseDragged(with event: NSEvent) { if panning { pan(event) } }
     override func otherMouseUp(with event: NSEvent) { if panning { endPan() } }
@@ -138,12 +140,17 @@ final class CanvasInputView: NSView {
     override func scrollWheel(with event: NSEvent) {
         // a mouse wheel's notch is a line: about 10 points
         let scale: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 10
-        if !event.modifierFlags.contains(.command), let onWheel, onWheel(event.scrollingDeltaY * scale) { return }
-        if event.modifierFlags.contains(.command) {
+        // Cmd, or the wheel turned while pressed (the middle button, bit 2)
+        let zoomKey = event.modifierFlags.contains(.command) || NSEvent.pressedMouseButtons & (1 << 2) != 0
+        switch Self.wheel.action(phase: event.phase, momentum: event.momentumPhase, zoomKey: zoomKey) {
+        case .zoom:
             // ponytail: an exponential step per point of scroll; egui's canvas adds Prefs.zoom_step per notch
             onEvent?(.zoom(factor: exp(event.scrollingDeltaY * scale * 0.01), at: at(event)))
-        } else {
+        case .pan:
+            if let onWheel, onWheel(event.scrollingDeltaY * scale) { return }
             onEvent?(.pan(dx: event.scrollingDeltaX * scale, dy: event.scrollingDeltaY * scale))
+        case .drop:
+            break
         }
     }
 

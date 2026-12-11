@@ -131,6 +131,86 @@ fn ctrl_wheel_and_the_pinch_zoom_the_canvas_over_a_window_whoever_has_the_keys()
     assert!(app.zoom > zoom + 0.05, "the pinch zoomed it in: {zoom} → {}", app.zoom);
 }
 
+/// A trackpad's wheel event (or its momentum, after the fingers leave) with `phase`.
+fn swipe(phase: egui::TouchPhase, source: egui::MouseWheelSource, delta: Vec2, modifiers: Modifiers) -> egui::Event {
+    egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, delta, phase, source, modifiers }
+}
+
+#[test]
+fn the_momentum_after_a_cmd_scroll_zoom_does_not_pan_the_canvas() {
+    use egui::{MouseWheelSource::*, TouchPhase::*};
+
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+    let at = Pos2::new(300.0, 250.0);
+    let mut time = 1.0;
+    let mut step = |app: &mut DrawingApp, events: Vec<egui::Event>| {
+        wheel_frame(app, &ctx, time, at, events);
+        time += 1.0 / 60.0;
+    };
+
+    step(&mut app, vec![]);
+    // Cmd + two fingers up on the trackpad: it zooms about the pointer
+    step(&mut app, vec![egui::Event::ModifiersChanged(Modifiers::COMMAND), swipe(Start, Trackpad, Vec2::ZERO, Modifiers::COMMAND)]);
+
+    for _ in 0..6 {
+        step(&mut app, vec![swipe(Move, Trackpad, Vec2::new(0.0, -12.0), Modifiers::COMMAND)]);
+    }
+
+    step(&mut app, vec![swipe(End, Trackpad, Vec2::ZERO, Modifiers::COMMAND)]);
+    assert!(app.zoom < 0.95, "Cmd + scroll zoomed: {}", app.zoom);
+    let (zoom, under) = (app.zoom, app.to_world(at));
+
+    // Cmd let go as the fingers leave; macOS keeps sending the swipe's momentum, without Cmd
+    step(&mut app, vec![egui::Event::ModifiersChanged(Modifiers::NONE), swipe(Start, Momentum, Vec2::ZERO, Modifiers::NONE)]);
+
+    for _ in 0..20 {
+        step(&mut app, vec![swipe(Move, Momentum, Vec2::new(0.0, -8.0), Modifiers::NONE)]);
+    }
+
+    step(&mut app, vec![swipe(End, Momentum, Vec2::ZERO, Modifiers::NONE)]);
+    assert_eq!(app.zoom, zoom);
+    assert!((app.to_world(at) - under).length() < 0.5, "the canvas stayed under the pointer: {under:?} → {:?}", app.to_world(at));
+    // a new swipe (not momentum) pans again
+    step(&mut app, vec![swipe(Start, Trackpad, Vec2::ZERO, Modifiers::NONE)]);
+    step(&mut app, vec![swipe(Move, Trackpad, Vec2::new(0.0, -20.0), Modifiers::NONE)]);
+    assert!((app.to_world(at) - under).length() > 5.0, "a swipe after it pans");
+}
+
+#[test]
+fn the_wheel_turned_with_its_button_held_zooms_about_the_pointer_and_dragging_it_still_pans() {
+    let ctx = Context::default();
+    let mut app = DrawingApp::default();
+    let at = Pos2::new(300.0, 250.0);
+    let middle = |pos, pressed| egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: Modifiers::NONE };
+    let mut time = 1.0;
+
+    // Trackpad (the default): the wheel alone pans
+    pause(&mut app, &ctx, &mut time, at, 0.1);
+    let start = app.pan;
+
+    notch(&mut app, &ctx, &mut time, at, Modifiers::NONE);
+    assert_eq!(app.zoom, 1.0);
+    assert!(app.pan.y < start.y - 30.0, "the wheel panned");
+    pause(&mut app, &ctx, &mut time, at, 0.6);
+    // the wheel pressed and turned: a zoom about the pointer, no pan
+    wheel_frame(&mut app, &ctx, time, at, vec![middle(at, true)]);
+    time += 1.0 / 60.0;
+    let under = app.to_world(at);
+
+    notch(&mut app, &ctx, &mut time, at, Modifiers::NONE);
+    assert!(app.zoom < 0.95, "it zoomed out: {}", app.zoom);
+    assert!((app.to_world(at) - under).length() < 0.5, "about the pointer: {under:?} → {:?}", app.to_world(at));
+    // dragged while pressed: still a pan
+    let pan = app.pan;
+
+    let to = at + Vec2::new(40.0, 30.0);
+
+    wheel_frame(&mut app, &ctx, time, to, vec![]);
+    wheel_frame(&mut app, &ctx, time + 0.02, to, vec![middle(to, false)]);
+    assert_eq!(app.pan, pan + Vec2::new(40.0, 30.0), "the drag panned");
+}
+
 #[test]
 fn the_zoom_keys_reach_the_canvas_from_a_tree_or_a_field_and_an_enlarged_tree_zooms_itself() {
     let ctx = Context::default();

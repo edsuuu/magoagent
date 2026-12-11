@@ -78,6 +78,22 @@ public final class MagoStore {
                 mouse(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part), after: Double(index) * 0.016)
             }
             mouse(.leftMouseUp, to, after: Double(moves + 1) * 0.016)
+        case "scroll":
+            // a trackpad's swipe step of dy points over (x, y): `cmd` with Cmd held, `embalo` as the momentum macOS sends
+            // after the fingers leave, `inicio` and `fim` the swipe's (or the momentum's) first and last. A wheel event made
+            // here has no window: its location in the window is the one given for the screen (top-left origin on the CGEvent's side)
+            let at = point(number(1), number(2))
+            guard let wheel = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 1, wheel1: Int32(number(3)), wheel2: 0, wheel3: 0) else { return }
+            wheel.location = CGPoint(x: at.x, y: (NSScreen.screens.first?.frame.height ?? 0) - at.y)
+            wheel.flags = words.contains("cmd") ? .maskCommand : []
+            wheel.setIntegerValueField(.scrollWheelEventIsContinuous, value: 1)
+            // CGScrollPhase: began 1, changed 2, ended 4; CGMomentumScrollPhase: begin 1, continuous 2, end 3
+            let momentum = words.contains("embalo")
+            let phase: Int64 = words.contains("inicio") ? 1 : words.contains("fim") ? (momentum ? 3 : 4) : 2
+            wheel.setIntegerValueField(momentum ? .scrollWheelEventMomentumPhase : .scrollWheelEventScrollPhase, value: phase)
+            guard let event = NSEvent(cgEvent: wheel) else { return }
+            // AppKit hands a momentum only to the view a real swipe began on: a made-up one goes straight to the canvas
+            if momentum, let canvas = CanvasInputView.base { canvas.scrollWheel(with: event) } else { window.sendEvent(event) }
         case "type":
             window.firstResponder?.insertText(words.dropFirst().joined(separator: " "))
         case "key":
