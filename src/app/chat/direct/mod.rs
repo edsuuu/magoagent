@@ -297,11 +297,18 @@ pub(crate) fn codex_event(transcript: &mut Transcript, event: &Value, now: f64) 
 
 impl DrawingApp {
     /// The quick starts that run an agent found on this machine (a shell isn't one), looked up
-    /// again every 10 s: one installed meanwhile shows up.
+    /// again every 10 s: one installed meanwhile shows up. Every 2 s while the setup waits for one (ui/setup.rs).
     pub(crate) fn installed_agents(&mut self) -> Vec<Preset> {
-        if self.chat_installed.as_ref().is_none_or(|(at, _)| self.now - at > 10.0) {
+        use crate::app::ui::setup::{SETUP_AGENTS, SETUP_LOOK, no_agents};
+        let every = if self.setup.open || self.setup.watch.is_some() { SETUP_LOOK } else { 10.0 };
+
+        if self.chat_installed.as_ref().is_none_or(|(at, _)| self.now - at > every) {
             // on Windows, also the ones inside WSL (system/wsl.rs)
-            let found = |p: &Preset| p.command.split_whitespace().next().is_some_and(|program| agent_cli(program).is_some());
+            let none = no_agents();
+            let found = |p: &Preset| !none && p.command.split_whitespace().next().is_some_and(|program| agent_cli(program).is_some());
+
+            // the setup's rows: the agent itself, with a quick start or not
+            self.setup.found = SETUP_AGENTS.iter().map(|(agent, ..)| *agent).filter(|agent| !none && agent_cli(agent).is_some()).collect();
 
             self.chat_installed = Some((self.now, self.prefs.presets.iter().filter(|p| found(p)).cloned().collect()));
         }
@@ -387,8 +394,8 @@ impl DrawingApp {
         })
     }
 
-    /// A new chat right away, as Ajustes presets it (no form); false when no agent is installed,
-    /// said out loud unless `quiet`.
+    /// A new chat right away, as Ajustes presets it (no form); false when no agent is installed:
+    /// the setup opens then (ui/setup.rs), unless `quiet`.
     pub(crate) fn start_chat(&mut self, quiet: bool) -> bool {
         self.start_chat_as(quiet, false)
     }
@@ -403,7 +410,7 @@ impl DrawingApp {
 
         if installed.is_empty() {
             if !quiet {
-                self.toast("Nenhum agente instalado: instale o claude ou o codex e volte aqui.");
+                self.open_setup();
             }
 
             return false;

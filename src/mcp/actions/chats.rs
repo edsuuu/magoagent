@@ -174,7 +174,7 @@ impl DrawingApp {
         let installed = self.installed_agents();
 
         if installed.is_empty() {
-            return Err("Nenhum agente instalado (claude ou codex).".into());
+            return Err("Nenhum agente instalado (claude ou codex): agent_setup mostra como instalar.".into());
         }
 
         let mut form = crate::app::chat::direct::NewChat::from_prefs(&self.prefs, &installed);

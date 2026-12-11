@@ -627,6 +627,15 @@ Troca o provedor de um chat antes da primeira mensagem: `agent` claude ou codex.
 | `chat` | string | o nome do chat (ou parte dele), como chat_list mostra; vazio: o chat aberto |
 | `agent` (obrigatório) | string: `claude`, `codex` |  |
 
+### `agent_setup`
+
+Configurar um agente (o que o app mostra quando não há claude nem codex instalado): `action` status (o padrão) diz quais estão instalados e o comando oficial que instala cada um neste sistema; open abre o diálogo na tela; install abre um terminal no canvas com o comando de instalação de `agent` DIGITADO, sem rodar: só a pessoa o roda, apertando Enter nele depois de conferir (o app nunca roda um instalador sozinho, e você também não deve mandar o Enter); login faz o mesmo com o comando de login de um agente já instalado (claude, codex login). Achado o primeiro agente com o diálogo aberto, ele fecha e o chat abre; com o diálogo fechado, o app só avisa. Pedir de novo o mesmo comando mostra o terminal que já existe.
+
+| Parâmetro | Tipo | O que é |
+|---|---|---|
+| `action` | string: `status`, `open`, `install`, `login` |  |
+| `agent` | string: `claude`, `codex` | install e login: qual agente |
+
 ### `chat_command`
 
 Roda um comando com barra do chat, como se a pessoa o digitasse na caixa: login (abre o navegador; console ou sso depois), logout, status, mcp, doctor, update, clear (conversa nova no mesmo chat; a anterior fica na lista Conversas, com o título dela, para ler e continuar), model e effort (com o nome ou nível), help, btw <pergunta> (pergunta à parte ao Claude Code, mesmo trabalhando, sem entrar na conversa), usage (o consumo do plano: 5 horas e 7 dias), context (abre o painel Contexto). A saída aparece no chat, sem ir ao modelo. Outros /comandos (compact, os de .claude/commands) são mensagens ao agente: use chat_send.
