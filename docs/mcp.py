@@ -38,7 +38,7 @@ GROUPS = [
     ("Agentes, terminais e a Luna", ("list_agents", "ask_agent", "recruit_agent", "create_terminal", "connect", "disconnect", "connection_history", "read_terminal",
                                       "terminal_find", "terminal_look", "terminal_menu", "terminal_processes", "terminal_restart", "notify",
                                       "ask_person", "remember", "review", "demands", "outside_message", "timeline", "tasks", "skills", "maestro_comment", "avatar",
-                                      "avatar_follow", "flow", "usage", "usage_refresh", "memory")),
+                                      "avatar_follow", "flow", "usage", "usage_refresh", "memory", "performance")),
     ("Chats", ("chat_new", "chat_open", "chats_view", "chat_send", "chat_queue", "chat_list", "chat_search", "chat_rename", "chat_provider", "agent_setup", "chat_command", "chat_context",
                "chat_decide", "chat_node", "mini_chat")),
     ("Árvore de Arquivos e editor", ("file_tree", "ide_open", "ide_search", "ide_folder", "open_path", "file_link", "open_default", "set_folder")),

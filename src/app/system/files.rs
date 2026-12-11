@@ -386,6 +386,8 @@ impl DrawingApp {
             return;
         };
 
+        // each call is a look at the file's stamp (the file is read only when it changed): Desempenho counts them
+        self.panes.performance.meter.reads += 1;
         let stamp = modified(&path);
 
         if stamp == self.synced_stamp {

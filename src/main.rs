@@ -128,7 +128,7 @@ fn main() -> eframe::Result {
         .with_title(title.clone())
         .with_app_id(app_id)
         .with_inner_size([1440.0, 920.0])
-        .with_min_inner_size([920.0, 640.0])
+        .with_min_inner_size([960.0, 640.0])
         .with_icon(eframe::icon_data::from_png_bytes(app_icon()).expect("the app's icon is a png"));
 
     // a scripted run (screen tests) opens without taking the keyboard from the person's app

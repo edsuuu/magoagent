@@ -128,7 +128,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
 
     // its tasks, its questions and the shared notes are no part of the drawing, and its pages stay loaded off view
     // (`away_portals`): they go on with the workspace off screen
-    let apart = cmd == "act" && matches!(request["action"].as_str(), Some("tasks" | "doubts" | "memory" | "binder"))
+    let apart = cmd == "act" && matches!(request["action"].as_str(), Some("tasks" | "doubts" | "memory" | "performance" | "binder"))
         || (cmd.starts_with("portal_") && cmd != "portal_create")
         || cmd == "vault_fill";
 
@@ -492,7 +492,7 @@ pub(crate) fn handle(request: &Value, shared: &Mutex<Shared>, sender: &mpsc::Sen
             // binder: a recruit writes what it learned there, in the files the Maestro reads): what
             // changes the whole app, or acts on a name anywhere on the canvas, is for a Maestro or a chat
             if chat.is_none() && nodes.iter().any(|n| n.id == from && !n.maestro) {
-                if !matches!(action, "file_tree" | "tasks" | "doubts" | "memory" | "binder") {
+                if !matches!(action, "file_tree" | "tasks" | "doubts" | "memory" | "performance" | "binder") {
                     return Err("Só um terminal da Luna (ou um chat) pode usar essa ação; um terminal comum só mexe nas árvores ligadas a ele.".into());
                 }
 

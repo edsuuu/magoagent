@@ -104,6 +104,11 @@ impl DrawingApp {
             return Some(self.memory_job());
         }
 
+        // two readings of the processes, half a second apart
+        if action == "performance" {
+            return Some(self.performance_job(true));
+        }
+
         // the agent's CLI takes seconds (system/mcp_register.rs)
         if action == "set_setting" && text("name") == "register_mcp" {
             let agent = text("value");

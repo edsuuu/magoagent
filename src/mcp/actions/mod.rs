@@ -54,6 +54,8 @@ impl DrawingApp {
             }
             // the bridge's ask goes by `memory_job` (act_later), off the interface's thread
             "memory" => self.memory_job()(),
+            // here it is the frame that waits (a note's button): one reading, with no CPU, and no half second of sleep
+            "performance" => self.performance_job(false)(),
             "ide_folder" => self.act_ide_folder(&text("path")),
             "open_default" => self.act_open_default(&text("path")),
             "canvas_drop" => {
