@@ -184,7 +184,7 @@ A janela é um viewport do eframe criado por `show_viewport_immediate` (`src/app
    (`SNAP` 60, `window.rs:9`) vale por tela. Se a tela some, `keep_on_screen` traz a ilha de volta.
 7. **Mudança de tela/resolução:** escute `NSApplicationDidChangeScreenParametersNotification` e zere `island.anchor`
    (`window.rs:63-65`) para recalcular.
-8. **Retina:** `native_pixels_per_point` do egui já é o `backingScaleFactor`; `eye_target` (`cursor.rs:17-20`) espera o
+8. **Retina:** `native_pixels_per_point` do egui já é o `backingScaleFactor`; `takes_click` (`cursor.rs`) espera o
    cursor em pixels e divide pela escala: com `NSEvent.mouseLocation` (pontos) multiplique antes de entregar.
 
 ## 6. Vidro nativo

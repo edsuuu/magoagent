@@ -55,8 +55,6 @@ pub(super) struct View {
     pub(super) celebrating: bool,
     /// An agent finished since the island was last open: Luna wears a check (`done.rs`).
     pub(super) finished: bool,
-    /// Where the wizard's eyes look, in the window's coordinates: the cursor when it is near (`cursor.rs`).
-    pub(super) pointer: Option<Pos2>,
     pub(super) sound_on: bool,
     pub(super) volume: f32,
     pub(super) close_after: u8,
@@ -287,7 +285,6 @@ impl DrawingApp {
             voice_note: self.voice.status.clone(),
             celebrating: time < island.celebrate_until,
             finished: island.finished,
-            pointer: island.pointer,
             sound_on: self.prefs.island_sound,
             volume: self.prefs.island_volume,
             close_after: self.prefs.island_close_after,
@@ -413,13 +410,9 @@ impl DrawingApp {
             // she dances only to a song heard here; not heard (or paused), she is awake and can be poked, with her own faces
             // dancing she can still be poked dizzy: the pokes go to her own motion, and dizzy she stops dancing until it
             // passes (`Luna`)
-            let luna = self.island_luna(calm).with(wanted.state, view.pointer, true);
-            let pointer = view.pointer.or_else(|| painter.ctx().pointer_latest_pos());
+            let luna = self.island_luna(calm).with(wanted.state);
 
-            if luna.dances(time) && pointer.is_some_and(|at| at.distance(center) < size * 0.45) && painter.ctx().input(|input| input.pointer.primary_pressed())
-            {
-                mago_poke("island-main", time);
-            }
+            poke(&painter, "island-main", center, size, time);
 
             super::replay::live(&painter, time, move |painter, time| luna.paint(painter, center, size, time));
 
@@ -432,8 +425,8 @@ impl DrawingApp {
         out
     }
 
-    /// The closed notch: only the wizard's face, in the middle, its eyes on the cursor, and around by itself while the
-    /// cursor is not known. The compact island: the wizard at the left, its eyes on the cursor, and a mini one per
+    /// The closed notch: only the wizard's face, in the middle, looking around by itself. The compact island: the
+    /// wizard at the left and a mini one per
     /// agent in a grid at the right (`mini_cells`), in its colour, with a badge on the ones that wait. While a song
     /// plays, Spotify's pill gives its place to the song's cover and to the sound's bars (`pill.rs`).
     fn island_small(&self, ui: &mut egui::Ui, rect: Rect, view: &View, compact: bool, time: f64, out: &mut Out) {
@@ -458,9 +451,14 @@ impl DrawingApp {
             };
 
             // while the music plays and no agent wants the person, she dances to it
-            let luna = self.island_luna(dances_through(state)).with(state, view.pointer, false);
+            let luna = self.island_luna(dances_through(state)).with(state);
             // the notch is 24 tall: she keeps 3 above and below
             const LUNA: f32 = 18.0;
+
+            // dancing, a press on the notch only opens it
+            if !luna.dances(time) {
+                poke(ui.painter(), "island-main", center, LUNA, time);
+            }
 
             super::replay::live(ui.painter(), time, move |painter, time| luna.paint(painter, center, LUNA, time));
 
@@ -1176,13 +1174,24 @@ pub(super) fn corners(round: u8, dock: super::window::Dock) -> egui::CornerRadiu
     egui::CornerRadius { nw: corner(top || left), ne: corner(top || right), sw: corner(bottom || left), se: corner(bottom || right) }
 }
 
-/// The wizard looking at `pointer`, or the window's own pointer when there is none.
-pub(super) fn mago(painter: &Painter, pointer: Option<Pos2>, id: &str, center: Pos2, size: f32, state: MagoState, time: f64) {
+/// A press on the wizard under `id` pokes it. Its eyes look around by themselves, so the pointer is asked here and
+/// not given to its painting (which would turn them to it).
+pub(super) fn poke(painter: &Painter, id: &str, center: Pos2, size: f32, time: f64) {
+    let on_it = painter.ctx().pointer_latest_pos().is_some_and(|at| at.distance(center) < size * 0.45);
+
+    if on_it && painter.ctx().input(|input| input.pointer.primary_pressed()) {
+        mago_poke(id, time);
+    }
+}
+
+/// The wizard looking around by itself; a press on it pokes it.
+pub(super) fn mago(painter: &Painter, id: &str, center: Pos2, size: f32, state: MagoState, time: f64) {
     if size < 1.0 {
         return;
     }
 
-    paint_mago_toward(painter, id, center, size, state, time, pointer.or_else(|| painter.ctx().pointer_latest_pos()));
+    poke(painter, id, center, size, time);
+    paint_mago_toward(painter, id, center, size, state, time, None);
 }
 
 /// The colour a card washes over its bottom with, by state: amber for a permission, green for
@@ -1220,4 +1229,30 @@ pub(crate) fn wash_reach(card: Rect) -> Vec2 {
 /// stops her; an agent at work or done does not.
 pub(crate) fn dances_through(state: MagoState) -> bool {
     matches!(state, MagoState::Idle | MagoState::Sleeping | MagoState::Working | MagoState::Done)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_press_on_the_wizard_pokes_it_and_its_eyes_stay_off_the_pointer() {
+        use crate::app::mascot::mago::mago_gaze;
+        let ctx = Context::default();
+        let center = Pos2::new(100.0, 100.0);
+
+        let press = |at: Pos2, time: f64| {
+            let down = egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed: true, modifiers: Default::default() };
+            let raw = egui::RawInput { time: Some(time), events: vec![egui::Event::PointerMoved(at), down], ..Default::default() };
+            let _ = ctx.run_ui(raw, |ui| mago(ui.painter(), "island-poke-test", center, 40.0, MagoState::Idle, time));
+
+            mago_pokes("island-poke-test", time).0
+        };
+
+        assert_eq!(press(Pos2::new(300.0, 100.0), 1.0), 0, "a press beside it");
+        let gaze = mago_gaze("island-poke-test").unwrap();
+
+        assert!(gaze.x.abs() <= 0.5 && gaze.y.abs() <= 0.2, "the pointer far to the right is not looked at: {gaze:?}");
+        assert_eq!(press(center + Vec2::new(5.0, 0.0), 1.1), 1, "a press on it");
+    }
 }

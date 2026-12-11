@@ -2,8 +2,10 @@
 //! preferences and merge on disk.
 
 use crate::prelude::*;
+mod history;
 mod interop;
 mod prefs;
+pub(crate) use history::*;
 pub(crate) use interop::*;
 pub(crate) use prefs::{prefs_written, write_prefs};
 
@@ -425,7 +427,7 @@ fn write_note_files(path: &std::path::Path, scene: &Scene) {
 }
 
 /// A note's `.md` edited after the scene was written (outside the app) wins over the scene's text.
-fn adopt_note_files(path: &std::path::Path, scene: &mut Scene, scene_stamp: Option<SystemTime>) {
+pub(super) fn adopt_note_files(path: &std::path::Path, scene: &mut Scene, scene_stamp: Option<SystemTime>) {
     for (note, label) in note_labels(scene) {
         let file = note_file(path, &scene.elements[note]);
         let (Some(newer), Ok(text)) = (modified(&file).zip(scene_stamp).map(|(m, s)| m > s), fs::read_to_string(&file)) else { continue };
@@ -464,14 +466,39 @@ pub(crate) fn write_atomic(path: &std::path::Path, bytes: impl AsRef<[u8]>) -> s
         std::io::Write::write_all(&mut file, bytes.as_ref())?;
         // without it a power cut can leave the renamed file empty
         file.sync_all()?;
-        fs::rename(&tmp, path)
+        rename_over(&tmp, path)
     })();
 
     if written.is_err() {
         let _ = fs::remove_file(&tmp);
     }
 
+    // the rename itself lives in the folder: without this a power cut can bring the old file back
+    if cfg!(unix)
+        && written.is_ok()
+        && let Some(dir) = path.parent()
+    {
+        let _ = fs::File::open(dir).and_then(|dir| dir.sync_all());
+    }
+
     written
+}
+
+/// The rename of `write_atomic`. On Windows an antivirus or the indexer holding the target open refuses it for a
+/// moment (access denied, or error 32, a sharing violation): tried again a few times (about half a second in all) before giving up.
+fn rename_over(tmp: &std::path::Path, path: &std::path::Path) -> std::io::Result<()> {
+    if cfg!(windows) {
+        for wait in [10, 30, 100, 300] {
+            match fs::rename(tmp, path) {
+                Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied || error.raw_os_error() == Some(32) => {
+                    std::thread::sleep(std::time::Duration::from_millis(wait))
+                }
+                done => return done,
+            }
+        }
+    }
+
+    fs::rename(tmp, path)
 }
 
 pub(crate) fn write_scene_file(path: &std::path::Path, scene: &Scene) -> std::io::Result<Option<SystemTime>> {
@@ -479,9 +506,31 @@ pub(crate) fn write_scene_file(path: &std::path::Path, scene: &Scene) -> std::io
         fs::create_dir_all(dir)?;
     }
 
+    let before = modified(path);
+
     // the notes' files first: the scene is then never older than them, so a newer one was edited outside
     write_note_files(path, scene);
     write_atomic(path, serde_json::to_string(scene).map_err(std::io::Error::other)?)?;
+
+    // two writes inside one tick of the file system's clock would carry the same stamp, and whoever knows the first
+    // would take the second for it: the stamp moves forward (a millisecond; two seconds where it is that coarse)
+    // ponytail: never past 3 s ahead of the clock (a stamp far in the future breaks `adopt_note_files` and file
+    // syncers), so on a disk with a 2 s stamp a second write inside the same tick keeps the stamp of the first;
+    // upgrade: wait for the tick on the writer's thread, or compare the content's hash beside the stamp
+    if let Some(before) = before {
+        let limit = SystemTime::now() + std::time::Duration::from_secs(3);
+
+        for step in [1, 2000] {
+            let forward = before + std::time::Duration::from_millis(step);
+
+            if modified(path).is_none_or(|stamp| stamp > before) || forward > limit {
+                break;
+            }
+
+            let _ = fs::File::options().write(true).open(path).and_then(|file| file.set_modified(forward));
+        }
+    }
+
     Ok(modified(path))
 }
 

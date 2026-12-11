@@ -6,7 +6,7 @@ use super::*;
 
 /// An app with the spaces "INV-163" and "INV-184" (each on a folder of its own), the second on screen: (app, the data
 /// folder, the first space's folder).
-fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
+pub(super) fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
     let (mut app, dir) = app_in_folder(name);
     let folders = [dir.join("hdtb-main"), dir.join("outro")];
 
@@ -19,7 +19,7 @@ fn two_spaces(name: &str) -> (DrawingApp, PathBuf, String) {
 }
 
 /// A terminal named `name` on the canvas shown, with a shell that failed to start (none runs in a test): its id.
-fn terminal(app: &mut DrawingApp, name: &str) -> String {
+pub(super) fn terminal(app: &mut DrawingApp, name: &str) -> String {
     let mut element = app.new_element(ElementKind::Rectangle { x: 0.0, y: 0.0, width: 400.0, height: 300.0 });
 
     element.terminal = Some(TerminalSpec { name: name.into(), ..Default::default() });

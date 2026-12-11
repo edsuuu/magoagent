@@ -131,8 +131,9 @@ impl Element {
             Some(TERMINAL_MIN)
         } else if self.portal.is_some() {
             Some(PORTAL_MIN)
-        } else if self.filetree.is_some() {
-            Some(FILETREE_MIN)
+        } else if let Some(tree) = &self.filetree {
+            // with the editor shown, room for the tree and the pane
+            Some(if tree.editor { Vec2::new(crate::app::filetree::pane::SPLIT_MIN, FILETREE_MIN.y) } else { FILETREE_MIN })
         } else if let Some(chat) = &self.chat {
             Some(if chat.folded.is_some() { Vec2::new(CHAT_NODE_MIN.x, crate::app::chat::recruit_card::FOLDED_HEIGHT) } else { CHAT_NODE_MIN })
         } else {
