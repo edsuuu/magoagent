@@ -3,6 +3,9 @@
 //! exe fora da pasta instalada (`magoagent atualizar ...`, `cli`), que espera o app sair, encerra o que
 //! sobrou da pasta instalada, roda o MSI, confere o resultado e reabre o app (sempre: na versão nova, ou
 //! na que estava se o MSI falhou). O resultado vai num arquivo que o app lê ao abrir (`result_message`).
+//! Escolher uma versão mais antiga (versions.rs) passa por aqui também: o MSI antigo recusa instalar por cima de um mais
+//! novo, então o atualizador desinstala o instalado antes (a pasta data fica: a desinstalação só tira os arquivos que o
+//! MSI pôs) e, se o antigo falhar, reinstala a versão que estava pelo MSI dela, baixado junto.
 
 use crate::prelude::*;
 use std::path::Path;
@@ -134,12 +137,14 @@ pub(crate) fn copy_self() -> Result<PathBuf, String> {
     Ok(copy)
 }
 
-/// Starts the updater (the copy), detached, for `installer` and the app with `pid` in `install_dir`.
-pub(crate) fn launch(copy: &Path, installer: &Path, pid: u32, install_dir: &Path, version: &str) -> Result<(), String> {
+/// Starts the updater (the copy), detached, for `installer` and the app with `pid` in `install_dir`; `fallback`, going
+/// back to an older version, is the MSI of the one installed.
+pub(crate) fn launch(copy: &Path, installer: &Path, pid: u32, install_dir: &Path, version: &str, fallback: Option<&Path>) -> Result<(), String> {
     let result = result_path().ok_or("sem pasta de dados para o resultado")?;
     let mut command = crate::editor::command(copy);
 
     command.arg("atualizar").arg(installer).arg(pid.to_string()).arg(install_dir).arg(version).arg(result).current_dir(work_dir());
+    command.args(fallback);
 
     #[cfg(windows)]
     {
@@ -219,6 +224,100 @@ struct Real<'a> {
     install_dir: &'a Path,
     version: &'a str,
     log: PathBuf,
+    /// Going back to an older version: the MSI of the one installed.
+    fallback: Option<PathBuf>,
+}
+
+/// The installer's `UpgradeCode` (installer/magoagent.wxs), as Windows Installer writes it: every MagoAgent installed.
+#[cfg(any(windows, test))]
+const UPGRADE_CODE: &str = "{7FDFDA60-A14A-44BB-9F0D-609F4BA31AD3}";
+
+/// Whether installing `wanted` over the `installed` version goes back (the MSI would refuse it): the installed one is
+/// uninstalled first, which only happens with the MSI of the installed one at hand to put it back (`has_fallback`).
+pub(crate) fn uninstalls_first(installed: &str, wanted: &str, has_fallback: bool) -> Result<bool, String> {
+    if !super::updates::is_newer(installed, wanted) {
+        return Ok(false);
+    }
+
+    if has_fallback {
+        Ok(true)
+    } else {
+        Err(format!("a versão {installed} instalada é mais nova que a {wanted} e não há o instalador dela para desfazer; nada foi mudado."))
+    }
+}
+
+/// The product codes of every MagoAgent installed by an MSI.
+#[cfg(windows)]
+fn installed_products() -> Vec<String> {
+    use windows::Win32::System::ApplicationInstallationAndServicing::MsiEnumRelatedProductsW;
+
+    let upgrade = windows::core::HSTRING::from(UPGRADE_CODE);
+    let mut found = vec![];
+
+    for index in 0u32.. {
+        // a product code: 38 characters and the ending zero
+        let mut buffer = [0u16; 39];
+        // SAFETY: a zero-ended upgrade code that outlives the call and a buffer of the size the API asks for
+        let answer = unsafe { MsiEnumRelatedProductsW(windows::core::PCWSTR(upgrade.as_ptr()), None, index, windows::core::PWSTR(buffer.as_mut_ptr())) };
+
+        if answer != 0 {
+            break;
+        }
+
+        found.push(String::from_utf16_lossy(&buffer[..38]));
+    }
+
+    found
+}
+
+#[cfg(not(windows))]
+fn installed_products() -> Vec<String> {
+    vec![]
+}
+
+/// `msiexec` with `args`, its log beside the result's; what it answered.
+fn msiexec(args: &[&std::ffi::OsStr], log: &Path) -> Result<bool, String> {
+    let mut command = crate::editor::command("msiexec");
+
+    command.args(args).args(["/passive", "/norestart", "/L*v"]).arg(log);
+    let status = command.status().map_err(|error| format!("não foi possível abrir o instalador: {error}"))?;
+
+    msi_result(status.code().unwrap_or(-1))
+}
+
+impl Real<'_> {
+    fn installed(&self) -> String {
+        fs::read_to_string(self.install_dir.join("versao")).unwrap_or_default().trim().to_string()
+    }
+
+    /// `installer` installed, and the version it left in the folder is `version`.
+    fn install_checked(&self, installer: &Path, version: &str) -> Result<bool, String> {
+        let reboot = msiexec(&["/i".as_ref(), installer.as_os_str()], &self.log)?;
+        let installed = self.installed();
+
+        if installed != version {
+            return Err(format!("o instalador terminou, mas a versão instalada é a {installed:?} (esperava a {version})."));
+        }
+
+        Ok(reboot)
+    }
+
+    /// Every MagoAgent installed, uninstalled; the data folder stays (it holds files the MSI did not put there).
+    fn uninstall(&self) -> Result<(), String> {
+        let products = installed_products();
+
+        if products.is_empty() {
+            return Err("o MagoAgent instalado não foi achado pelo Windows Installer; nada foi mudado.".into());
+        }
+
+        let log = self.log.with_file_name("atualizacao-msi-desinstalar.log");
+
+        for product in &products {
+            msiexec(&["/x".as_ref(), product.as_ref()], &log).map_err(|why| format!("a versão instalada não foi desinstalada: {why}"))?;
+        }
+
+        Ok(())
+    }
 }
 
 impl Steps for Real<'_> {
@@ -248,18 +347,19 @@ impl Steps for Real<'_> {
     }
 
     fn install(&mut self) -> Result<bool, String> {
-        let mut command = crate::editor::command("msiexec");
+        let installed = self.installed();
 
-        command.arg("/i").arg(self.installer).args(["/passive", "/norestart", "/L*v"]).arg(&self.log);
-        let status = command.status().map_err(|error| format!("não foi possível abrir o instalador: {error}"))?;
-        let reboot = msi_result(status.code().unwrap_or(-1))?;
-        let installed = fs::read_to_string(self.install_dir.join("versao")).unwrap_or_default();
-
-        if installed.trim() != self.version {
-            return Err(format!("o instalador terminou, mas a versão instalada é a {:?} (esperava a {}).", installed.trim(), self.version));
+        if !uninstalls_first(&installed, self.version, self.fallback.is_some())? {
+            return self.install_checked(self.installer, self.version);
         }
 
-        Ok(reboot)
+        self.uninstall()?;
+        let fallback = self.fallback.clone().unwrap_or_default();
+
+        self.install_checked(self.installer, self.version).map_err(|why| match self.install_checked(&fallback, &installed) {
+            Ok(_) => format!("{why} A versão {installed} foi reinstalada."),
+            Err(again) => format!("{why} E a versão {installed} não pôde ser reinstalada ({again}); instale-a pela página das releases."),
+        })
     }
 
     fn reopen(&mut self) -> Result<(), String> {
@@ -276,9 +376,10 @@ impl Steps for Real<'_> {
     }
 }
 
-/// `magoagent atualizar <msi> <pid do app> <pasta instalada> <versão> <arquivo do resultado>`: returns the exit code.
+/// `magoagent atualizar <msi> <pid do app> <pasta instalada> <versão> <arquivo do resultado> [<msi da versão instalada>]`
+/// (the last one going back to an older version): returns the exit code.
 pub(crate) fn cli(args: &[String]) -> i32 {
-    let [installer, pid, install_dir, version, result] = args else { return 2 };
+    let [installer, pid, install_dir, version, result, rest @ ..] = args else { return 2 };
     // never inside the folder the installer is about to replace
     let _ = std::env::set_current_dir(work_dir());
     let (installer, install_dir, result) = (PathBuf::from(installer), PathBuf::from(install_dir), PathBuf::from(result));
@@ -289,6 +390,7 @@ pub(crate) fn cli(args: &[String]) -> i32 {
         install_dir: &install_dir,
         version,
         log: result.with_file_name("atualizacao-msi.log"),
+        fallback: rest.first().map(PathBuf::from),
     };
 
     let outcome = finish(&mut steps);
@@ -427,6 +529,18 @@ mod tests {
 
         assert!(failed.contains("não foi concluída") && failed.contains("o instalador falhou.") && failed.contains("voltou na versão 0.0.17"));
         assert_eq!(said(json!({ "x": 1 })), None);
+    }
+
+    #[test]
+    fn going_back_uninstalls_first_and_only_with_the_installed_versions_msi_at_hand() {
+        assert_eq!(uninstalls_first("0.0.42", "0.0.43", false), Ok(false), "an update goes over the installed one");
+        assert_eq!(uninstalls_first("", "0.0.43", false), Ok(false), "nothing installed");
+        assert_eq!(uninstalls_first("0.0.43", "0.0.42", true), Ok(true));
+        assert!(uninstalls_first("0.0.43", "0.0.42", false).unwrap_err().contains("nada foi mudado"));
+
+        assert!(
+            include_str!("../../../installer/magoagent.wxs").to_uppercase().contains(&format!("UPGRADECODE=\"{}\"", UPGRADE_CODE.trim_matches(['{', '}'])))
+        );
     }
 
     #[test]

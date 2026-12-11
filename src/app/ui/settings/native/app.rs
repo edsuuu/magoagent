@@ -200,6 +200,8 @@ impl DrawingApp {
             version.push(button_block("block", vec![button("update_install_now", "Atualizar e reiniciar", None), button("update_cancel", "Cancelar", None)]));
         }
 
+        self.settings_swift_versions(&mut version);
+
         let release = match state {
             UpdateState::Available(r) | UpdateState::UpToDate(r) | UpdateState::Downloading(r) | UpdateState::Started(r) => Some(r.clone()),
             _ => None,
@@ -250,6 +252,32 @@ impl DrawingApp {
         privacy.push(note("Tudo roda neste computador: o desenho, os chats e os dados do app ficam na pasta de Ajustes › Dados."));
         groups.push(group("PRIVACIDADE", privacy));
         groups
+    }
+
+    /// "Escolher versão", as the egui page has it (settings/about.rs).
+    fn settings_swift_versions(&self, version: &mut Vec<Item>) {
+        use crate::app::system::versions::{VersionsState, version_hint, version_warning, versions_hint};
+
+        let state = &self.updates.versions.state;
+        let buttons = if *state == VersionsState::Loading { vec![] } else { vec![button("versions_list", "Ver versões", None)] };
+
+        version.push(row("versions", "Escolher versão", &versions_hint(state), buttons));
+
+        let VersionsState::Listed(list) = state else { return };
+
+        for release in list {
+            let installed = release.version == env!("CARGO_PKG_VERSION");
+            let pick = if installed { vec![] } else { vec![button("version_pick", "Instalar", Some(&release.version))] };
+
+            version.push(row(&format!("version-{}", release.version), &format!("Versão {}", release.version), &version_hint(release), pick));
+        }
+
+        let Some(chosen) = &self.updates.versions.confirming else { return };
+
+        version.push(note(&version_warning(chosen)));
+        let go = button("version_go", &format!("Instalar a {chosen} e reiniciar"), Some(chosen));
+
+        version.push(button_block("block", vec![go, button("version_cancel", "Cancelar", None)]));
     }
 }
 

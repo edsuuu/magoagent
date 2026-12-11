@@ -222,3 +222,32 @@ fn closing_clears_the_questions_and_the_tab_moves() {
     app.native_settings_act("close", &json!({})).unwrap();
     assert!(!app.settings_open && !app.wipe_confirm);
 }
+
+#[test]
+fn sobre_lists_the_versions_with_the_installed_one_marked_and_warns_before_installing() {
+    use crate::app::system::updates::Release;
+    use crate::app::system::versions::VersionsState;
+
+    let mut app = app_on("Sobre");
+    let snapshot = |app: &DrawingApp| app.settings_snapshot(app.settings_tab);
+    let release = |version: &str| Release { version: version.into(), notes: String::new(), page: String::new(), installer: None, digest: None, size: None };
+    let current = env!("CARGO_PKG_VERSION");
+
+    assert!(values(&snapshot(&app)).iter().any(|(id, _)| *id == "versions"));
+    app.updates.versions.state = VersionsState::Listed(vec![release("99.0.0"), release(current), release("0.0.30")]);
+    let shown = snapshot(&app);
+    let rows: Vec<&Item> = shown.groups.iter().flat_map(|group| &group.items).filter(|item| item.id.starts_with("version-")).collect();
+    let ids: Vec<&str> = rows.iter().map(|item| item.id.as_str()).collect();
+
+    assert_eq!(ids, ["version-99.0.0", &format!("version-{current}"), "version-0.0.30"]);
+    assert!(rows[1].buttons.is_empty() && rows[1].hint == "A instalada", "the installed one is marked, with no button");
+    assert!(rows[0].buttons.iter().all(|button| button.id == "version_pick" && button.arg.as_deref() == Some("99.0.0")));
+    app.updates.versions.confirming = Some("0.0.30".into());
+    let shown = snapshot(&app);
+    let items: Vec<&Item> = shown.groups.iter().flat_map(|group| &group.items).collect();
+
+    assert!(items.iter().any(|item| item.kind == "note" && item.hint.contains("reabre na versão 0.0.30")));
+    assert!(items.iter().flat_map(|item| &item.buttons).any(|button| button.id == "version_go" && button.arg.as_deref() == Some("0.0.30")));
+    app.native_settings_act("press", &json!({ "id": "version_cancel" })).unwrap();
+    assert_eq!(app.updates.versions.confirming, None);
+}
