@@ -11,6 +11,8 @@ pub(crate) fn is_action(name: &str) -> bool {
 pub(crate) fn app_tools() -> Vec<Value> {
     let name = |what: &str| json!({ "type": "string", "description": what });
     let chat = name("o nome do chat (ou parte dele), como chat_list mostra; vazio: o chat aberto");
+    // the palette's commands, but the ones that wait for the person
+    let commands: Vec<&str> = crate::app::ui::palette::Command::ALL.into_iter().filter(|command| !command.asks()).map(|command| command.id()).collect();
 
     let mut tools = vec![
         json!({
@@ -238,8 +240,10 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "chat_list",
-            "description": "Os chats do MagoAgent: nome, agente, pasta, se está respondendo e qual está aberto.",
-            "inputSchema": { "type": "object", "properties": {} },
+            "description": "Os chats do MagoAgent: nome, agente, pasta, espaço, se está respondendo e qual está aberto. Com `space`, só os desse espaço (o histórico dele); chat_open reabre um.",
+            "inputSchema": { "type": "object", "properties": {
+                "space": { "type": "string", "description": "o nome do espaço (workspaces list); vazio: todos" },
+            } },
         }),
         json!({
             "name": "chat_new",
@@ -247,6 +251,14 @@ pub(crate) fn app_tools() -> Vec<Value> {
             "inputSchema": { "type": "object", "properties": {
                 "agent": { "type": "string", "enum": ["claude", "codex"] },
                 "folder": { "type": "string" },
+            } },
+        }),
+        json!({
+            "name": "agent_setup",
+            "description": "Configurar um agente (o que o app mostra quando não há claude nem codex instalado): `action` status (o padrão) diz quais estão instalados e o comando oficial que instala cada um neste sistema; open abre o diálogo na tela; install abre um terminal no canvas com o comando de instalação de `agent` DIGITADO, sem rodar: só a pessoa o roda, apertando Enter nele depois de conferir (o app nunca roda um instalador sozinho, e você também não deve mandar o Enter); login faz o mesmo com o comando de login de um agente já instalado (claude, codex login). Achado o primeiro agente com o diálogo aberto, ele fecha e o chat abre; com o diálogo fechado, o app só avisa. Pedir de novo o mesmo comando mostra o terminal que já existe.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["status", "open", "install", "login"] },
+                "agent": { "type": "string", "enum": ["claude", "codex"], "description": "install e login: qual agente" },
             } },
         }),
         json!({
@@ -418,6 +430,14 @@ pub(crate) fn app_tools() -> Vec<Value> {
             } },
         }),
         json!({
+            "name": "command",
+            "description": "Roda um comando da paleta de comandos (Ctrl+/), como a pessoa ao escolher a linha: dark_mode (alterna o tema), export (abre o diálogo Exportar imagem), undo, redo, zoom_in, zoom_out, zoom_reset (100%), zoom_fit (ver tudo), select_all, clear (limpa o canvas; dá para desfazer), tool_* (escolhe a ferramenta de desenho da pessoa), grid (liga ou desliga a grade), show_hints (as dicas), lock_all, unlock_all e new_chat. Os de elementos valem para os `elements`, que passam a ser a seleção da pessoa, ou sem eles para o que ela tem selecionado: zoom_selection (ver a seleção), duplicate, delete, ungroup, lock_selection (trava ou destrava), remove_connections (corta todas as cordas deles) e layer_front, layer_forward, layer_backward, layer_back (a ordem das camadas). Salvar, abrir, conectar, desconectar e agrupar ficam em save_file, open_file, connect, disconnect e canvas_group. No meio de um gesto da pessoa no canvas (arrastar, girar, redimensionar) o comando é recusado: tente de novo.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": commands },
+                "elements": { "type": "array", "items": { "type": "string" }, "description": "nos comandos de elementos: em quais ele vale (ids ou nomes de nós), que viram a seleção; vazio: o que está selecionado" },
+            }, "required": ["action"] },
+        }),
+        json!({
             "name": "history",
             "description": "Desfaz (undo) ou refaz (redo) a última mudança no canvas. `versions` lista o histórico do desenho em uso (as últimas 20 versões salvas, no máximo uma a cada 5 minutos, as de Ajustes › Dados) e `restore` troca o desenho pela versão `version` (o número que `versions` mostra); undo desfaz a restauração.",
             "inputSchema": { "type": "object", "properties": {
@@ -440,12 +460,13 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "panel",
-            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas, com o diff colorido, a busca por nome ou trecho de código e a revisão) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review worktrees.",
+            "description": "O painel à direita da janela (o botão na barra de título): changes (Alterações: os arquivos mudados nas pastas das Árvores do canvas ou de um projeto, com o diff colorido, a busca por nome ou trecho de código e a revisão; abre em tela cheia, por cima do canvas, com a lista de arquivos à esquerda e o diff à direita) ou note (Nota rápida: texto simples da pessoa; o texto em si fica na ferramenta quick_note), ao lado do canvas, ou doubts (Dúvidas: as perguntas dos agentes, também por cima do modo chat; as perguntas em si ficam na ferramenta doubts), ou commands (Comandos: os terminais que rodam comandos, como testes e servidores, fora do canvas; cada um abre como sanfona com a saída ao vivo; terminal_menu dock move um terminal entre o canvas e este painel). As tarefas dos agentes ficam na ferramenta tasks, sem painel. `open` true abre, false fecha, sem `open` alterna; sem `name` e sem `open` (ou false) fecha o que estiver aberto. `width` muda a largura do painel, como puxar a borda esquerda dele (0 volta à padrão, 340). `worktree` abre Alterações num worktree dos repositórios (o nome da pasta, o ramo ou o caminho; todos volta às Árvores do canvas); a lista está em changes_review projects. `fullscreen` true mostra Alterações em tela cheia (o padrão ao abrir) e false no painel lateral, como o botão Restaurar; fica salvo.",
             "inputSchema": { "type": "object", "properties": {
                 "name": { "type": "string", "enum": ["changes", "commands", "note", "doubts"] },
                 "open": { "type": "boolean" },
                 "width": { "type": "number", "description": "a largura do painel em pixels (de 300 até deixar 360 ao canvas); 0 volta à padrão" },
                 "worktree": name("Alterações: o worktree a mostrar (nome da pasta, ramo ou caminho); todos: as Árvores do canvas"),
+                "fullscreen": { "type": "boolean", "description": "Alterações: true em tela cheia, false no painel lateral" },
             } },
         }),
         json!({
@@ -458,16 +479,19 @@ pub(crate) fn app_tools() -> Vec<Value> {
         }),
         json!({
             "name": "changes_review",
-            "description": "A revisão do painel Alterações, como num pull request. worktrees lista os worktrees dos repositórios das Árvores do canvas (o principal e os dos agentes, em .magoagent/worktrees) com o ramo, o escolhido com *; com `worktree`, escolhe um (todos volta às Árvores). comment junta à revisão um comentário nas linhas `from` a `to` do arquivo alterado `path` (o caminho a partir da pasta, ou o fim dele), com o trecho do diff e o que está errado em `note`; list mostra os comentários numerados; remove tira o de número `index`; clear tira todos. send manda a revisão ao agente `agent` (nome ou id; vazio: o escolhido no painel ou o primeiro que trabalha na pasta) numa mensagem só: cada comentário com arquivo:linhas, o trecho e a nota, e a observação geral `note`; usa os comentários juntados ou, com `comments`, só esses (e os juntados ficam). pr pede ao agente uma análise de PR de todo o diff do worktree escolhido (ou das pastas das Árvores): bugs, riscos, testes faltando, por arquivo:linha. `worktree` em qualquer ação escolhe antes o worktree.",
+            "description": "A revisão do painel Alterações, como num pull request. projects (ou worktrees) lista os projetos: os checkouts dos repositórios das Árvores do canvas, das pastas dos agentes e das pastas recentes e favoritas (o principal e os worktrees dos agentes, em .magoagent/worktrees) com o ramo, o escolhido com *; com `project`, escolhe um (o nome da pasta, o ramo ou o caminho de qualquer pasta git; todos volta às Árvores). branches lista os ramos locais do projeto escolhido, com * no que serve de comparação; `base` em qualquer ação compara o projeto com esse ramo (tudo o que mudou desde que o projeto saiu dele, commitado ou não, como num pull request) e HEAD volta ao último commit (só o que não foi commitado). fullscreen mostra Alterações em tela cheia, a lista de arquivos à esquerda e o diff à direita (`on` false volta ao painel lateral; sem `on` alterna). comment junta à revisão um comentário nas linhas `from` a `to` do arquivo alterado `path` (o caminho a partir da pasta, ou o fim dele), com o trecho do diff e o que está errado em `note`; list mostra os comentários numerados; remove tira o de número `index`; clear tira todos. send manda a revisão ao agente `agent` (nome ou id; vazio: o escolhido no painel ou o primeiro que trabalha na pasta) numa mensagem só: cada comentário com arquivo:linhas, o trecho e a nota, e a observação geral `note`; usa os comentários juntados ou, com `comments`, só esses (e os juntados ficam). pr pede ao agente uma análise de PR de todo o diff do worktree escolhido (ou das pastas das Árvores): bugs, riscos, testes faltando, por arquivo:linha. validate avisa o agente `agent` que o diff foi revisado e está validado, com a pasta, o ramo, a comparação e quantos arquivos (e a observação geral, se houver); não commita nada e é recusado enquanto a revisão tem comentários a enviar. `project` (ou `worktree`) em qualquer ação escolhe antes o projeto.",
             "inputSchema": { "type": "object", "properties": {
-                "action": { "type": "string", "enum": ["worktrees", "comment", "list", "remove", "clear", "send", "pr"] },
-                "worktree": name("o worktree (nome da pasta, ramo ou caminho); todos: as Árvores do canvas"),
+                "action": { "type": "string", "enum": ["projects", "worktrees", "branches", "fullscreen", "comment", "list", "remove", "clear", "send", "validate", "pr"] },
+                "project": name("o projeto (nome da pasta, ramo ou caminho de uma pasta git); todos: as Árvores do canvas"),
+                "worktree": name("o mesmo que project"),
+                "base": name("o ramo com que o projeto escolhido é comparado; HEAD: o último commit"),
+                "on": { "type": "boolean", "description": "fullscreen: true em tela cheia, false no painel lateral (vazio: alterna)" },
                 "path": name("comment: o arquivo alterado"),
                 "from": { "type": "integer", "description": "comment: a primeira linha (a primeira do arquivo é 1)" },
                 "to": { "type": "integer", "description": "comment: a última linha (vazio: só `from`)" },
                 "note": name("comment: o que está errado; send: a observação geral"),
                 "index": { "type": "integer", "description": "remove: o número do comentário, como list mostra" },
-                "agent": name("send, pr: o agente que recebe (nome ou id)"),
+                "agent": name("send, validate, pr: o agente que recebe (nome ou id)"),
                 "comments": { "type": "array", "description": "send: os comentários a mandar no lugar dos juntados", "items": { "type": "object", "properties": {
                     "path": { "type": "string" }, "from": { "type": "integer" }, "to": { "type": "integer" }, "note": { "type": "string" },
                 }, "required": ["path", "from", "note"] } },
@@ -619,13 +643,15 @@ fn add_chat_list_settings(tools: &mut [Value]) {
     let Some(tool) = tools.iter_mut().find(|tool| tool["name"] == "set_setting") else { return };
 
     if let Some(names) = tool["inputSchema"]["properties"]["name"]["enum"].as_array_mut() {
-        names.extend(["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_luna"].map(|name| json!(name)));
+        names.extend(
+            ["chat_list_density", "chat_list_group", "chat_list_order", "chat_list_agent", "chat_list_space", "chat_list_luna"].map(|name| json!(name)),
+        );
     }
 
     let more = " Conversas, a lista da página Chats (o botão Exibição dela): chat_list_density (comfortable ou compact: compacta é uma linha por \
                 chat, sem a última mensagem), chat_list_group (space, folder ou day: seções recolhíveis por espaço, por pasta de trabalho ou \
                 por dia; off: uma lista só; on: volta a agrupar), chat_list_order (created, recent ou name: a ordem de criação, a atividade mais \
-                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente) e chat_list_luna (on, off: a Luna, \
+                recente primeiro ou o nome), chat_list_agent (all, claude ou codex: só os chats desse agente), chat_list_space (this: só o que é do espaço na tela; all: de todos) e chat_list_luna (on, off: a Luna, \
                 o mini mago à esquerda de cada linha).";
 
     if let Some(description) = tool["description"].as_str().map(|text| format!("{text}{more}")) {

@@ -80,8 +80,8 @@ pub(crate) fn tools() -> Value {
         },
         {
             "name": "show_screen",
-            "description": "Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat ou tree (a primeira Árvore de Arquivos).",
-            "inputSchema": { "type": "object", "properties": { "screen": { "type": "string", "enum": ["canvas", "chat", "tree"] } }, "required": ["screen"] },
+            "description": "Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat, tree (a primeira Árvore de Arquivos), settings (os Ajustes), palette (a paleta de comandos) ou floors (a visão dos andares).",
+            "inputSchema": { "type": "object", "properties": { "screen": { "type": "string", "enum": ["canvas", "chat", "tree", "settings", "palette", "floors"] } }, "required": ["screen"] },
         },
         {
             "name": "focus_canvas",

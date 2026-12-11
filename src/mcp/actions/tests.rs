@@ -554,3 +554,35 @@ fn the_skills_are_made_turned_and_shown_over_the_mcp() {
     assert!(app.act("skills", &json!({ "action": "show", "name": "nenhuma" })).is_err());
     fs::remove_dir_all(skill).unwrap();
 }
+
+/// agent_setup: status tells what installs each agent, open shows the dialog, install and login type the command
+/// in a terminal of the canvas and never run it.
+#[test]
+fn agent_setup_tells_opens_and_types_but_never_runs() {
+    use crate::app::ui::setup::{install_command, login_command};
+    let mut app = DrawingApp::default();
+    let claude = install_command("claude", std::env::consts::OS).unwrap();
+
+    app.chat_installed = Some((app.now, vec![]));
+    let status = app.act("agent_setup", &json!({})).unwrap();
+
+    assert!(status.contains("Claude Code (claude): não instalado") && status.contains(claude) && status.contains("Codex (codex)"), "{status}");
+    assert!(app.act("agent_setup", &json!({ "action": "login", "agent": "claude" })).unwrap_err().contains("não está instalado"));
+    assert!(app.act("agent_setup", &json!({ "action": "install", "agent": "claude && echo" })).is_err(), "only the agents the code knows");
+    assert!(app.act("agent_setup", &json!({ "action": "run" })).is_err());
+    app.act("agent_setup", &json!({ "action": "open" })).unwrap();
+    assert!(app.setup.open);
+    let told = app.act("agent_setup", &json!({ "action": "install", "agent": "claude" })).unwrap();
+    let spec = app.scene.elements.last().and_then(|e| e.terminal.clone()).unwrap();
+
+    assert!(told.contains("Nada rodou") && told.contains(claude), "{told}");
+    assert_eq!((spec.command.as_str(), app.setup.typing.len(), app.setup.typing[0].1), ("", 1, claude));
+    assert!(!app.setup.open, "the dialog gives way to the terminal");
+    // installed: login types the agent's own sign-in
+    app.chat_installed = Some((app.now, vec![Preset::new("Codex", "codex")]));
+    app.setup.found = vec!["codex"];
+    assert!(app.act("agent_setup", &json!({})).unwrap().contains("Codex (codex): instalado."));
+    app.act("agent_setup", &json!({ "action": "login", "agent": "codex" })).unwrap();
+    assert_eq!(Some(app.setup.typing[1].1), login_command("codex", std::env::consts::OS));
+    assert!(app.scene.elements.iter().filter_map(|e| e.terminal.as_ref()).all(|t| t.command.is_empty()));
+}
