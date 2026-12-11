@@ -89,11 +89,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2.8.1
         with:
           save-if: false
+      # pelo PowerShell: o bash do runner (imagem de dezembro de 2026) não tem mais o unzip
       - name: WiX 3
-        shell: bash
+        shell: pwsh
         run: |
-          curl -sSL -o wix.zip https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
-          mkdir -p "$HOME/tools/wix314/bin" && unzip -q wix.zip -d "$HOME/tools/wix314/bin"
+          curl.exe -sSL --fail -o wix.zip https://github.com/wixtoolset/wix3/releases/download/wix3141rtm/wix314-binaries.zip
+          Expand-Archive -Path wix.zip -DestinationPath "$HOME/tools/wix314/bin" -Force
+          if (-not (Test-Path "$HOME/tools/wix314/bin/candle.exe")) { throw "o WiX não foi descompactado" }
       - name: MSI
         shell: bash
         run: sh installer/build-msi.sh
