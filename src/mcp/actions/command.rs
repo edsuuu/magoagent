@@ -76,9 +76,9 @@ impl DrawingApp {
     /// The MCP's `command`: a line of the palette by its id. The ones of the selection run on `elements` (ids or names
     /// of nodes) when given, which become the selection, else on what is selected.
     pub(crate) fn act_command(&mut self, args: &Value) -> Result<String, String> {
-        // a rotation or a resize keeps what it started from by the selection's order: changing it would write over
-        // another element
-        if self.in_gesture() {
+        // a rotation or a resize keeps what it started from by the selection's order, and a line drawn point by point or
+        // a text being typed goes by its place in the drawing: changing the drawing would write over another element
+        if self.in_gesture() || self.multi.is_some() || self.editing.is_some() {
             return Err("A pessoa está no meio de um gesto no canvas; tente de novo.".into());
         }
 

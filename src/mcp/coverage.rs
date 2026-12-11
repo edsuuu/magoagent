@@ -209,6 +209,15 @@ fn the_command_tool_runs_a_palette_line_on_the_elements_it_names() {
 
     assert_eq!(app.scene.elements.len(), 2);
     app.moving = false;
+
+    // nor with a line half drawn or a text being typed, which go by their place in the drawing
+    for (line, text) in [(Some(1), None), (None, Some(1))] {
+        (app.multi, app.editing) = (line, text);
+        assert!(app.act("command", &json!({ "action": "clear" })).is_err());
+        assert_eq!(app.scene.elements.len(), 2);
+    }
+
+    (app.multi, app.editing) = (None, None);
     assert!(app.act("command", &json!({ "action": "nope" })).is_err());
     app.maestro_show("settings");
     app.maestro_show("palette");
