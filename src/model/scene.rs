@@ -199,6 +199,8 @@ pub(crate) struct Prefs {
     pub(crate) voice_pause: f32,
     /// The microphone the call and Ditar hear, by name; empty: the system's, unless that is a virtual cable.
     pub(crate) voice_mic: String,
+    /// Ditar hears with the model in the app (voice/local.rs), the default; off, with the call's engine below.
+    pub(crate) dictation_local: bool,
     /// Ajustes › Ok Mago: "Ok Mago, …" calls the Maestro in a call, even on standby; and the call says the answers out loud (off:
     /// it starts with the speakers off, as the button does). Both off by default, an old prefs.json without them too.
     pub(crate) ok_mago: bool,
@@ -330,6 +332,7 @@ impl Default for Prefs {
             language: 0,
             voice_pause: 2.0,
             voice_mic: String::new(),
+            dictation_local: true,
             ok_mago: false,
             speak_answers: false,
             voice_openai: true,

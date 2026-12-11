@@ -64,6 +64,7 @@ impl DrawingApp {
         self.dictation = None;
 
         let setup = VoiceSetup {
+            local: None,
             language: self.voice_language().into(),
             pause: self.prefs.voice_pause,
             openai: openai.filter(|_| engine == CallEngine::OpenAi),

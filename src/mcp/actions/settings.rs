@@ -40,6 +40,8 @@ impl DrawingApp {
             ("terminal_history", "10000" | "10.000") => self.prefs.terminal_history = 10_000,
             ("voice", "codex") => self.prefs.voice_codex = true,
             ("voice", "voicestudio" | "studio") => (self.prefs.voice_codex, self.prefs.voice_openai) = (false, false),
+            ("dictation", "local" | "computer") => self.prefs.dictation_local = true,
+            ("dictation", "call" | "voice") => self.prefs.dictation_local = false,
             ("voice", "openai") => (self.prefs.voice_codex, self.prefs.voice_openai) = (false, true),
             ("voice_studio_url", url) if !url.trim().is_empty() => self.prefs.voice_studio_url = url.trim().to_string(),
             ("voice_studio_voice", voice) if !voice.trim().is_empty() => self.prefs.voice_studio_voice = voice.trim().to_string(),

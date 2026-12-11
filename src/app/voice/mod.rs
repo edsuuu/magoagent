@@ -49,7 +49,7 @@ pub(crate) fn call_engine(codex: bool, codex_here: bool, openai: bool, key: bool
 pub(crate) const CALL_ON: bool = false;
 /// Ditar in the chat's box (the chat, the canvas's chats, the island's mini chat): false hides it and the MCP's
 /// dictate_on says it is off, as `CALL_ON` does for the call.
-pub(crate) const DICTATION_ON: bool = false;
+pub(crate) const DICTATION_ON: bool = true;
 /// Codex's realtime voice works (it doesn't: 404); true lets Ligar start `codex_call` again.
 pub(crate) const CODEX_CALL_UP: bool = false;
 

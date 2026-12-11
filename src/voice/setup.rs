@@ -9,6 +9,8 @@ pub(crate) struct VoiceSetup {
     pub(crate) language: String,
     /// Seconds of quiet that end what the person says (Ajustes › Voz).
     pub(crate) pause: f32,
+    /// Ditar's own model (voice/local.rs), downloaded when missing; before the two below.
+    pub(crate) local: Option<crate::voice::local::Model>,
     /// OpenAI's key when the call hears on its API (voice/openai.rs); after `studio`.
     pub(crate) openai: Option<String>,
     /// The VoiceStudio server when the call hears on it (voice/studio.rs); first.

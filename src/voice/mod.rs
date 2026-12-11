@@ -2,10 +2,12 @@
 //! ends after the pause set in Ajustes, 2 s by default), each stretch of speech goes to the
 //! speech-to-text of a VoiceStudio server or of OpenAI's API and its words come back as a message;
 //! the summary of what the agent answers is spoken by the same engine's voice through the speaker.
-//! Nothing is downloaded: no model and no program of voice comes with the app or through it.
+//! For the call nothing is downloaded: no model and no program of voice comes with the app or through it. Ditar
+//! alone has ears of its own, a model run in the app and downloaded the first time it is used (local.rs).
 
 pub(crate) mod codex;
 pub(crate) mod dictionary;
+pub(crate) mod local;
 pub(crate) mod openai;
 pub(crate) mod studio;
 
