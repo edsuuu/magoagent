@@ -6,6 +6,7 @@ use crate::app::chat::direct::folder;
 use crate::prelude::*;
 use std::path::Path;
 mod chats;
+mod command;
 mod dictionary;
 mod email;
 mod files;
@@ -277,6 +278,7 @@ impl DrawingApp {
                 args["minutes"].as_f64().map(|m| (m as i64).clamp(1, 1440)),
                 args["limit"].as_u64().unwrap_or(20).clamp(1, 100) as usize,
             ),
+            "command" => self.act_command(args),
             "history" => {
                 match text("action").as_str() {
                     "versions" => return Ok(self.describe_versions()),

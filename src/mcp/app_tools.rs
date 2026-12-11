@@ -11,6 +11,8 @@ pub(crate) fn is_action(name: &str) -> bool {
 pub(crate) fn app_tools() -> Vec<Value> {
     let name = |what: &str| json!({ "type": "string", "description": what });
     let chat = name("o nome do chat (ou parte dele), como chat_list mostra; vazio: o chat aberto");
+    // the palette's commands, but the ones that wait for the person
+    let commands: Vec<&str> = crate::app::ui::palette::Command::ALL.into_iter().filter(|command| !command.asks()).map(|command| command.id()).collect();
 
     let mut tools = vec![
         json!({
@@ -424,6 +426,14 @@ pub(crate) fn app_tools() -> Vec<Value> {
                 "minutes": { "type": "number", "description": "janela em minutos (1 a 1440)" },
                 "limit": { "type": "number", "description": "quantidade máxima (padrão 20, de 1 a 100)" }
             } },
+        }),
+        json!({
+            "name": "command",
+            "description": "Roda um comando da paleta de comandos (Ctrl+/), como a pessoa ao escolher a linha: dark_mode (alterna o tema), export (abre o diálogo Exportar imagem), undo, redo, zoom_in, zoom_out, zoom_reset (100%), zoom_fit (ver tudo), select_all, clear (limpa o canvas; dá para desfazer), tool_* (escolhe a ferramenta de desenho da pessoa), grid (liga ou desliga a grade), show_hints (as dicas), lock_all, unlock_all e new_chat. Os de elementos valem para os `elements`, que passam a ser a seleção da pessoa, ou sem eles para o que ela tem selecionado: zoom_selection (ver a seleção), duplicate, delete, ungroup, lock_selection (trava ou destrava), remove_connections (corta todas as cordas deles) e layer_front, layer_forward, layer_backward, layer_back (a ordem das camadas). Salvar, abrir, conectar, desconectar e agrupar ficam em save_file, open_file, connect, disconnect e canvas_group. No meio de um gesto da pessoa no canvas (arrastar, girar, redimensionar) o comando é recusado: tente de novo.",
+            "inputSchema": { "type": "object", "properties": {
+                "action": { "type": "string", "enum": commands },
+                "elements": { "type": "array", "items": { "type": "string" }, "description": "nos comandos de elementos: em quais ele vale (ids ou nomes de nós), que viram a seleção; vazio: o que está selecionado" },
+            }, "required": ["action"] },
         }),
         json!({
             "name": "history",

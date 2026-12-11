@@ -2,7 +2,7 @@
 
 <!-- gerado por docs/mcp.py a partir do tools/list do app: não edite à mão -->
 
-O servidor MCP vem no próprio executável (`magoagent mcp`, magoagent 0.0.42) e tem **112 ferramentas**. Ele fala com o app aberto pela ponte local (com token) e com o desenho pelo arquivo da cena; o que a IA desenha aparece traço a traço com o nome do agente.
+O servidor MCP vem no próprio executável (`magoagent mcp`, magoagent 0.0.42) e tem **113 ferramentas**. Ele fala com o app aberto pela ponte local (com token) e com o desenho pelo arquivo da cena; o que a IA desenha aparece traço a traço com o nome do agente.
 
 ## Ligar
 
@@ -170,6 +170,15 @@ A revisão do painel Alterações, como num pull request. projects (ou worktrees
 | `index` | integer | remove: o número do comentário, como list mostra |
 | `agent` | string | send, validate, pr: o agente que recebe (nome ou id) |
 | `comments` | array | send: os comentários a mandar no lugar dos juntados |
+
+### `command`
+
+Roda um comando da paleta de comandos (Ctrl+/), como a pessoa ao escolher a linha: dark_mode (alterna o tema), export (abre o diálogo Exportar imagem), undo, redo, zoom_in, zoom_out, zoom_reset (100%), zoom_fit (ver tudo), select_all, clear (limpa o canvas; dá para desfazer), tool_* (escolhe a ferramenta de desenho da pessoa), grid (liga ou desliga a grade), show_hints (as dicas), lock_all, unlock_all e new_chat. Os de elementos valem para os `elements`, que passam a ser a seleção da pessoa, ou sem eles para o que ela tem selecionado: zoom_selection (ver a seleção), duplicate, delete, ungroup, lock_selection (trava ou destrava), remove_connections (corta todas as cordas deles) e layer_front, layer_forward, layer_backward, layer_back (a ordem das camadas). Salvar, abrir, conectar, desconectar e agrupar ficam em save_file, open_file, connect, disconnect e canvas_group. No meio de um gesto da pessoa no canvas (arrastar, girar, redimensionar) o comando é recusado: tente de novo.
+
+| Parâmetro | Tipo | O que é |
+|---|---|---|
+| `action` (obrigatório) | string: `new_chat`, `lock_all`, `unlock_all`, `lock_selection`, `grid`, `show_hints`, `dark_mode`, `export`, `undo`, `redo`, `zoom_in`, `zoom_out`, `zoom_reset`, `zoom_fit`, `select_all`, `clear`, `tool_hand`, `tool_select`, `tool_rectangle`, `tool_diamond`, `tool_ellipse`, `tool_arrow`, `tool_line`, `tool_draw`, `tool_text`, `tool_eraser`, `zoom_selection`, `duplicate`, `delete`, `ungroup`, `remove_connections`, `layer_front`, `layer_forward`, `layer_backward`, `layer_back` |  |
+| `elements` | array | nos comandos de elementos: em quais ele vale (ids ou nomes de nós), que viram a seleção; vazio: o que está selecionado |
 
 ### `history`
 
@@ -955,11 +964,11 @@ Sem parâmetros.
 
 ### `show_screen`
 
-Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat ou tree (a primeira Árvore de Arquivos).
+Mostra à pessoa uma tela do MagoAgent: canvas (o quadro com os agentes trabalhando), chat, tree (a primeira Árvore de Arquivos), settings (os Ajustes), palette (a paleta de comandos) ou floors (a visão dos andares).
 
 | Parâmetro | Tipo | O que é |
 |---|---|---|
-| `screen` (obrigatório) | string: `canvas`, `chat`, `tree` |  |
+| `screen` (obrigatório) | string: `canvas`, `chat`, `tree`, `settings`, `palette`, `floors` |  |
 
 ### `resize_window`
 

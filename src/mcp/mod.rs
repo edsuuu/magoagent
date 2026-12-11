@@ -17,6 +17,8 @@ use calls::*;
 use elements::*;
 use notes::*;
 #[cfg(test)]
+mod coverage;
+#[cfg(test)]
 mod tests;
 
 pub(crate) const PROTOCOL_VERSION: &str = "2025-06-18";
