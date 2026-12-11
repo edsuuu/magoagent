@@ -109,6 +109,19 @@ fn hachure_stays_inside_shape() {
 }
 
 #[test]
+fn hatching_a_shape_of_absurd_size_ends_with_a_bounded_number_of_lines() {
+    // a width an agent can send, and a shape so far out that an `f32` no longer moves by the hatch's gap
+    for (x, width) in [(0.0, f32::MAX), (1e15, 200.0)] {
+        let mut element = rect_element(x, 0.0, width, 200.0, Some([255, 0, 0, 255]));
+
+        element.style.fill_style = FillStyle::CrossHatch;
+        assert!(fill_strokes(&element).len() <= 2 * MAX_HATCH_LINES);
+        element.keep_finite();
+        assert!(fill_strokes(&element).len() <= 2 * MAX_HATCH_LINES);
+    }
+}
+
+#[test]
 fn the_contrast_of_text_holds_in_both_themes() {
     // WCAG: sRGB's relative luminance, then (lighter + 0.05) / (darker + 0.05); 4.5 for body text
     let luminance = |c: Color32| {
