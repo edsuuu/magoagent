@@ -6,6 +6,7 @@ mod changelog;
 mod changes_full;
 mod changes_pane;
 mod chat;
+mod chat_autoscroll;
 mod chat_card;
 mod chat_card_ink;
 mod chat_images;

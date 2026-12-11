@@ -68,7 +68,10 @@ impl DrawingApp {
                 egui::Event::PointerButton { pos, button: button @ (egui::PointerButton::Primary | egui::PointerButton::Middle), pressed: true, modifiers } => {
                     // the open chat hides the drawing: a press in the strip above it would act unseen
                     // while "Conectar" waits, a click on a window drawn over the canvas (a file tree, a chat card) is the canvas's
-                    let to_window = self.connecting.is_some() && ctx.layer_id_at(pos).is_none_or(|layer| layer.order <= egui::Order::Middle);
+                    // not the middle button's: over a chat card it scrolls the conversation (chat/autoscroll.rs)
+                    let to_window = button == egui::PointerButton::Primary
+                        && self.connecting.is_some()
+                        && ctx.layer_id_at(pos).is_none_or(|layer| layer.order <= egui::Order::Middle);
 
                     if self.chat_open || !rect.contains(pos) || !(to_window || self.on_canvas(&ctx, pos, response.layer_id)) {
                         continue;

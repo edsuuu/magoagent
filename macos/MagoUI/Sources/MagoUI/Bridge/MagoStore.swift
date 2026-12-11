@@ -47,8 +47,9 @@ public final class MagoStore {
     }
 
     /// A `swift …` step of the script (script.rs), in the main window's points: `click x y`, `dclick x y`, `drag x1 y1 x2 y2 ms`,
-    /// `type texto`, `key escape|return`. The events go through the window as AppKit hands them over, so SwiftUI's own hit
-    /// test, buttons and gestures take them; nothing touches the person's mouse (the test window is see-through).
+    /// `mdown x y`, `mup x y`, `move x y [held]` (the middle button), `type texto`, `key escape|return`. The events go through
+    /// the window as AppKit hands them over, so SwiftUI's own hit test, buttons and gestures take them; nothing touches the
+    /// person's mouse (the test window is see-through).
     private func drive(_ step: String) {
         guard let window = windows.last(where: { $0.styleMask.contains(.titled) }), let height = window.contentView?.bounds.height else { return }
         let words = step.split(separator: " ").map(String.init)
@@ -78,6 +79,17 @@ public final class MagoStore {
                 mouse(.leftMouseDragged, NSPoint(x: from.x + (to.x - from.x) * part, y: from.y + (to.y - from.y) * part), after: Double(index) * 0.016)
             }
             mouse(.leftMouseUp, to, after: Double(moves + 1) * 0.016)
+        case "move", "mdown", "mup":
+            // the middle button (the autoscroll): through the app, for its local event monitors
+            let held = words[0] == "move" && words.count > 3 && words[3] == "held"
+            let type: NSEvent.EventType = words[0] == "mdown" ? .otherMouseDown : words[0] == "mup" ? .otherMouseUp : held ? .otherMouseDragged : .mouseMoved
+            guard let made = NSEvent.mouseEvent(with: type, location: point(number(1), number(2)), modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1) else { return }
+            if type == .mouseMoved { return NSApp.sendEvent(made) }
+            // `cgEvent` is a copy each time it is asked: one, changed and read back
+            guard let copy = made.cgEvent else { return }
+            copy.setIntegerValueField(.mouseEventButtonNumber, value: 2)
+            if let event = NSEvent(cgEvent: copy) { NSApp.sendEvent(event) }
         case "type":
             window.firstResponder?.insertText(words.dropFirst().joined(separator: " "))
         case "key":

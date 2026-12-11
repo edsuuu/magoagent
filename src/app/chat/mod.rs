@@ -5,6 +5,7 @@
 
 pub(crate) mod accordion;
 pub(crate) mod ask;
+pub(crate) mod autoscroll;
 pub(crate) mod bubble;
 pub(crate) mod cli_models;
 pub(crate) mod code_comment;

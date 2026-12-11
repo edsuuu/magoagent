@@ -3,6 +3,7 @@
 //! the pointer; stopped at the end that way, it follows the newest again as soon as something new comes in.
 
 use crate::app::chat::accordion::UNFOLD_SECONDS;
+use crate::app::chat::autoscroll::{autoscroll_start, autoscroll_step};
 use crate::prelude::*;
 use crate::transcript::{ChatItem, Transcript};
 
@@ -56,7 +57,7 @@ pub(crate) fn talk_mark(transcript: Option<&Transcript>) -> (usize, usize) {
 /// `scroll` showing `add`, chat `chat`'s conversation in `view` (the chat screen, the mini chat, a card): stuck to the
 /// newest, but held still while a run or a step of it eases (`scroll_held`). Taken off the end that way, it stays where it
 /// is until `mark` (`talk_mark`) changes, then goes back to the end and follows again; scrolled by hand meanwhile, it is
-/// egui's again (back at the end, it follows).
+/// egui's again (back at the end, it follows). The middle button scrolls it by itself (autoscroll.rs).
 // ponytail: shutting a step with nothing under it to scroll to moves the view (egui never scrolls past the end); a blank
 // filler under the conversation, given back as it is scrolled up, would keep it
 pub(crate) fn follow_scroll<R>(
@@ -86,9 +87,35 @@ pub(crate) fn follow_scroll<R>(
         ctx.request_repaint();
     }
 
-    let output = scroll.show(ui, add);
+    let mut step = autoscroll_step(ui, key);
+
+    // at that end already: nothing to move, and no frame to ask for
+    if (step < 0.0 && follow.offset <= 0.0) || (step > 0.0 && follow.offset >= follow.end) {
+        step = 0.0;
+    }
+
+    if step != 0.0 {
+        scroll = scroll.animated(false);
+    }
+
+    let output = scroll.show(ui, |ui| {
+        let inner = add(ui);
+
+        // after what is inside: a scroll area of its own (a code block's) would take it
+        if step != 0.0 {
+            ui.scroll_with_delta(Vec2::new(0.0, -step));
+        }
+
+        inner
+    });
+
     let offset = output.state.clamped_offset().y;
     let end = output.content_size.y - output.inner_rect.height();
+
+    if end > 0.0 {
+        autoscroll_start(ui, key, output.inner_rect);
+    }
+
     let at_end = end <= 0.0 || offset >= end;
     // back at the end (egui follows), or scrolled by hand: nothing to bring back
     let scrolled = !held && !back && (offset - follow.offset).abs() > 0.5;

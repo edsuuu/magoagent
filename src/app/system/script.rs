@@ -1,12 +1,13 @@
 //! A scripted mouse and keyboard, to check the interface while the screen is locked (macOS then
 //! blocks outside input but the app keeps drawing). Steps, separated by `;` or new lines, in
 //! window points; MAGOAGENT_SCRIPT holds them or the path of a file with them:
-//!   move x y · click x y · rclick x y · dclick x y · down x y · up x y · drag x1 y1 x2 y2
+//!   move x y · click x y · rclick x y · mclick x y (middle button; mdown x y and mup x y hold it) · dclick x y
+//!   down x y · up x y · drag x1 y1 x2 y2
 //!   type texto · key J cmd shift alt · hold cmd (the clicks after it are Ctrl+clicks; `hold` alone lets go) · paste /imagem.png
 //!   drop x y /arquivo · scroll x y dy dx · pinch x y fator · wait ms · shot /caminho.png · shot-ilha /caminho.png
 //!   size w h · minimize · blur (the window loses the keys, as when another program comes in front) · focus · quit
-//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift type texto · swift key escape|return (macOS: the
-//!   SwiftUI main window's own mouse and keys, `MagoStore.drive`)
+//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift mdown x y · swift mup x y · swift move x y [held]
+//!   swift type texto · swift key escape|return (macOS: the SwiftUI main window's own mouse and keys, `MagoStore.drive`)
 //! They go in through raw input, the same path as a real mouse. `shot` saves what egui drew;
 //! native web pages are not in it (macOS and Linux save each page beside it, `<shot>-<id>.png`; the SwiftUI windows too). `shot-ilha` saves the
 //! island's window, only while it draws itself (`island/replay.rs`: eframe takes no picture of it otherwise). A `wait`
@@ -186,6 +187,8 @@ impl Script {
         let at = Pos2::new(number(1), number(2));
         let button = |pressed: bool, pos: Pos2| egui::Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed, modifiers: Modifiers::NONE };
 
+        let middle = |pressed: bool, pos: Pos2| egui::Event::PointerButton { pos, button: egui::PointerButton::Middle, pressed, modifiers: Modifiers::NONE };
+
         let named = |mods: &[&str]| {
             mods.iter().fold(Modifiers::NONE, |all, modifier| match *modifier {
                 "cmd" => all | Modifiers::COMMAND,
@@ -216,6 +219,12 @@ impl Script {
             ["rup", ..] => {
                 raw.events.push(egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE })
             }
+            ["mclick", ..] => {
+                raw.events.extend([egui::Event::PointerMoved(at), middle(true, at)]);
+                self.steps.push_front(format!("mup {} {}", at.x, at.y));
+            }
+            ["mdown", ..] => raw.events.extend([egui::Event::PointerMoved(at), middle(true, at)]),
+            ["mup", ..] => raw.events.extend([egui::Event::PointerMoved(at), middle(false, at)]),
             ["dclick", ..] => {
                 raw.events.extend([egui::Event::PointerMoved(at), button(true, at)]);
 
