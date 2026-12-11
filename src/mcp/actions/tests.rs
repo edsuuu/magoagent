@@ -152,6 +152,11 @@ fn the_agents_drive_chats_tabs_settings_and_history() {
     assert!(app.act("set_setting", &json!({ "name": "window_outline", "value": "piscando" })).is_err());
     app.act("set_setting", &json!({ "name": "voice", "value": "openai" })).unwrap();
     assert!(app.prefs.theme == Theme::Light && !app.prefs.voice_codex && app.prefs.voice_openai);
+    // Ditar: the app's own model or the call's engine
+    app.act("set_setting", &json!({ "name": "dictation", "value": "call" })).unwrap();
+    assert!(!app.prefs.dictation_local);
+    app.act("set_setting", &json!({ "name": "dictation", "value": "local" })).unwrap();
+    assert!(app.prefs.dictation_local);
     // VoiceStudio: the engine, its server's address and its voice
     app.act("set_setting", &json!({ "name": "voice", "value": "voicestudio" })).unwrap();
     app.act("set_setting", &json!({ "name": "voice_studio_url", "value": "localhost:4000" })).unwrap();

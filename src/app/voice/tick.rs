@@ -49,6 +49,7 @@ impl DrawingApp {
                     self.voice.state = VoiceState::Listening;
                     self.voice_heard(ctx, &text);
                 }
+                VoiceEvent::Partial(_) => {}
                 VoiceEvent::Failed(why) => return self.voice_fail(why),
             }
         }

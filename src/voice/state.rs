@@ -33,6 +33,8 @@ pub(crate) enum VoiceEvent {
     Interrupt,
     Status(String),
     Heard(String),
+    /// What the stretch still being said reads so far (`listen` with `live`); `Heard` replaces it.
+    Partial(String),
     /// Speech on the microphone started or stopped, for the state shown.
     Hearing(bool),
     Failed(String),

@@ -6,12 +6,21 @@ use crate::prelude::*;
 
 impl DrawingApp {
     pub(super) fn settings_voice(&mut self, ui: &mut egui::Ui, k: &K) {
+        title(ui, k, "DITADO");
+        let hint = "Neste computador: um modelo de fala roda dentro do app, sem chave e sem internet. Ele é baixado de github.com/k2-fsa/sherpa-onnx na primeira vez que você dita: o de português tem cerca de 100 MB; com a Luna em inglês, o Parakeet v3, cerca de 490 MB. O da chamada: o motor escolhido abaixo.";
+        let engines = ["Neste computador", "O da chamada"];
+
+        if let Some(i) = row(ui, k, "Motor do ditado", hint, |ui| select(ui, k, "Motor do ditado", &engines, usize::from(!self.prefs.dictation_local))) {
+            self.prefs.dictation_local = i == 0;
+        }
+
+        divider(ui, k);
         title(ui, k, "MOTOR");
 
         note(
             ui,
             k,
-            "Codex: a voz do app do Codex, que conversa de verdade; está fora do ar (a ChatGPT responde 404), então a chamada não liga com ele. VoiceStudio: ouve e fala por um servidor do VoiceStudio neste computador (open source, com a voz que você escolher da lista dele), sem chave e sem custo. OpenAI: ouve e fala pela API (gpt-transcribe e gpt-4o-mini-tts), com a sua chave da OpenAI (abaixo), cobrada por uso. O app não baixa modelos nem programas de voz.",
+            "Codex: a voz do app do Codex, que conversa de verdade; está fora do ar (a ChatGPT responde 404), então a chamada não liga com ele. VoiceStudio: ouve e fala por um servidor do VoiceStudio neste computador (open source, com a voz que você escolher da lista dele), sem chave e sem custo. OpenAI: ouve e fala pela API (gpt-transcribe e gpt-4o-mini-tts), com a sua chave da OpenAI (abaixo), cobrada por uso. Para a chamada o app não baixa modelos nem programas de voz.",
         );
 
         ui.add_space(3.25);

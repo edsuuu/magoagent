@@ -41,8 +41,11 @@ pub(crate) fn input_names() -> Vec<String> {
 }
 
 /// The microphone, until `stop`: what is said is written down by `hear` and goes as `Heard`. `mic` is the one
-/// chosen by name (`pick_input`). Runs on its own thread.
-pub(crate) fn listen(shared: VoiceShared, tx: Sender<VoiceEvent>, hear: impl Fn(&[f32]) -> Result<String, String>, pause: f32, mic: &str) {
+/// chosen by name (`pick_input`). With `live`, what is being said also goes as `Partial` while it is said, for an
+/// engine quick enough to hear it again and again. Runs on its own thread.
+// ponytail: each partial hears the whole stretch again (0.5 s for 6 s of speech, 1.4 s for 17 s on an M2 Pro), so it
+// lags on a long sentence with no pause; a streaming model, or hearing only the end, if that bothers
+pub(crate) fn listen(shared: VoiceShared, tx: Sender<VoiceEvent>, hear: impl Fn(&[f32]) -> Result<String, String>, pause: f32, mic: &str, live: bool) {
     use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
     let host = cpal::default_host();
     let devices: Vec<(String, cpal::Device)> = host.input_devices().map(|d| d.filter_map(|d| Some((d.name().ok()?, d))).collect()).unwrap_or_default();
@@ -108,6 +111,8 @@ pub(crate) fn listen(shared: VoiceShared, tx: Sender<VoiceEvent>, hear: impl Fn(
     let mut segmenter = Segmenter::with_pause(pause);
     let mut pending: Vec<f32> = Vec::new();
     let mut was_hearing = false;
+    // how much of the stretch the last partial heard
+    let mut heard_to = 0;
     // while the agent speaks, only someone talking over it gets through (and stops it)
     let (mut barge, mut broke_in) = (BargeIn::default(), false);
 
@@ -156,6 +161,18 @@ pub(crate) fn listen(shared: VoiceShared, tx: Sender<VoiceEvent>, hear: impl Fn(
                 let _ = tx.send(VoiceEvent::Hearing(was_hearing));
             }
 
+            if live && heard.is_none() && segmenter.in_speech && segmenter.speech.len() >= heard_to + LIVE_EVERY {
+                heard_to = segmenter.speech.len();
+
+                if let Ok(text) = hear(&segmenter.speech) {
+                    let _ = tx.send(VoiceEvent::Partial(text));
+                }
+            }
+
+            if !segmenter.in_speech {
+                heard_to = 0;
+            }
+
             if let Some(samples) = heard {
                 let _ = tx.send(VoiceEvent::Status("Entendendo…".into()));
 
@@ -177,6 +194,9 @@ pub(crate) fn listen(shared: VoiceShared, tx: Sender<VoiceEvent>, hear: impl Fn(
     drop(stream);
 }
 
+/// With `live`, how much more has to be said before it is heard again: 0.6 s.
+const LIVE_EVERY: usize = SAMPLE_RATE as usize * 6 / 10;
+
 /// Starts the call's ears on a thread: the microphone, hearing on the VoiceStudio server (checked
 /// first, so a server that isn't up says how to bring it up) or on OpenAI's API. With neither
 /// there is nothing to hear with, and the why comes as `Failed`; nothing is ever downloaded.
@@ -187,7 +207,24 @@ pub(crate) fn start(shared: VoiceShared, setup: VoiceSetup) -> Receiver<VoiceEve
         let language = setup.language.clone();
         let (dictionary, vocabulary) = (setup.dictionary.clone(), setup.dictionary.vocabulary());
 
-        if let Some(studio) = setup.studio.clone() {
+        if let Some(model) = setup.local.clone() {
+            let say = |status: String| {
+                let _ = tx.send(VoiceEvent::Status(status));
+            };
+
+            let ears = if model.installed() { Ok(()) } else { model.download(&shared.stop, say) }.and_then(|()| {
+                say("Carregando o modelo de voz…".into());
+
+                local::Ears::load(&model)
+            });
+
+            match ears {
+                Ok(ears) => listen(shared, tx, |samples| ears.transcribe(samples).map(|text| dictionary.apply(&text)), setup.pause, &setup.mic, true),
+                Err(why) => {
+                    let _ = tx.send(VoiceEvent::Failed(why));
+                }
+            }
+        } else if let Some(studio) = setup.studio.clone() {
             match studio.voices() {
                 Ok(_) => listen(
                     shared,
@@ -195,6 +232,7 @@ pub(crate) fn start(shared: VoiceShared, setup: VoiceSetup) -> Receiver<VoiceEve
                     |samples| studio.transcribe(&language, &vocabulary, samples).map(|text| dictionary.apply(&text)),
                     setup.pause,
                     &setup.mic,
+                    false,
                 ),
                 Err(why) => {
                     let _ = tx.send(VoiceEvent::Failed(why));
@@ -207,6 +245,7 @@ pub(crate) fn start(shared: VoiceShared, setup: VoiceSetup) -> Receiver<VoiceEve
                 |samples| crate::voice::openai::transcribe(&key, &language, &vocabulary, samples).map(|text| dictionary.apply(&text)),
                 setup.pause,
                 &setup.mic,
+                false,
             );
         } else {
             let _ = tx.send(VoiceEvent::Failed(NO_ENGINE.into()));

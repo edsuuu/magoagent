@@ -39,6 +39,9 @@ hayro = "0.8"
 regex = "1"
 # the voice call: the microphone and the speaker (the engines are HTTP servers, see src/voice/)
 cpal = "0.16"
+# Ditar's own ears: Parakeet TDT v3 on the CPU (src/voice/local.rs); links statically, its build script brings
+# the prebuilt library for the target
+sherpa-onnx = "2.0.4"
 # portals (web pages on the canvas) use the system's own webview: WebKit on macOS, WebView2 on Windows, WebKitGTK on
 # Linux (X11 only, on GTK's thread: app/browser/webkit.rs); the .deb depends on libwebkit2gtk-4.1-0
 wry = "0.58"
