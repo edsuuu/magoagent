@@ -44,7 +44,7 @@ impl Dictation {
     }
 
     /// Dictation as it starts, with no microphone behind it: for the tests of what shows it.
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn idle() -> Self {
         let events = std::sync::mpsc::channel().1;
 
@@ -52,7 +52,7 @@ impl Dictation {
     }
 
     /// The level the microphone thread would have measured.
-    #[cfg(test)]
+    #[cfg(all(test, target_os = "macos"))]
     pub(crate) fn set_level(&self, level: f32) {
         self.shared.level.store(level.to_bits(), Ordering::Relaxed);
     }
