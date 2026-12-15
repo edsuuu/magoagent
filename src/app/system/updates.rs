@@ -51,7 +51,7 @@ pub(crate) enum UpdateState {
     Started(Release),
 }
 
-enum Msg {
+pub(super) enum Msg {
     Checked(Result<Option<Release>, String>),
     Downloaded(Result<PathBuf, String>, Release),
     /// The .deb went through `pkexec apt-get install` (deb_update.rs).
@@ -61,7 +61,7 @@ enum Msg {
 #[derive(Default)]
 pub(crate) struct Updates {
     pub(crate) state: UpdateState,
-    receiver: Option<Receiver<Msg>>,
+    pub(super) receiver: Option<Receiver<Msg>>,
     /// The check made when the app opened was already tried.
     started: bool,
     /// The check running was the app's own (it warns instead of waiting to be looked at).
@@ -77,6 +77,11 @@ pub(crate) struct Updates {
     pub(crate) held_told: Option<String>,
     /// When a key was last pressed while a card waited (egui's seconds): it waits 2 s more.
     pub(crate) typed_at: Option<f64>,
+    /// "Escolher versão" (versions.rs).
+    pub(crate) versions: super::versions::Versions,
+    /// On Windows, while going to an older version: the MSI of this one, downloaded and checked, that the updater
+    /// installs again when the older one fails (updater.rs).
+    pub(crate) fallback: Option<PathBuf>,
 }
 
 /// The release in GitHub's `releases/latest` answer; `None` when the repository has none.
@@ -91,7 +96,7 @@ pub(crate) fn parse_release_in(json: &str, local: bool) -> Result<Option<Release
 
 /// The kind of installer a release carries for each system.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub(crate) enum Package {
+pub(super) enum Package {
     /// Windows (installer/build-msi.sh).
     Msi,
     /// Windows on an ARM chip (installer/build-msi.sh with ARCH=arm64).
@@ -105,7 +110,7 @@ pub(crate) enum Package {
 
 impl Package {
     /// The package of the system the app runs on.
-    fn here() -> Package {
+    pub(super) fn here() -> Package {
         if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
             Package::Deb
         } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
@@ -165,6 +170,11 @@ fn parse_release_for(json: &str, local: bool, package: Package) -> Result<Option
         };
     };
 
+    Ok(Some(release_of(&parsed, tag, local, package)))
+}
+
+/// One release of GitHub's answer (its `tag_name` is `tag`), the installer being the best one `package` accepts.
+pub(super) fn release_of(parsed: &Value, tag: &str, local: bool, package: Package) -> Release {
     let version = tag.trim().trim_start_matches('v').to_string();
     let assets = parsed["assets"].as_array();
 
@@ -180,14 +190,14 @@ fn parse_release_for(json: &str, local: bool, package: Package) -> Result<Option
         .filter(|url| url.starts_with("https://github.com/edsuuu/magoagent/releases/download/") && super::download::allowed_url(url) || local)
         .map(String::from);
 
-    Ok(Some(Release {
+    Release {
         notes: parsed["body"].as_str().unwrap_or_default().replace('\r', "").trim().to_string(),
         page: parsed["html_url"].as_str().unwrap_or(RELEASES_PAGE).to_string(),
         digest: asset.and_then(|asset| asset["digest"].as_str()).map(String::from),
         size: asset.and_then(|asset| asset["size"].as_u64()),
         installer,
         version,
-    }))
+    }
 }
 
 /// What tells a person updating a MagoAgent installed by the system's packages (the .deb, in /usr/bin) to do.
@@ -198,7 +208,7 @@ pub(crate) fn packaged(exe: &Path, linux: bool) -> bool {
     linux && exe.starts_with("/usr/")
 }
 
-fn packaged_here() -> bool {
+pub(super) fn packaged_here() -> bool {
     std::env::current_exe().is_ok_and(|exe| packaged(&exe, cfg!(target_os = "linux")))
 }
 
@@ -209,7 +219,7 @@ pub(crate) fn installs_in_place(release: &Release) -> bool {
     release.installer.is_some() && (cfg!(windows) || packaged_here() && super::deb_update::pkexec_here() || mac_bundle_here())
 }
 
-fn mac_bundle_here() -> bool {
+pub(super) fn mac_bundle_here() -> bool {
     Package::here() == Package::MacZip && super::mac_update::bundle_here().is_some()
 }
 
@@ -297,7 +307,7 @@ fn changelog_allowed(scripted: bool) -> bool {
 
 /// A test feed: the answer of `releases/latest` read from this file instead of GitHub, with the installer a
 /// file on this computer. Only when `MAGOAGENT_SCENE` is also set (a test instance with a scene of its own).
-fn local_feed() -> Option<PathBuf> {
+pub(super) fn local_feed() -> Option<PathBuf> {
     let set = |name: &str| std::env::var_os(name).filter(|value| !value.is_empty());
 
     set("MAGOAGENT_SCENE").and(set("MAGOAGENT_UPDATE_FEED")).map(PathBuf::from)
@@ -308,8 +318,13 @@ fn fetch_latest() -> Result<Option<Release>, String> {
         return parse_release_in(&fs::read_to_string(&feed).map_err(|error| format!("{}: {error}", feed.display()))?, true);
     }
 
+    parse_release(&github_get(LATEST)?)
+}
+
+/// GitHub's API answer at `url`, by curl.
+pub(super) fn github_get(url: &str) -> Result<String, String> {
     let out = crate::editor::command("curl")
-        .args(["-sS", "-L", "--max-time", "15", "--connect-timeout", "10", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: MagoAgent", LATEST])
+        .args(["-sS", "-L", "--max-time", "15", "--connect-timeout", "10", "-H", "Accept: application/vnd.github+json", "-H", "User-Agent: MagoAgent", url])
         .output()
         .map_err(|error| format!("curl: {error}"))?;
 
@@ -317,16 +332,22 @@ fn fetch_latest() -> Result<Option<Release>, String> {
         return Err("sem conexão com o GitHub; confira a internet".into());
     }
 
-    parse_release(&String::from_utf8_lossy(&out.stdout))
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+/// Where the installer of `release` is saved in the work folder.
+pub(super) fn installer_path(release: &Release) -> Option<PathBuf> {
+    let url = release.installer.as_deref()?;
+
+    Some(super::updater::work_dir().join(installer_file(&release.version, url, Package::here())))
 }
 
 /// The installer into the work folder: downloaded to `.part`, checked against GitHub's sha256, then renamed.
-fn download_installer(release: &Release) -> Result<PathBuf, String> {
+pub(super) fn download_installer(release: &Release) -> Result<PathBuf, String> {
     let url = release.installer.as_deref().ok_or("essa release não traz o instalador")?;
-    let directory = super::updater::work_dir();
+    let file = installer_path(release).ok_or("essa release não traz o instalador")?;
 
-    fs::create_dir_all(&directory).map_err(|error| error.to_string())?;
-    let file = directory.join(installer_file(&release.version, url, Package::here()));
+    fs::create_dir_all(super::updater::work_dir()).map_err(|error| error.to_string())?;
     let part = file.with_extension("part");
 
     let downloaded = if local_feed().is_some() && !url.starts_with("https://") {
@@ -378,6 +399,7 @@ impl DrawingApp {
         }
 
         self.updates.confirming = false;
+        self.updates.fallback = None;
         // saved with the work before the app closes: the new version shows them once (`show_whats_new`)
         self.prefs.whats_new = Some((release.version.clone(), release.notes.clone()));
         let (sender, receiver) = channel();
@@ -396,6 +418,7 @@ impl DrawingApp {
         }
 
         self.poll_updates_at(now_ms());
+        self.poll_versions();
     }
 
     /// The check on opening (unless "Nunca") and, with "Sempre", the next one when it is due.

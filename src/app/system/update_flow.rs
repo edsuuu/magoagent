@@ -9,6 +9,8 @@ struct Stages<'a> {
     installer: &'a std::path::Path,
     version: &'a str,
     copy: Option<PathBuf>,
+    /// Going back to an older version: this version's MSI, installed again when the older one fails.
+    fallback: Option<PathBuf>,
 }
 
 impl Prepare for Stages<'_> {
@@ -29,14 +31,15 @@ impl Prepare for Stages<'_> {
         let install_dir = std::env::current_exe().ok().and_then(|exe| exe.parent().map(PathBuf::from)).ok_or("não sei onde o MagoAgent está instalado")?;
         let copy = self.copy.as_deref().ok_or("sem o atualizador")?;
 
-        updater::launch(copy, self.installer, std::process::id(), &install_dir, self.version)
+        updater::launch(copy, self.installer, std::process::id(), &install_dir, self.version, self.fallback.as_deref())
     }
 }
 
 impl DrawingApp {
     /// Salvar → parar → passar a vez ao atualizador; then the window closes (the updater waits for it).
     pub(crate) fn begin_update(&mut self, installer: &std::path::Path, release: &super::updates::Release) -> Result<(), String> {
-        let mut stages = Stages { app: self, installer, version: &release.version, copy: None };
+        let fallback = self.updates.fallback.clone();
+        let mut stages = Stages { app: self, installer, version: &release.version, copy: None, fallback };
 
         updater::prepare(&mut stages)?;
         self.quitting = true;

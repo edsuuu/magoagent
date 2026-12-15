@@ -42,6 +42,7 @@ impl DrawingApp {
                 self.update_put_off(args["skip"].as_bool() == Some(true))
             }
             "update" => self.act_update(args["install"].as_bool().unwrap_or(false), args["confirmed"].as_bool().unwrap_or(false)),
+            "choose_version" => self.act_choose_version(args["version"].as_str(), args["confirmed"].as_bool().unwrap_or(false)),
             "tour" => {
                 let steps = crate::app::ui::tour::STEPS.len();
 
