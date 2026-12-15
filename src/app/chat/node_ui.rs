@@ -104,7 +104,7 @@ impl DrawingApp {
 
                 self.recruit_card_ui(ctx, &id, body, z, canvas);
             } else {
-                self.chat_card_ui(ctx, &id, chat_card_body(frame, z), z, canvas);
+                self.with_card_box(ctx, &id, |app| app.chat_card_ui(ctx, &id, chat_card_body(frame, z), z, canvas));
             }
         }
 
@@ -163,6 +163,37 @@ impl DrawingApp {
         self.chats.iter().map(|chat| &chat.id).find(|id| ctx.memory(|m| m.has_focus(card_box_id(id)))).cloned()
     }
 
+    /// Runs `act` with chat `id`'s card as the box in use: its chat, its words and its pictures in the place of the chat
+    /// screen's, which come back after. What the box does (attach, send, quote, dictate) then reaches this card.
+    pub(crate) fn with_card_box<R>(&mut self, ctx: &Context, id: &str, act: impl FnOnce(&mut Self) -> R) -> R {
+        let key = egui::Id::unique(("chat_card_draft", id));
+        let words = ctx.data_mut(|d| d.get_temp::<String>(key)).unwrap_or_default();
+        let pics = self.chat_pics.get_mut();
+        let own = pics.cards.remove(id).unwrap_or_default();
+        let pictures = std::mem::replace(&mut pics.attached, own);
+        let agent = self.chat_agent.replace(id.to_string());
+        let draft = std::mem::replace(&mut self.chat_draft, words);
+        let out = act(self);
+        let words = std::mem::replace(&mut self.chat_draft, draft);
+        let pics = self.chat_pics.get_mut();
+        let own = std::mem::replace(&mut pics.attached, pictures);
+
+        if !own.is_empty() {
+            pics.cards.insert(id.to_string(), own);
+        }
+
+        self.chat_agent = agent;
+        ctx.data_mut(|d| d.insert_temp(key, words));
+        out
+    }
+
+    /// The chat whose card's conversation or box is at `at` on screen: a file dropped there goes into its box.
+    pub(crate) fn chat_card_at(&self, ctx: &Context, at: Pos2) -> Option<String> {
+        let layer = ctx.layer_id_at(at)?;
+
+        self.chats.iter().map(|chat| &chat.id).find(|id| layer.id == egui::Id::unique(("chat_card", id.as_str()))).cloned()
+    }
+
     /// One card: drawn at the canvas's scale by the layer's transform, laid out in the card's own size.
     fn chat_card_ui(&mut self, ctx: &Context, id: &str, body: Rect, z: f32, canvas: Rect) {
         let Some(row) = self.chat_rows().into_iter().find(|r| r.id == id) else { return };
@@ -170,17 +201,25 @@ impl DrawingApp {
         let c = UiColors::new(dark);
         let look = Look::new(dark, &c);
         let time = ctx.input(|i| i.time);
-        // the card's own box and chat for this frame: what the box and its chips act on
-        let draft_key = egui::Id::unique(("chat_card_draft", id));
         let draft_id = card_box_id(id);
-        let card_draft = ctx.data_mut(|d| d.get_temp::<String>(draft_key)).unwrap_or_default();
-        let outer_agent = self.chat_agent.replace(id.to_string());
-        let outer_draft = std::mem::replace(&mut self.chat_draft, card_draft);
         // its box has the / menu too, while it has the keys (the canvas has many cards; one box types at a time)
         let typing = ctx.memory(|m| m.has_focus(draft_id) || m.had_focus_last_frame(draft_id));
         let slash = if typing { self.slash_entries() } else { None };
         let mut draft = std::mem::take(&mut self.chat_draft);
         let swallow = slash.as_ref().is_some_and(|entries| self.slash_keys(ctx, &mut draft, entries, draft_id));
+        // as on the chat screen: with no / menu over the box, Tab types nothing and Esc stops the answer
+        let plain = typing && slash.is_none();
+
+        if plain && ctx.memory(|m| m.has_focus(draft_id)) {
+            ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Tab));
+        }
+
+        let esc = plain
+            && matches!(row.state, AgentState::Working(_))
+            && !egui::Popup::is_any_open(ctx)
+            && !self.dialog_open()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::Escape));
+
         let size = body.size() / z;
         let clip = body.intersect(canvas);
         let clip = Rect::from_min_max(((clip.min - body.min) / z).to_pos2(), ((clip.max - body.min) / z).to_pos2());
@@ -189,7 +228,7 @@ impl DrawingApp {
         let asked = self.asked_of();
         let hint = format!("Mensagem para {}", self.maestro_name(&row.spec.name));
         let mut conv = ConvOut::default();
-        let (mut send, mut interrupt, mut attach, mut footer_act) = (None, false, false, None);
+        let (mut send, mut interrupt, mut attach, mut dictate, mut footer_act) = (None, esc, false, false, None);
         let mut box_rect = None;
 
         let area = egui::Area::new(egui::Id::unique(("chat_card", id))).fixed_pos(Pos2::ZERO).constrain(false).order(egui::Order::Middle).show(ctx, |ui| {
@@ -239,7 +278,7 @@ impl DrawingApp {
 
                 let card = self.composer(ui, &mut draft, draft_id, &hint, width, 120f32.min(size.y * 0.3), swallow, &look, &c, Hints::None, time);
 
-                (attach, footer_act, box_rect) = (card.attach, card.footer, Some(card.rect));
+                (attach, dictate, footer_act, box_rect) = (card.attach, card.dictate, card.footer, Some(card.rect));
 
                 if card.send {
                     send = Some(std::mem::take(&mut draft).trim_end().to_string());
@@ -267,6 +306,20 @@ impl DrawingApp {
 
         if attach {
             self.chat_attach_pick(ctx);
+            ctx.memory_mut(|m| m.request_focus(draft_id));
+        }
+
+        if dictate {
+            self.dictate_toggle(Some(id));
+        }
+
+        // the login error's buttons, under the conversation
+        if crate::app::chat::commands::take_login_ask(ctx) {
+            self.chat_submit(ctx, id, "/login", "/login");
+        }
+
+        if crate::app::chat::commands::take_retry_ask(ctx) {
+            self.chat_retry(ctx, id);
         }
 
         if interrupt {
@@ -280,12 +333,6 @@ impl DrawingApp {
         if let Some(text) = send {
             self.send_from_box(ctx, id, text);
         }
-
-        // back to the chat screen's own box and chat
-        let card_draft = std::mem::replace(&mut self.chat_draft, outer_draft);
-
-        self.chat_agent = outer_agent;
-        ctx.data_mut(|d| d.insert_temp(draft_key, card_draft));
     }
 }
 

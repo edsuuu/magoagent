@@ -130,6 +130,8 @@ pub(crate) struct DrawingApp {
     pub(crate) held_text_zoom: std::cell::Cell<f32>,
     /// When the canvas last took the wheel: the gesture stays the canvas's over the windows it passes (`canvas_wheel`).
     pub(crate) wheel_latch: Option<f64>,
+    /// The last wheel gesture zoomed: the momentum macOS sends after it (the keys let go by then) does not pan.
+    pub(crate) wheel_zoomed: bool,
     /// The zoom of an enlarged or docked file tree, its own (`lifted_zoom_by`): the canvas's does not reach it.
     pub(crate) lifted_zoom: f32,
     /// The minimap's held area and focus.

@@ -348,11 +348,6 @@ impl DrawingApp {
 
         self.refresh_transcript();
 
-        // a picture open covers the screen, whatever is under it
-        if self.image_viewer(ctx, row.spec.label()) {
-            return;
-        }
-
         let (c, dark) = (self.colors(), self.dark());
         let look = Look::new(dark, &c);
         let time = ctx.input(|i| i.time);
@@ -731,7 +726,7 @@ impl DrawingApp {
         }
 
         if dictate {
-            self.dictate_toggle();
+            self.dictate_toggle(None);
         }
 
         if voice.0 {

@@ -117,22 +117,30 @@ pub(crate) fn refresh_relay() {
     }
 }
 
-/// Claude Code runs a hook through the shell (Git Bash on Windows): the exe's path quoted, with forward slashes.
+/// The file at `path` as it is, and with our hooks for `exe` merged in (what installing would write).
 pub(crate) fn preview_at(path: &Path, exe: &str) -> Result<(Value, Value), String> {
     let existing = read(path)?;
 
     Ok((existing.clone(), merged(&existing, exe)?))
 }
 
-fn command(exe: &str, wait: bool) -> String {
-    format!("\"{}\" hook external{}", exe.replace('\\', "/"), if wait { " wait" } else { "" })
+/// A Claude Code hook that runs `exe` with `args` and no shell (the exec form, Claude Code 2.1.139 on). A shell would
+/// need the path quoted, and on a Windows without Git Bash Claude Code's shell is PowerShell, where `"C:/…/magoagent.exe"
+/// hook` is a syntax error ("Token 'hook' inesperado").
+pub(crate) fn exec_hook(exe: &str, args: &[&str], timeout: u64) -> Value {
+    json!({ "type": "command", "command": exe, "args": args, "timeout": timeout })
 }
 
-/// An entry of ours: a command with `magoagent` and ` hook external` (in the Codex's hooks.json too).
+/// An entry of ours: `magoagent` with ` hook external`, in the command line (the Codex's hooks.json, an older install) or
+/// in the command and its `args`.
 pub(crate) fn ours(entry: &Value) -> bool {
-    entry["hooks"].as_array().is_some_and(|hooks| {
-        hooks.iter().any(|hook| hook["command"].as_str().is_some_and(|text| text.contains("magoagent") && text.contains(" hook external")))
-    })
+    let line = |hook: &Value| {
+        let args = hook["args"].as_array().into_iter().flatten().filter_map(Value::as_str);
+
+        args.fold(hook["command"].as_str().unwrap_or_default().to_string(), |line, arg| format!("{line} {arg}"))
+    };
+
+    entry["hooks"].as_array().is_some_and(|hooks| hooks.iter().map(line).any(|text| text.contains("magoagent") && text.contains(" hook external")))
 }
 
 fn root_of(existing: &Value) -> Result<serde_json::Map<String, Value>, String> {
@@ -184,7 +192,8 @@ pub(crate) fn merged(existing: &Value, exe: &str) -> Result<Value, String> {
     let mut hooks = root.get("hooks").and_then(Value::as_object).cloned().unwrap_or_default();
 
     for (event, matcher, timeout, wait) in EVENTS {
-        let mut entry = json!({ "hooks": [{ "type": "command", "command": command(exe, wait), "timeout": timeout }] });
+        let args: &[&str] = if wait { &["hook", "external", "wait"] } else { &["hook", "external"] };
+        let mut entry = json!({ "hooks": [exec_hook(exe, args, timeout)] });
 
         if let Some(matcher) = matcher {
             entry["matcher"] = matcher.into();
@@ -364,7 +373,11 @@ mod tests {
         let wait = &now["hooks"]["PreToolUse"][2];
 
         assert_eq!(wait["matcher"], "AskUserQuestion");
-        assert_eq!(wait["hooks"][0]["command"], "\"C:/Programas/MagoAgent/magoagent.exe\" hook external wait", "quoted, forward slashes");
+        // no shell reads it: the path as it is, spaces and all, and its words apart
+        assert_eq!(wait["hooks"][0]["command"], "C:\\Programas\\MagoAgent\\magoagent.exe");
+        assert_eq!(wait["hooks"][0]["args"], json!(["hook", "external", "wait"]));
+        // an older install's line for the shell is still ours, to be replaced
+        assert!(ours(&json!({ "hooks": [{ "command": "\"C:/Programas/MagoAgent/magoagent.exe\" hook external" }] })));
         assert_eq!(wait["hooks"][0]["timeout"], WAIT_TIMEOUT);
         assert_eq!(now["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"], WAIT_TIMEOUT);
         assert!(installed_at(&path));

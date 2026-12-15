@@ -82,6 +82,7 @@ impl Default for DrawingApp {
             zoomed_at: f64::NEG_INFINITY,
             held_text_zoom: std::cell::Cell::new(1.0),
             wheel_latch: None,
+            wheel_zoomed: false,
             lifted_zoom: 1.0,
             minimap_area: Default::default(),
             drafts: Default::default(),

@@ -95,7 +95,8 @@ impl DrawingApp {
     /// Called every frame by the coordinator while the chat runs in SwiftUI: the transcripts read, the snapshots out.
     pub(crate) fn native_chat(&mut self) {
         self.installed_agents();
-        crate::app::native::publish("dictation", &self.dictation.as_ref().map(DictationTopic::of));
+        // only the dictation of the chat screen's box: a card on the canvas has its own (`Dictation::card`)
+        crate::app::native::publish("dictation", &self.dictation.as_ref().filter(|dictation| dictation.card.is_none()).map(DictationTopic::of));
         let shown = self.chat_agent.clone();
 
         self.chats.retain(|chat| !chat.draft || shown.as_deref() == Some(chat.id.as_str()));
