@@ -49,6 +49,7 @@ impl DrawingApp {
             || self.floors_ui.is_open()
             || self.settings_open
             || self.export_open
+            || self.picture_over_window()
     }
 
     /// How far right of the window's middle the toolbars (and the bars under them) are centered: over the canvas past

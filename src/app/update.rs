@@ -63,6 +63,24 @@ impl DrawingApp {
     }
 }
 
+impl DrawingApp {
+    /// What lives over the canvas each frame: the cards' live parts and what floats on them.
+    pub(crate) fn canvas_live_parts(&mut self, ctx: &Context) {
+        // a card's (or the mini chat's) picture big over the canvas; before the cards, so its keys are its own
+        self.image_viewer(ctx);
+        self.lift_backdrop(ctx);
+        self.terminal_overlay(ctx);
+        self.terminal_extras(ctx);
+        self.filetree_overlay(ctx);
+        self.chat_node_overlay(ctx);
+        self.cover_live_parts(ctx);
+        self.portal_chrome(ctx);
+        self.dock_grip(ctx);
+        self.element_links_ui(ctx);
+        self.link_back_ui(ctx);
+    }
+}
+
 impl eframe::App for DrawingApp {
     /// Closing mid-edit keeps the text being typed and anything not yet autosaved (that only runs
     /// while idle).
@@ -288,6 +306,7 @@ impl eframe::App for DrawingApp {
 
         if self.chat_was_open && !self.chat_open {
             self.chat_left_at = Some(time);
+            self.chat_pics.get_mut().viewer = None;
         }
 
         self.chat_was_open = self.chat_open;
@@ -314,18 +333,10 @@ impl eframe::App for DrawingApp {
             self.chat_screen(&ctx);
         } else if self.floors_ui.fx.engaged || self.changes_is_full() {
             // the floors' stage: the canvas is a card in 3D, what floats over its nodes waits; so it does under Alterações
-            // over all of the canvas
+            // over all of the canvas. A picture of the mini chat's still opens over it
+            self.image_viewer(&ctx);
         } else {
-            self.lift_backdrop(&ctx);
-            self.terminal_overlay(&ctx);
-            self.terminal_extras(&ctx);
-            self.filetree_overlay(&ctx);
-            self.chat_node_overlay(&ctx);
-            self.cover_live_parts(&ctx);
-            self.portal_chrome(&ctx);
-            self.dock_grip(&ctx);
-            self.element_links_ui(&ctx);
-            self.link_back_ui(&ctx);
+            self.canvas_live_parts(&ctx);
         }
 
         self.setup_ui(&ctx);
