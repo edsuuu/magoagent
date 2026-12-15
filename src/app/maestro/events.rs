@@ -330,11 +330,11 @@ pub(crate) fn answers_fit(input: &Value, answers: &serde_json::Map<String, Value
 
 /// The settings the app hands the Claude Code it starts (`--settings`): `magoagent hook` on each
 /// event. Never the person's own settings file.
-// ponytail: the event names, `matcher` and `timeout` follow Claude Code's documented format and the
-// quoted path suits bash and cmd, not PowerShell; check both with `claude --settings <file> --debug`
+// ponytail: the hooks run with no shell (`exec_hook`); the status line is still a line for the shell, and on a Windows
+// without Git Bash (PowerShell reads it) it fails; give it `args` once Claude Code documents them for the status line
 pub(crate) fn hook_settings_json(exe: &str) -> Value {
     let hook = |timeout: u64, matcher: bool| {
-        let run = json!({ "type": "command", "command": format!("\"{exe}\" hook"), "timeout": timeout });
+        let run = super::claude_hooks::exec_hook(exe, &["hook"], timeout);
 
         if matcher { json!([{ "matcher": "*", "hooks": [run] }]) } else { json!([{ "hooks": [run] }]) }
     };
@@ -542,10 +542,12 @@ mod tests {
         let deny: Value = serde_json::from_str(&permission_answer(false, "não")).unwrap();
 
         assert_eq!(deny["hookSpecificOutput"]["decision"], json!({ "behavior": "deny", "message": "não" }));
-        let settings = hook_settings_json("C:/MagoAgent/magoagent.exe");
+        let settings = hook_settings_json("C:\\Program Files\\MagoAgent\\magoagent.exe");
+        let hook = &settings["hooks"]["PermissionRequest"][0]["hooks"][0];
 
-        assert_eq!(settings["hooks"]["PermissionRequest"][0]["hooks"][0]["command"], "\"C:/MagoAgent/magoagent.exe\" hook");
-        assert!(settings["hooks"]["PermissionRequest"][0]["hooks"][0]["timeout"].as_u64() > Some(PERMISSION_WAIT));
+        // no shell between Claude Code and the exe: PowerShell (a Windows without Git Bash) can't misread a quoted path
+        assert_eq!((&hook["command"], &hook["args"]), (&json!("C:\\Program Files\\MagoAgent\\magoagent.exe"), &json!(["hook"])));
+        assert!(hook["timeout"].as_u64() > Some(PERMISSION_WAIT));
         let file = Path::new("/dados/hooks-claude.json");
 
         assert_eq!(with_hooks("claude --resume 1".into(), Some(file)), format!("claude --settings \"{}\" --resume 1", file.display()));

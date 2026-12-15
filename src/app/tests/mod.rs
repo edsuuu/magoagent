@@ -8,6 +8,7 @@ mod changes_pane;
 mod chat;
 mod chat_autoscroll;
 mod chat_card;
+mod chat_card_box;
 mod chat_card_ink;
 mod chat_images;
 mod chat_node;

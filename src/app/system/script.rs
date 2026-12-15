@@ -4,9 +4,9 @@
 //!   move x y · click x y · rclick x y · mclick x y (middle button; mdown x y and mup x y hold it) · dclick x y
 //!   down x y · up x y · drag x1 y1 x2 y2
 //!   type texto · key J cmd shift alt · hold cmd (the clicks after it are Ctrl+clicks; `hold` alone lets go) · paste /imagem.png
-//!   drop x y /arquivo · scroll x y dy dx · pinch x y fator · wait ms · shot /caminho.png · shot-ilha /caminho.png
+//!   drop x y /arquivo · scroll x y dy dx (embalo: as macOS's momentum) · pinch x y fator · wait ms · shot /caminho.png · shot-ilha /caminho.png
 //!   size w h · minimize · blur (the window loses the keys, as when another program comes in front) · focus · quit
-//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift mdown x y · swift mup x y · swift move x y [held]
+//!   swift click x y · swift dclick x y · swift drag x1 y1 x2 y2 ms · swift scroll x y dy cmd embalo inicio fim · swift mdown x y · swift mup x y · swift move x y [held]
 //!   swift type texto · swift key escape|return (macOS: the SwiftUI main window's own mouse and keys, `MagoStore.drive`)
 //! They go in through raw input, the same path as a real mouse. `shot` saves what egui drew;
 //! native web pages are not in it (macOS and Linux save each page beside it, `<shot>-<id>.png`; the SwiftUI windows too). `shot-ilha` saves the
@@ -201,6 +201,10 @@ impl Script {
 
         match words.as_slice() {
             ["move", ..] => raw.events.push(egui::Event::PointerMoved(at)),
+            ["mdown" | "mup", ..] => raw.events.extend([
+                egui::Event::PointerMoved(at),
+                egui::Event::PointerButton { pos: at, button: egui::PointerButton::Middle, pressed: words[0] == "mdown", modifiers: Modifiers::NONE },
+            ]),
             ["down", ..] => raw.events.extend([egui::Event::PointerMoved(at), button(true, at)]),
             ["up", ..] => raw.events.extend([egui::Event::PointerMoved(at), button(false, at)]),
             ["click", ..] => {
@@ -223,8 +227,6 @@ impl Script {
                 raw.events.extend([egui::Event::PointerMoved(at), middle(true, at)]);
                 self.steps.push_front(format!("mup {} {}", at.x, at.y));
             }
-            ["mdown", ..] => raw.events.extend([egui::Event::PointerMoved(at), middle(true, at)]),
-            ["mup", ..] => raw.events.extend([egui::Event::PointerMoved(at), middle(false, at)]),
             ["dclick", ..] => {
                 raw.events.extend([egui::Event::PointerMoved(at), button(true, at)]);
 
@@ -234,13 +236,15 @@ impl Script {
             }
             ["scroll", ..] => {
                 // a wheel step of dy (and, sideways, dx) points over (x, y): positive scrolls the content down
+                let source = if words.contains(&"embalo") { egui::MouseWheelSource::Momentum } else { egui::MouseWheelSource::Wheel };
+
                 raw.events.extend([
                     egui::Event::PointerMoved(at),
                     egui::Event::MouseWheel {
                         unit: egui::MouseWheelUnit::Point,
                         delta: Vec2::new(number(4), number(3)),
                         phase: egui::TouchPhase::Move,
-                        source: egui::MouseWheelSource::Wheel,
+                        source,
                         modifiers: self.held,
                     },
                 ]);
