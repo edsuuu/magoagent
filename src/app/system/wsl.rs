@@ -54,6 +54,8 @@ struct State {
     running: bool,
     distro: Option<WslDistro>,
     distros: Vec<String>,
+    /// When Ajustes last listed the distros by themselves (`list_soon`).
+    listed: Option<std::time::Instant>,
     /// Whether Windows has an agent, looked at most once a minute (`windows_has_agent` scans the PATH).
     windows: Option<(std::time::Instant, bool)>,
 }
@@ -79,7 +81,32 @@ pub(crate) fn wsl_choose(choice: &str) {
 /// The distros WSL has, as the last probe listed them.
 pub(crate) fn wsl_distros() -> Vec<String> {
     probe_soon(false);
+    list_soon();
     state().distros.clone()
+}
+
+/// Ajustes' list of distros also when automatic probes none (an agent on Windows' PATH): otherwise no distro could be
+/// picked there. Only the names (`wsl -l`, no distro started), at most once a minute.
+fn list_soon() {
+    if cfg!(test) || !cfg!(windows) {
+        return;
+    }
+
+    {
+        let mut state = state();
+
+        if state.running || state.listed.is_some_and(|at| at.elapsed().as_secs() < 60) {
+            return;
+        }
+
+        state.listed = Some(std::time::Instant::now());
+    }
+
+    std::thread::spawn(|| {
+        let distros = list_distros();
+
+        state().distros = distros;
+    });
 }
 
 /// The distro the agents run in, as the last probe found it; None off Windows, with WSL off or not found. A probe older
