@@ -1,6 +1,7 @@
 // The box (chat/composer.rs): a card of radius 18 with the words (15 pt, Enter sends, Shift+Enter breaks the line), the
-// pictures that go with them, the slash menu over it, and under the words + (Anexar imagem), the chat's chips
-// (chat/footer.rs) and send. No microphone and no call: the chat has no voice (voice::DICTATION_ON and CALL_ON).
+// pictures that go with them (a click shows one big), the slash menu over it, and under the words + (Anexar imagem), the
+// chat's chips (chat/footer.rs), Ditar with the microphone's level (DictateButton.swift: what is said lands in the box,
+// not sent; the empty box says where it stands) and send. No call: voice::CALL_ON is off.
 import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
@@ -9,6 +10,7 @@ struct Composer: View {
     let snapshot: ChatSnapshot
     private let store = MagoStore.shared
     @Environment(\.chatLook) private var look
+    @Environment(PictureZoom.self) private var zoom: PictureZoom?
     @State private var text = ""
     @State private var seq: UInt64 = 0
     @State private var selected = 0
@@ -16,13 +18,14 @@ struct Composer: View {
     @FocusState private var focused: Bool
 
     var body: some View {
+        let dictation = store.decode(DictationState.self, topic: "dictation")
         VStack(alignment: .leading, spacing: 6) {
             if !snapshot.slash.isEmpty { slashMenu }
             VStack(alignment: .leading, spacing: 10) {
                 if !snapshot.attached.isEmpty { attachedRow }
                 ZStack(alignment: .topLeading) {
                     if text.isEmpty {
-                        Text(snapshot.hint).font(.app(15)).foregroundStyle(look.muted).padding(.leading, 5).allowsHitTesting(false)
+                        Text(dictation?.hint ?? snapshot.hint).font(.app(15)).foregroundStyle(look.muted).padding(.leading, 5).allowsHitTesting(false)
                     }
                     TextEditor(text: $text)
                         .font(.app(15))
@@ -40,6 +43,7 @@ struct Composer: View {
                     .buttonStyle(HoverGround(radius: 16, color: look.hover))
                     .help("Anexar imagem")
                     if let chips = snapshot.chips { ChipsRow(chat: snapshot.id, chips: chips) } else { Spacer() }
+                    DictateButton(dictation: dictation)
                     Button(action: send) {
                         Image(systemName: "arrow.up")
                             .font(.system(size: 15, weight: .bold))
@@ -96,8 +100,8 @@ struct Composer: View {
         if panel.runModal() == .OK { store.send("ui.chat.attach", ["paths": panel.urls.map(\.path)]) }
     }
 
-    /// Enter sends, Shift+Enter breaks the line; with the slash menu open the arrows, Tab and Enter are its; Esc stops the
-    /// agent while it works, else goes back to the canvas.
+    /// Enter sends, Shift+Enter breaks the line; with the slash menu open the arrows, Tab and Enter are its; Esc closes the
+    /// picture shown big, else stops the agent while it works, else goes back to the canvas.
     private func key(_ press: KeyPress) -> KeyPress.Result {
         let menu = snapshot.slash
         switch press.key {
@@ -113,6 +117,8 @@ struct Composer: View {
             pick(menu[min(selected, menu.count - 1)], enter: true)
         case .return:
             send()
+        case .escape where zoom?.path != nil:
+            zoom?.path = nil
         case .escape where snapshot.state == "working":
             store.send("ui.chat.stop", ["chat": snapshot.id])
         case .escape:
@@ -136,12 +142,16 @@ struct Composer: View {
         HStack(alignment: .bottom, spacing: 12) {
             ForEach(Array(snapshot.attached.enumerated()), id: \.offset) { index, pair in
                 VStack(alignment: .leading, spacing: 5) {
-                    Group {
-                        if let image = Picture.load(pair.last ?? "") { Image(nsImage: image).resizable().scaledToFill() } else { look.surface }
+                    Button { zoom?.path = pair.last } label: {
+                        Group {
+                            if let image = Picture.load(pair.last ?? "") { Image(nsImage: image).resizable().scaledToFill() } else { look.surface }
+                        }
+                        .frame(width: 96, height: 72)
+                        .clipShape(RoundedRectangle(cornerRadius: 9))
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(look.edge))
                     }
-                    .frame(width: 96, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 9))
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(look.edge))
+                    .buttonStyle(.hand)
+                    .help("\(pair.first ?? "")\nClique para ampliar")
                     .overlay(alignment: .topTrailing) {
                         Button { store.send("ui.chat.unattach", ["index": index]) } label: {
                             Image(systemName: "xmark").font(.system(size: 8, weight: .bold)).foregroundStyle(Color(rgb: 0xececec))

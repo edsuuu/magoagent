@@ -241,3 +241,38 @@ fn the_contexto_panel_goes_out_while_open_and_its_buttons_act_as_egui() {
     app.act_chat_context("c1", "close").expect("close");
     assert!(app.context_snapshot().is_none());
 }
+
+#[test]
+fn ditar_goes_out_as_its_own_small_topic_with_where_it_stands_and_the_level() {
+    let mut dictation = crate::app::voice::dictation::Dictation::idle();
+
+    assert_eq!(DictationTopic::of(&dictation), DictationTopic { ready: false, hint: "Preparando o microfone…".into(), level: 0.0 });
+    dictation.ready = true;
+    dictation.hearing = true;
+    // four times the level, as the egui bars, in twentieths
+    dictation.set_level(0.1);
+    assert_eq!(DictationTopic::of(&dictation), DictationTopic { ready: true, hint: "Ouvindo…".into(), level: 0.4 });
+    dictation.set_level(0.9);
+    assert_eq!(DictationTopic::of(&dictation).level, 1.0, "never past full");
+    assert!(serde_json::to_value(DictationTopic::of(&dictation)).is_ok_and(|json| json["ready"] == true && json["hint"] == "Ouvindo…"));
+}
+
+#[test]
+fn a_picture_of_the_conversation_goes_to_swiftui_as_a_file_written_once() {
+    let mut app = app_with_chat();
+    let png = crate::render::base64(b"\x89PNG fake bytes of a picture");
+
+    if let Some(transcript) = app.transcripts.get_mut("c1") {
+        transcript.items.push(ChatItem::Image { data: png.clone(), media: "image/png".into(), user: true, at: 0 });
+    }
+
+    let snapshot = app.native_chat_snapshot("c1").expect("the chat");
+    let picture = snapshot.items.iter().find(|item| item.kind == "image").expect("the picture");
+
+    assert_eq!(picture.from.as_deref(), Some(""), "the person sent it");
+    assert!(picture.text.ends_with(".png"));
+    assert_eq!(fs::read(&picture.text).ok().as_deref(), Some(&b"\x89PNG fake bytes of a picture"[..]));
+    assert_eq!(snapshot::picture_file(&png, "image/png"), picture.text, "the same file the next time");
+    assert_eq!(snapshot::picture_file("not base64 !!", "image/png"), "", "nothing to show");
+    let _ = fs::remove_file(&picture.text);
+}

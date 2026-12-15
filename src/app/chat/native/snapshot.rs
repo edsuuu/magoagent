@@ -15,6 +15,7 @@ use crate::app::chat::{EARLIER, window_start};
 use crate::app::ui::agents::AgentState;
 use crate::prelude::*;
 use crate::transcript::{ChatItem, Step};
+use std::hash::{Hash, Hasher};
 use std::path::Path;
 
 /// One conversation.
@@ -543,12 +544,33 @@ fn message(item: &ChatItem, index: usize, from: Option<&String>, base: Option<&P
         ChatItem::System(text) if text == EARLIER || is_new_session_mark(text) => (out.kind, out.text) = ("divider", text.clone()),
         ChatItem::System(text) => (out.kind, out.text) = ("system", text.clone()),
         ChatItem::Error(text) => (out.kind, out.text, out.hint) = ("error", text.clone(), crate::app::chat::error_hint(text)),
-        // ponytail: a picture says only its type, its bytes would go in every snapshot; a file path for it later
-        ChatItem::Image { media, user, .. } => (out.kind, out.text, out.from) = ("image", media.clone(), user.then(String::new)),
+        ChatItem::Image { data, media, user, .. } => (out.kind, out.text, out.from) = ("image", picture_file(data, media), user.then(String::new)),
         ChatItem::Tool(_) => {}
     }
 
     out
+}
+
+/// A picture of the conversation as a file SwiftUI reads (its bytes would go in every snapshot): written once to the temp
+/// folder, named by a hash of them; "" when they don't decode.
+pub(super) fn picture_file(data: &str, media: &str) -> String {
+    let key = crate::app::chat::image_key(data);
+
+    if let Some(path) = NATIVE.with_borrow(|native| native.pictures.get(&key).cloned()) {
+        return path;
+    }
+
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+
+    data.hash(&mut hasher);
+    let kind = media.rsplit('/').next().filter(|kind| !kind.is_empty() && kind.chars().all(char::is_alphanumeric)).unwrap_or("png");
+    let path = std::env::temp_dir().join(format!("magoagent-chat-{:016x}.{kind}", hasher.finish()));
+    // ponytail: written on the UI thread, once per picture of the process; a thread if big pictures stall a frame
+    let written = path.is_file() || crate::render::base64_decode(data).is_some_and(|bytes| fs::write(&path, bytes).is_ok());
+    let path = if written { path.display().to_string() } else { String::new() };
+
+    NATIVE.with_borrow_mut(|native| native.pictures.insert(key, path.clone()));
+    path
 }
 
 /// The folder with the home folder as "~" (header.rs `short_path`, whole: SwiftUI cuts it in the middle to fit).

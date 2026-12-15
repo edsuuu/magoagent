@@ -9,6 +9,7 @@ struct ChatView: View {
     var headerEnd: CGFloat = 0
     private let store = MagoStore.shared
     @Environment(\.chatLook) private var look
+    @State private var zoom = PictureZoom()
 
     var body: some View {
         let snapshot = store.decode(ChatSnapshot.self, topic: "chat:\(id)")
@@ -36,6 +37,12 @@ struct ChatView: View {
             .frame(maxWidth: .infinity)
         }
         .background(look.bg)
+        // a picture clicked: big over the whole chat (viewer.rs)
+        .overlay {
+            if let path = zoom.path { PictureViewer(path: path, trailing: headerEnd) { zoom.path = nil } }
+        }
+        .animation(.easeOut(duration: 0.15), value: zoom.path)
+        .environment(zoom)
         .task(id: id) { store.send("ui.chat.watch", ["chat": id]) }
         .onDisappear { store.send("ui.chat.unwatch", ["chat": id]) }
     }
@@ -314,10 +321,8 @@ struct MessageRow: View {
                 if let hint = item.hint { Text(hint).font(.app(13)).foregroundStyle(look.muted) }
             }
         case "image":
-            Label("Imagem", systemImage: "photo")
-                .font(.app(13))
-                .foregroundStyle(look.muted)
-                .frame(maxWidth: .infinity, alignment: item.from == nil ? .leading : .trailing)
+            // the picture as a file Rust wrote (snapshot.rs `picture_file`); the person's at the right
+            Picture(path: item.text ?? "").frame(maxWidth: .infinity, alignment: item.from == nil ? .leading : .trailing)
         default:
             EmptyView()
         }
