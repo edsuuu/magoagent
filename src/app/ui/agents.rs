@@ -354,6 +354,9 @@ impl DrawingApp {
     pub(crate) fn screen_keys(&mut self, ctx: &Context) {
         use crate::app::hotkeys::local::AppAction;
 
+        // first of the frame: an Esc that ends the autoscroll goes no further (chat/autoscroll.rs)
+        crate::app::chat::autoscroll::stop_autoscroll(ctx);
+
         if self.hotkeys.recording.is_some() {
             return;
         }

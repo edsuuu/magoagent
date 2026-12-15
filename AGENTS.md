@@ -136,8 +136,9 @@ por cima de tudo, no lugar pedido, e deixa o clique passar fora dela (a forma de
 
 ## Testes de interface sem mexer na tela
 
-`MAGOAGENT_SCRIPT` (`app/system/script.rs`) dirige o app por passos (`size w h`, `click x y`, `drag`, `type`,
-`key J cmd`, `wait ms`, `shot arquivo.png`, `quit`) injetados no raw input, o mesmo caminho do mouse real:
+`MAGOAGENT_SCRIPT` (`app/system/script.rs`) dirige o app por passos (`size w h`, `click x y`, `mclick x y`
+(botão do meio), `drag`, `type`, `key J cmd`, `wait ms`, `shot arquivo.png`, `quit`) injetados no raw input, o mesmo
+caminho do mouse real:
 
 ```bash
 MAGOAGENT_SCENE=/tmp/teste.mago MAGOAGENT_SCRIPT="size 1440 900; wait 2000; click 146 30; shot /tmp/a.png; quit" target/release/magoagent
