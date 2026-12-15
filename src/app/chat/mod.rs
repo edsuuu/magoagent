@@ -94,10 +94,10 @@ impl DrawingApp {
         }
 
         self.refresh_transcript();
-        // a picture open covers the whole chat: the conversation isn't drawn behind it
-        let agent = self.chat_agent.as_ref().and_then(|id| rows.iter().find(|r| &r.id == id)).map_or(String::new(), |r| r.spec.label().to_string());
+        // a picture open covers the whole chat (the conversation isn't drawn behind it), unless another chat shows now
+        self.chat_pics.get_mut().viewer.take_if(|viewer| viewer.chat != self.chat_agent);
 
-        if self.image_viewer(ctx, &agent) {
+        if self.image_viewer(ctx) {
             return;
         }
 
@@ -374,7 +374,7 @@ impl DrawingApp {
         }
 
         if dictate {
-            self.dictate_toggle();
+            self.dictate_toggle(None);
         }
 
         if mute_click {

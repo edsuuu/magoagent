@@ -36,6 +36,9 @@ impl DrawingApp {
             (input.smooth_scroll_delta, input.zoom_delta(), input.pointer.hover_pos(), input.pointer.any_pressed(), pinch, input.modifiers.shift)
         });
 
+        let (momentum, middle) =
+            ctx.input(|input| (input.scroll_source() == Some(egui::MouseWheelSource::Momentum), input.pointer.button_down(egui::PointerButton::Middle)));
+
         // a click ends the canvas's gesture: the window under it takes the next wheel
         if pressed {
             self.wheel_latch = None;
@@ -51,6 +54,17 @@ impl DrawingApp {
             self.wheel_is_mouse = mouse;
         }
 
+        // the momentum macOS sends after Cmd + two fingers arrives without Cmd: it ends the zoom instead of panning
+        if zoom != 1.0 {
+            self.wheel_zoomed = true;
+        } else if !momentum {
+            self.wheel_zoomed = false;
+        } else if self.wheel_zoomed {
+            ctx.input_mut(|input| input.smooth_scroll_delta = Vec2::ZERO);
+
+            return;
+        }
+
         // Ctrl + wheel or the pinch over an enlarged tree: its own zoom (the canvas is behind it)
         if zoom != 1.0 && self.lifted_tree_at(pointer) {
             self.lifted_zoom_by(if pinch { zoom.ln() / 0.1 } else { zoom.ln() / 0.2 });
@@ -64,7 +78,7 @@ impl DrawingApp {
         let over_window = free && !response.hovered() && zoom != 1.0;
 
         // the wheel over a long note's text scrolls it, not the canvas (notes/scroll.rs), unless the canvas is moving
-        if !(response.hovered() || over_window || latched) || (response.hovered() && !latched && self.note_wheel(ctx)) {
+        if !(response.hovered() || over_window || latched) || (response.hovered() && !latched && !middle && self.note_wheel(ctx)) {
             return;
         }
 
@@ -76,8 +90,9 @@ impl DrawingApp {
             self.wheel_step(zoom.ln() / 0.2, pointer);
         } else if zoom != 1.0 {
             self.wheel_zoom(zoom, pointer);
-        } else if wheel_zooms && !shift {
-            // a mouse: the wheel zooms, a notch (40 points) a step; the side wheel (tilt) pans sideways
+        } else if (wheel_zooms || middle) && !shift {
+            // a mouse, or the wheel turned while pressed (dragging it still pans): the wheel zooms, a notch (40 points) a
+            // step; the side wheel (tilt) pans sideways
             self.glide = None;
             self.pan.x += scroll.x;
 

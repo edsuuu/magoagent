@@ -100,7 +100,11 @@ impl DrawingApp {
             let area = ui.max_rect();
             let area = if cfg!(windows) { area.with_min_y(area.top() + 1.0) } else { area };
 
-            self.mini_panel(&inner, row, area, look, c, time);
+            // a picture clicked here covers the panel, in this window
+            if !self.image_viewer(&inner) {
+                self.mini_panel(&inner, row, area, look, c, time);
+            }
+
             self.mini.window = false;
 
             inner.input(|i| {

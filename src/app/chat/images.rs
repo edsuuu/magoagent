@@ -59,6 +59,8 @@ pub(crate) struct ChatPics {
     pub(crate) zoom: Option<crate::app::island::picture::Shown>,
     /// Pasted or dropped on the box: they go with the next message, as paths.
     pub(crate) attached: Vec<Attached>,
+    /// The ones waiting in each canvas card's box, which is the box (`attached`) only while it is (`with_card_box`).
+    pub(crate) cards: std::collections::HashMap<String, Vec<Attached>>,
     /// The last thumbnail drawn (its ui, the pass, where it left the cursor, its card, the
     /// person's): an image right after it goes beside it.
     last: Option<(egui::Id, u64, f32, Rect, bool)>,
@@ -87,7 +89,7 @@ impl DrawingApp {
         }
 
         let pic = pic.get().and_then(Option::as_ref);
-        let name = self.chat_image_names().into_iter().find(|(i, _)| std::ptr::eq(*i, item)).map(|(_, n)| n).unwrap_or_default();
+        let name = self.chat_image_names(self.chat_agent.as_ref()).into_iter().find(|(i, _)| std::ptr::eq(*i, item)).map(|(_, n)| n).unwrap_or_default();
         // the box with its border
         let card = CARD + Vec2::splat(2.0);
         let mut pics = self.chat_pics.borrow_mut();
@@ -122,13 +124,13 @@ impl DrawingApp {
         paint_icon(p, Icon::Expand, mark.center(), Color32::from_rgb(0xec, 0xec, 0xec));
 
         if response.on_hover_cursor(CursorIcon::PointingHand).tip(thumb_tip(&name, &pic.map(details).unwrap_or_default())).clicked() {
-            pics.viewer = Some(Viewer::open(ui.ctx(), key, data));
+            pics.viewer = Some(Viewer::open(ui.ctx(), self.chat_agent.clone(), key, data));
         }
     }
 
-    /// The images of the open conversation, oldest first, with their names.
-    pub(crate) fn chat_image_names(&self) -> Vec<(&ChatItem, String)> {
-        let items = self.chat_agent.as_ref().and_then(|id| self.transcripts.get(id)).map(|t| t.items.as_slice()).unwrap_or_default();
+    /// The images of `chat`'s conversation, oldest first, with their names.
+    pub(crate) fn chat_image_names(&self, chat: Option<&String>) -> Vec<(&ChatItem, String)> {
+        let items = chat.and_then(|id| self.transcripts.get(id)).map(|t| t.items.as_slice()).unwrap_or_default();
 
         image_names(items).into_iter().map(|(k, name)| (&items[k], name)).collect()
     }
@@ -246,7 +248,7 @@ impl DrawingApp {
             self.unattach(k);
         } else if let Some(k) = open {
             let mut pics = self.chat_pics.borrow_mut();
-            let viewer = Viewer::attached(ui.ctx(), &pics.attached[k].path);
+            let viewer = Viewer::attached(ui.ctx(), self.chat_agent.clone(), &pics.attached[k].path);
 
             pics.viewer = Some(viewer);
         }

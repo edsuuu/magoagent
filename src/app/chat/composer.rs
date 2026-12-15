@@ -64,7 +64,13 @@ impl DrawingApp {
         let mut clicked_send = false;
         let ready = !draft.trim().is_empty() || self.has_attached();
         // dictating, the empty box says where it is (Preparando, Ouvindo, Transcrevendo), as Claude Code's /voice
-        let dictating = self.dictation.as_ref().map(|dictation| dictation.hint());
+        let dictation = self.dictation.as_ref().filter(|dictation| dictation.box_id() == draft_id);
+        let dictating = dictation.map(|dictation| dictation.hint());
+
+        if let Some(dictation) = dictation {
+            dictation.seen.set(true);
+        }
+
         let hint = dictating.as_deref().unwrap_or(hint);
         // 16 + 12 of margins and the hairline's 2
         let inner = width - 30.0;
@@ -133,9 +139,9 @@ impl DrawingApp {
 
                 if !self.voice.on && crate::app::voice::DICTATION_ON {
                     let mic = call - Vec2::new(36.0, 0.0);
-                    let on = self.dictation.is_some();
+                    let on = dictation.is_some();
                     // grey while it starts, blue once it listens
-                    let ready = self.dictation.as_ref().is_some_and(|d| d.ready);
+                    let ready = dictation.is_some_and(|d| d.ready);
                     let r = round(ui, mic, "chat_dictate", look);
 
                     let r = match (on, ready) {
@@ -158,7 +164,7 @@ impl DrawingApp {
                     left_of = mic.x - 16.0;
 
                     // listening: the microphone's level live beside it, five bars
-                    if let Some(dictation) = self.dictation.as_ref().filter(|dictation| dictation.ready) {
+                    if let Some(dictation) = dictation.filter(|dictation| dictation.ready) {
                         let level = (dictation.level() * 4.0).min(1.0);
                         let right = mic.x - 24.0;
 
@@ -195,7 +201,7 @@ impl DrawingApp {
         // under the card only what the voice is doing (dictation, the call); the keys' hint is gone
         let voice = &self.voice;
 
-        let line = if let Some(dictation) = &self.dictation {
+        let line = if let Some(dictation) = dictation {
             dictation.line().map(|l| (l, look.soft))
         } else if voice.on || !voice.status.is_empty() {
             let state = voice.state.label();
